@@ -66,7 +66,7 @@ func startBulkImageTagClients(ctx context.Context, request bulkImageTagRequest) 
 			return clients, fmt.Errorf("checking PixAI tagging worker: %w", err)
 		}
 		if !status.Installed {
-			return clients, fmt.Errorf("PixAI is not installed on the selected worker")
+			return clients, fmt.Errorf("PixAI is not installed on the selected worker; install it in Settings > Experimental (turn on Advanced mode) > PixAI Tagger")
 		}
 	}
 	if request.UseCamie {

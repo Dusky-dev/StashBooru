@@ -287,6 +287,7 @@
         "similarity_and_ai_tagging": "Similarity and AI tagging",
         "camie_tagger_model": "Camie Tagger model",
         "pixai_tagger_model": "PixAI Tagger model",
+        "mask_restoration": "Mask restoration",
         "media_converter_and_format_rules": "Media converter and format rules",
         "upscaling": "Upscaling",
         "language_and_basic_interface_options": "Language and basic interface options",
@@ -1169,6 +1170,19 @@
         "heading": "Use the Organized flag",
         "description": "Shows the Organized button, filter and bulk-edit option, and lets Auto Tag, Identify, path matching and Stash-box tagging skip items marked Organized. Off: the flag is hidden, nothing is skipped because of it, and Identify never sets it. Existing flags are kept."
       }
+    },
+    "pixai_experimental": {
+      "title": "PixAI Tagger",
+      "description": "Optional PixAI tagging model. Off by default while experimental; its status is checked when this section is opened.",
+      "enable": "Use PixAI in Image tagging",
+      "enable_help": "Show Analyze with PixAI in Image tagging and offer PixAI in bulk tagging. Installing the model turns this on.",
+      "refresh": "Refresh PixAI status"
+    },
+    "mask_restoration_experimental": {
+      "title": "Mask restoration",
+      "description": "Paint over part of a still Image and generate new pixels there, saved as a new PNG beside the original. Off by default while experimental.",
+      "enable": "Show Mask restoration",
+      "enable_help": "Adds Mask restoration… to an Image's operations menu. It never changes the original Image."
     },
     "processing": {
       "optional_model": "Optional",
@@ -2136,6 +2150,7 @@
     "duplicates_title": "Review similar images"
   },
   "booru_browser": {
+    "source_engine_twitter": "X (Twitter) API v2 (experimental)",
     "media_gap": "… {count, plural, one {# more file} other {# more files}}",
     "media_view": "Media view",
     "media_view_list": "List",

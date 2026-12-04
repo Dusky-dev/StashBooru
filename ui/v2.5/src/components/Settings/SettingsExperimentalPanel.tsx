@@ -15,6 +15,7 @@ import { VideoOverlapTask } from "./Tasks/VideoOverlapTask";
 import { SettingsThumbnailCompression } from "./SettingsThumbnailCompression";
 import { useSettings } from "./context";
 import { BooleanSetting, SelectSetting } from "./Inputs";
+import { SettingsPixai } from "./PixaiModelSettings";
 
 // Following is not finished: off by default, and its automatic checks stop
 // while off. Follows and the check schedule are kept.
@@ -61,6 +62,33 @@ function SettingsStacking() {
         checked={ui.stackingEnabled ?? false}
         disabled={loading}
         onChange={(value) => saveUI({ stackingEnabled: value })}
+      />
+    </SettingsDisclosure>
+  );
+}
+
+// Mask restoration in Image operations: off by default; the switch only
+// shows or hides the menu item.
+function SettingsMaskRestoration() {
+  const intl = useIntl();
+  const { ui, saveUI, loading } = useSettings();
+  return (
+    <SettingsDisclosure
+      id="experimental-mask-restoration"
+      title={intl.formatMessage({
+        id: "config.mask_restoration_experimental.title",
+      })}
+      description={intl.formatMessage({
+        id: "config.mask_restoration_experimental.description",
+      })}
+    >
+      <BooleanSetting
+        id="experimental-mask-restoration-enabled"
+        headingID="config.mask_restoration_experimental.enable"
+        subHeadingID="config.mask_restoration_experimental.enable_help"
+        checked={ui.maskRestorationEnabled ?? false}
+        disabled={loading}
+        onChange={(value) => saveUI({ maskRestorationEnabled: value })}
       />
     </SettingsDisclosure>
   );
@@ -123,6 +151,8 @@ export function SettingsExperimentalPanel() {
       <SettingsFollowing />
       <SettingsMoreLikeThis />
       <SettingsStacking />
+      <SettingsPixai />
+      <SettingsMaskRestoration />
       <SettingsDisclosure
         id="experimental-video-overlap"
         title="Video overlap / containment"

@@ -191,7 +191,9 @@ thumbnail-assisted review of each Image, and **Cancel** starts no job.
 - **PixAI**, **Camie v2** and **EVA02** stay opt-in: in **Settings →
   Processing → Similarity and tagging → Tagging defaults**, turn on **Allow
   PixAI, Camie and EVA02 to tag several selected Images in one job** and save.
-  It is off by default.
+  It is off by default. PixAI also needs **Settings → Experimental → PixAI
+  Tagger → Use PixAI in Image tagging**; while that is off, PixAI is not
+  offered here or in single-Image tagging.
 
 When no source is available the chooser says so and offers individual review.
 

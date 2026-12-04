@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Modal } from "react-bootstrap";
+import { useIntl } from "react-intl";
 import { readBooruResponse } from "./browser";
 import "./styles.scss";
 import { BrowserToolsSettings } from "./BrowserToolsSettings";
@@ -36,6 +37,7 @@ const newSource = (): SourceSetting => ({
 });
 
 export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
+  const intl = useIntl();
   const [settings, setSettings] = useState<SettingsResponse>();
   const [draft, setDraft] = useState<SourceSetting>();
   const [hosts, setHosts] = useState("");
@@ -301,7 +303,11 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
                       <option value="philomena">Philomena</option>
                       <option value="shimmie">Shimmie / Paheal</option>
                       <option value="pixiv">Pixiv App API</option>
-                      <option value="twitter">X (Twitter) API v2</option>
+                      <option value="twitter">
+                        {intl.formatMessage({
+                          id: "booru_browser.source_engine_twitter",
+                        })}
+                      </option>
                       <option value="pawchive">Pawchive</option>
                       <option value="kemono">Kemono</option>
                     </Form.Control>

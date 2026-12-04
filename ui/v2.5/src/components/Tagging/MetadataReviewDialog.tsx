@@ -6,6 +6,7 @@ import { MediaKind } from "src/core/generated-graphql";
 import { useToast } from "src/hooks/Toast";
 import { ImageKnowledgeTagDialog } from "../Images/ImageDetails/ImageKnowledgeTagDialog";
 import { VideoTaggingDialog } from "../Scenes/SceneDetails/VideoTaggingDialog";
+import { usePixaiEnabled } from "./experimentalTagging";
 import {
   allowedBulkTaggingSources,
   availableBulkTaggingSources,
@@ -57,7 +58,12 @@ export function MetadataReviewDialog({
     [selection]
   );
   const [bulkChecking, setBulkChecking] = useState(Boolean(bulkIDs));
-  const [bulkConfig, setBulkConfig] = useState<BulkTaggingConfig>();
+  const [savedBulkConfig, setBulkConfig] = useState<BulkTaggingConfig>();
+  const pixaiEnabled = usePixaiEnabled();
+  const bulkConfig = useMemo(
+    () => savedBulkConfig && { ...savedBulkConfig, pixaiEnabled },
+    [savedBulkConfig, pixaiEnabled]
+  );
   const [manualReview, setManualReview] = useState(false);
   const [sources, setSources] = useState<BulkTaggingSources>({
     useFilename: false,
@@ -253,20 +259,23 @@ export function MetadataReviewDialog({
           <p className="mb-2">
             <strong>{message("sources")}</strong>
           </p>
-          {sourceOptions.map(({ key, id, label }) => (
-            <Form.Check
-              key={key}
-              type="checkbox"
-              id={id}
-              label={label}
-              checked={chosen[key]}
-              disabled={starting || !available[key]}
-              onChange={(event) => {
-                const checked = event.currentTarget.checked;
-                setSources((current) => ({ ...current, [key]: checked }));
-              }}
-            />
-          ))}
+          {sourceOptions
+            // PixAI is listed only with its Experimental switch on.
+            .filter(({ key }) => key !== "usePixai" || pixaiEnabled)
+            .map(({ key, id, label }) => (
+              <Form.Check
+                key={key}
+                type="checkbox"
+                id={id}
+                label={label}
+                checked={chosen[key]}
+                disabled={starting || !available[key]}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  setSources((current) => ({ ...current, [key]: checked }));
+                }}
+              />
+            ))}
           {chosen.useBooru && (
             <>
               <Form.Check

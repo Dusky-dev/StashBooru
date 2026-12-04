@@ -1155,6 +1155,13 @@ try {
     await editor
       .getByLabel("Source ID", { exact: true })
       .fill("fixture-custom");
+    assert.equal(
+      await editor
+        .getByLabel("API engine", { exact: true })
+        .locator('option[value="twitter"]')
+        .textContent(),
+      "X (Twitter) API v2 (experimental)"
+    );
     await editor
       .getByLabel("API engine", { exact: true })
       .selectOption("gelbooru");

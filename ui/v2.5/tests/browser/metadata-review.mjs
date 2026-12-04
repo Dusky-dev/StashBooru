@@ -196,6 +196,13 @@ try {
     await page.locator("label[for=fixture-selected]").click();
     await open();
     await main().getByText("Image #1", { exact: true }).waitFor();
+    // PixAI's Experimental switch is on in this fixture.
+    assert.equal(
+      await main()
+        .getByRole("button", { name: "Analyze with PixAI", exact: true })
+        .count(),
+      1
+    );
     assert.equal(
       await main()
         .getByRole("img", { name: "Image #1 receiving metadata" })
@@ -549,6 +556,33 @@ try {
     booruDuplicates = false;
     booruMatch = false;
     assert.equal(page.url(), retainedURL);
+    // With PixAI's Experimental switch off (the default), Image tagging and
+    // bulk tagging do not offer PixAI; the other models stay.
+    await page.goto(
+      `${origin}/tests/browser/fixtures/metadata-review.html?fixturePixai=off`
+    );
+    await page.locator("label[for=fixture-selected]").click();
+    await open();
+    await main()
+      .getByRole("button", { name: "Analyze with Camie", exact: true })
+      .waitFor();
+    assert.equal(
+      await main()
+        .getByRole("button", { name: "Analyze with PixAI", exact: true })
+        .count(),
+      0
+    );
+    assert.equal(await main().getByText("PixAI threshold").count(), 0);
+    await close();
+    await page
+      .getByRole("button", { name: "Generate shortcut", exact: true })
+      .click();
+    const noPixai = page
+      .getByRole("dialog")
+      .filter({ has: page.locator(".bulk-tagging-chooser") });
+    await noPixai.locator("#bulk-tagging-use-camie").waitFor();
+    assert.equal(await noPixai.locator("#bulk-tagging-use-pixai").count(), 0);
+    await page.keyboard.press("Escape");
     assert.deepEqual(errors, []);
     assert.ok(
       await page.evaluate(

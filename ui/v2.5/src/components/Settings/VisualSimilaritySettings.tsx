@@ -44,7 +44,7 @@ interface CamieStatus {
   tagCount: number;
 }
 
-interface PixaiStatus {
+export interface PixaiStatus {
   installed: boolean;
   loaded: boolean;
   workerOK: boolean;
@@ -71,23 +71,73 @@ interface VisualSimilarityJobResponse {
   jobID: number;
 }
 
-async function readResponse<T>(response: Response): Promise<T> {
+export async function readResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     throw new Error((await response.text()) || response.statusText);
   }
   return response.json() as Promise<T>;
 }
 
+/** Starts a model install/delete job and opens the Task Queue. */
+export function useModelJob() {
+  const Toast = useToast();
+  const history = useHistory();
+  const mounted = useRef(true);
+  const [submitting, setSubmitting] = useState(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const startJob = useCallback(
+    async (endpoint: string) => {
+      setSubmitting(true);
+      try {
+        const response = await fetch(`image/visual-similarity/${endpoint}`, {
+          method: "POST",
+        });
+        await readResponse<VisualSimilarityJobResponse>(response);
+        if (mounted.current) history.push("/settings?tab=tasks");
+      } catch (error) {
+        if (mounted.current) Toast.error(error);
+      } finally {
+        if (mounted.current) setSubmitting(false);
+      }
+    },
+    [Toast, history]
+  );
+  return { submitting, startJob };
+}
+
+export function workerStatus(
+  loading: boolean,
+  value?: { backend: "local" | "remote"; workerOK: boolean; installed: boolean }
+) {
+  if (loading) return <Badge variant="secondary">Checking…</Badge>;
+  if (!value) return <Badge variant="secondary">Status unavailable</Badge>;
+  return (
+    <div className="processing-status">
+      <Badge variant={value.backend === "remote" ? "info" : "secondary"}>
+        {value.backend === "remote" ? "Remote worker" : "This server"}
+      </Badge>
+      <Badge variant={value.workerOK ? "success" : "secondary"}>
+        {value.workerOK ? "Worker ready" : "Worker unavailable"}
+      </Badge>
+      <Badge variant={value.installed ? "success" : "secondary"}>
+        {value.installed ? "Model ready" : "Model files missing"}
+      </Badge>
+    </div>
+  );
+}
+
 export const VisualSimilaritySettings: React.FC = () => {
   const Toast = useToast();
   const intl = useIntl();
-  const history = useHistory();
   const [status, setStatus] = useState<VisualSimilarityStatus>();
   const [statusError, setStatusError] = useState<string>();
   const [camieStatus, setCamieStatus] = useState<CamieStatus>();
   const [camieStatusError, setCamieStatusError] = useState<string>();
-  const [pixaiStatus, setPixaiStatus] = useState<PixaiStatus>();
-  const [pixaiStatusError, setPixaiStatusError] = useState<string>();
   const [camieConfig, setCamieConfig] = useState<CamieConfig>({
     threshold: 0.492,
     eva02Threshold: 0.35,
@@ -97,7 +147,6 @@ export const VisualSimilaritySettings: React.FC = () => {
     bulkTaggingEnabled: false,
   });
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
   const [savingCamie, setSavingCamie] = useState(false);
   const [configLoaded, setConfigLoaded] = useState(false);
   const [configError, setConfigError] = useState("");
@@ -113,10 +162,9 @@ export const VisualSimilaritySettings: React.FC = () => {
       fetch(`image/visual-similarity/${path}`, {
         signal: controller.signal,
       }).then(readResponse<T>);
-    const [embedding, camie, pixai, config] = await Promise.allSettled([
+    const [embedding, camie, config] = await Promise.allSettled([
       get<VisualSimilarityStatus>("status"),
       get<CamieStatus>("camie/status"),
-      get<PixaiStatus>("pixai/status"),
       includeConfig
         ? get<CamieConfig>("camie/config")
         : Promise.resolve(undefined),
@@ -129,10 +177,6 @@ export const VisualSimilaritySettings: React.FC = () => {
     setCamieStatus(camie.status === "fulfilled" ? camie.value : undefined);
     setCamieStatusError(
       camie.status === "rejected" ? String(camie.reason) : undefined
-    );
-    setPixaiStatus(pixai.status === "fulfilled" ? pixai.value : undefined);
-    setPixaiStatusError(
-      pixai.status === "rejected" ? String(pixai.reason) : undefined
     );
     if (includeConfig) {
       if (config.status === "fulfilled" && config.value) {
@@ -174,23 +218,7 @@ export const VisualSimilaritySettings: React.FC = () => {
     }
   }, [Toast, camieConfig]);
 
-  const startJob = useCallback(
-    async (endpoint: string) => {
-      setSubmitting(true);
-      try {
-        const response = await fetch(`image/visual-similarity/${endpoint}`, {
-          method: "POST",
-        });
-        await readResponse<VisualSimilarityJobResponse>(response);
-        if (mounted.current) history.push("/settings?tab=tasks");
-      } catch (error) {
-        if (mounted.current) Toast.error(error);
-      } finally {
-        if (mounted.current) setSubmitting(false);
-      }
-    },
-    [Toast, history]
-  );
+  const { submitting, startJob } = useModelJob();
 
   const indexSummary = status
     ? `${status.indexedImages.toLocaleString()} / ${status.totalImages.toLocaleString()} images indexed`
@@ -204,26 +232,6 @@ export const VisualSimilaritySettings: React.FC = () => {
     Number.isInteger(camieConfig.limit) &&
     camieConfig.limit >= 1 &&
     camieConfig.limit <= 200;
-
-  function workerStatus(
-    value?: VisualSimilarityStatus | CamieStatus | PixaiStatus
-  ) {
-    if (loading) return <Badge variant="secondary">Checking…</Badge>;
-    if (!value) return <Badge variant="secondary">Status unavailable</Badge>;
-    return (
-      <div className="processing-status">
-        <Badge variant={value.backend === "remote" ? "info" : "secondary"}>
-          {value.backend === "remote" ? "Remote worker" : "This server"}
-        </Badge>
-        <Badge variant={value.workerOK ? "success" : "secondary"}>
-          {value.workerOK ? "Worker ready" : "Worker unavailable"}
-        </Badge>
-        <Badge variant={value.installed ? "success" : "secondary"}>
-          {value.installed ? "Model ready" : "Model files missing"}
-        </Badge>
-      </div>
-    );
-  }
 
   return (
     <div className="setting-section" id="visual-similarity">
@@ -241,7 +249,7 @@ export const VisualSimilaritySettings: React.FC = () => {
           subHeading={indexSummary}
         >
           <div className="mt-3 w-100">
-            {workerStatus(status)}
+            {workerStatus(loading, status)}
             {(statusError || status?.workerError) && (
               <Alert variant="warning" className="mt-2">
                 {statusError || status?.workerError}
@@ -538,7 +546,7 @@ export const VisualSimilaritySettings: React.FC = () => {
           id="camie-model"
           name="Camie Tagger v2"
           status={camieStatus}
-          statusBadges={workerStatus(camieStatus)}
+          statusBadges={workerStatus(loading, camieStatus)}
           error={camieStatusError || camieStatus?.workerError}
           busy={loading || submitting}
           installLabel="Install Camie model (~800 MB)"
@@ -569,32 +577,6 @@ export const VisualSimilaritySettings: React.FC = () => {
               : ""}
           </p>
         </TaggerModelRow>
-        <TaggerModelRow
-          id="pixai-model"
-          name="PixAI Tagger v1"
-          status={pixaiStatus}
-          statusBadges={workerStatus(pixaiStatus)}
-          error={pixaiStatusError || pixaiStatus?.workerError}
-          busy={loading || submitting}
-          installLabel="Install PixAI Tagger v1 (~600 MB model)"
-          deleteLabel="Delete PixAI model and runtime"
-          deleteConfirm="Remove PixAI model and isolated inference runtime from the selected worker?"
-          onInstall={() => void startJob("pixai/install")}
-          onDelete={() => void startJob("pixai/delete")}
-        >
-          <p>
-            <strong>Model:</strong>{" "}
-            <code>{pixaiStatus?.model || "alpindale/PixAI-v1.0-INT8"}</code>
-          </p>
-          {pixaiStatus?.modelPath && (
-            <p>
-              <code>{pixaiStatus.modelPath}</code>
-            </p>
-          )}
-          <p className="mb-0">
-            {`Model weights: ${pixaiStatus?.modelExists ? "installed" : "missing"}; inference runtime: ${pixaiStatus?.runtimeExists ? "installed" : "missing"}.`}
-          </p>
-        </TaggerModelRow>
       </Card>
     </div>
   );
@@ -603,9 +585,9 @@ export const VisualSimilaritySettings: React.FC = () => {
 /**
  * One compact row per optional tagging model: name, status badges and the
  * single action that applies; paths and setup notes stay in closed details.
- * The section's Refresh status button refreshes every model.
+ * Its section's Refresh status button refreshes it.
  */
-const TaggerModelRow: React.FC<{
+export const TaggerModelRow: React.FC<{
   id: string;
   name: string;
   status?: { installed: boolean; workerOK: boolean };

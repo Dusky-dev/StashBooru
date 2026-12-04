@@ -61,6 +61,7 @@ import { goBackOrReplace } from "src/utils/history";
 import { FormattedDate } from "src/components/Shared/Date";
 import { GenerateDialog } from "src/components/Dialogs/GenerateDialog";
 import { MediaConversionDialog } from "src/components/Shared/MediaConversionDialog";
+import { useMaskRestorationEnabled } from "src/components/Tagging/experimentalTagging";
 import { ImageRestorationDialog } from "src/components/Shared/ImageRestorationDialog";
 import { MediaUpscalingDialog } from "src/components/Shared/MediaUpscalingDialog";
 
@@ -105,6 +106,7 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
   const [isConverterOpen, setIsConverterOpen] = useState(false);
   const [isUpscalerOpen, setIsUpscalerOpen] = useState(false);
   const [isRestorationOpen, setIsRestorationOpen] = useState(false);
+  const maskRestorationEnabled = useMaskRestorationEnabled();
   const [isKnowledgeTagDialogOpen, setIsKnowledgeTagDialogOpen] =
     useState(false);
   const [failedShadowURL, setFailedShadowURL] = useState("");
@@ -265,13 +267,15 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
           >
             Upscale image…
           </Dropdown.Item>
-          <Dropdown.Item
-            key="restore-image"
-            className="bg-secondary text-white"
-            onClick={() => setIsRestorationOpen(true)}
-          >
-            Mask restoration…
-          </Dropdown.Item>
+          {maskRestorationEnabled && (
+            <Dropdown.Item
+              key="restore-image"
+              className="bg-secondary text-white"
+              onClick={() => setIsRestorationOpen(true)}
+            >
+              Mask restoration…
+            </Dropdown.Item>
+          )}
           <Dropdown.Item
             key="convert-media"
             className="bg-secondary text-white"

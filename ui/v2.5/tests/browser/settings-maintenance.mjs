@@ -293,6 +293,7 @@ try {
         errors.push(msg.text());
     });
     const requests = [];
+    let pixaiInstalled = true;
     let failLocal = false;
     let failConverterConfig = true;
     let holdNextConverterConfig = false;
@@ -460,6 +461,15 @@ try {
           metadataPath: "/models/camie.json",
           tagCount: 1000,
         };
+      else if (url.pathname.endsWith("/pixai/status"))
+        data = {
+          ...status,
+          installed: pixaiInstalled,
+          workerOK: true,
+          model: "PixAI",
+          modelExists: true,
+          runtimeExists: true,
+        };
       else if (url.pathname.endsWith("/visual-similarity/status")) {
         if (holdNextStatus) {
           holdNextStatus = false;
@@ -469,7 +479,8 @@ try {
           });
         }
         data = status;
-      } else if (/\/(index|download)$/.test(url.pathname)) data = { jobID: 71 };
+      } else if (/\/(index|download|pixai\/install)$/.test(url.pathname))
+        data = { jobID: 71 };
       else if (url.pathname.endsWith("/upscaler-config")) {
         if (failLocal) {
           await route.fulfill({ status: 503, body: "Local setup unavailable" });
@@ -879,16 +890,60 @@ try {
     );
     // Optional taggers are one compact row each: status, one action, help
     // icon to the manual, and closed details. Refresh status covers all.
-    for (const model of ["#camie-model", "#pixai-model"]) {
-      const row = page.locator(model);
-      await row.locator(".processing-status").waitFor();
-      assert.equal(await row.getByRole("button").count(), 1);
-      assert.equal(await row.locator("details[open]").count(), 0);
-      assert.equal(
-        await row.locator('a[href$="/help/Processing.md"]').count(),
-        1
-      );
-    }
+    // PixAI setup lives on Experimental and is not checked from here.
+    const camie = page.locator("#camie-model");
+    await camie.locator(".processing-status").waitFor();
+    assert.equal(await camie.getByRole("button").count(), 1);
+    assert.equal(await camie.locator("details[open]").count(), 0);
+    assert.equal(
+      await camie.locator('a[href$="/help/Processing.md"]').count(),
+      1
+    );
+    assert.equal(
+      await page.locator(".tab-pane.active #pixai-model").count(),
+      0
+    );
+    const pixaiChecks = () =>
+      requests.filter((request) => request.path.endsWith("/pixai/status"))
+        .length;
+    assert.equal(pixaiChecks(), 0);
+    await chooseSection(page, "experimental");
+    const pixaiSection = page.locator("#experimental-pixai");
+    await pixaiSection.waitFor();
+    assert.equal(pixaiChecks(), 0);
+    await pixaiSection.locator(":scope > summary").click();
+    const pixai = pixaiSection.locator("#pixai-model");
+    await pixai.locator(".processing-status").waitFor();
+    assert.equal(pixaiChecks(), 1);
+    assert.equal(
+      await pixaiSection.locator("#experimental-pixai-enabled").isChecked(),
+      false
+    );
+    await page.locator("#experimental-mask-restoration").waitFor();
+    await pixai
+      .getByRole("button", { name: "Delete PixAI model and runtime" })
+      .waitFor();
+    if (shots)
+      await page.screenshot({ path: `${shots}/settings-pixai-${name}.png` });
+    // Installing PixAI also turns its tagging switch on.
+    pixaiInstalled = false;
+    await pixai
+      .getByRole("button", { name: "Delete PixAI model and runtime" })
+      .waitFor();
+    await pixaiSection
+      .getByRole("button", { name: "Refresh PixAI status", exact: true })
+      .click();
+    await pixai.getByRole("button", { name: /^Install PixAI/ }).click();
+    await page.waitForFunction(() =>
+      window.settingsFixture.changes.some(
+        (change) => change.ui?.pixaiEnabled === true
+      )
+    );
+    await page.waitForURL(/tab=tasks/);
+    pixaiInstalled = true;
+    await chooseSection(page, "experimental");
+    await pixaiSection.locator(":scope > summary").click();
+    await chooseSection(page, "processing");
     assert.equal(
       await page
         .getByRole("button", { name: /^Refresh (Camie|PixAI)/ })

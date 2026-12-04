@@ -66,6 +66,18 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
   },
   {
     tab: "experimental",
+    label: "PixAI Tagger model",
+    anchor: "experimental-pixai",
+    keywords: "pixai install delete optional anime tagging",
+  },
+  {
+    tab: "experimental",
+    label: "Mask restoration",
+    anchor: "experimental-mask-restoration",
+    keywords: "inpainting inpaint mask restore image generate pixels",
+  },
+  {
+    tab: "experimental",
     label: "Video overlap / containment",
     anchor: "experimental-video-overlap",
     keywords:
@@ -171,12 +183,6 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     label: "Camie Tagger model",
     anchor: "camie-model",
     keywords: "install delete optional tagging",
-  },
-  {
-    tab: "processing",
-    label: "PixAI Tagger model",
-    anchor: "pixai-model",
-    keywords: "install delete optional anime tagging",
   },
   {
     tab: "processing",

@@ -5,7 +5,9 @@ P10 `develop` at `c63027cf995304614a2e42c31c41d7fecbcdbc99`.
 
 ## Workflow
 
-Image details → Operations → **Mask restoration…** opens a native themed modal,
+Mask restoration is experimental and off by default: turn on **Settings →
+Experimental → Mask restoration** (Advanced mode). Then Image details →
+Operations → **Mask restoration…** opens a native themed modal,
 independent of conversion and upscaling. Prepare the source, paint a mask, generate
 and compare a preview, then save the reviewed result as a new Image. The UI labels
 it as generated restoration: plausible generated pixels do not recover hidden
