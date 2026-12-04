@@ -111,6 +111,7 @@ func (rs imageRoutes) Routes() chi.Router {
 		r.Get("/local-metadata", rs.ImageLocalMetadata)
 		r.Get("/filename-tokens", rs.ImageFilenameTokens)
 		r.Get("/library-similarity-metadata", rs.ImageLibrarySimilarityMetadata)
+		r.Get("/more-like-this", rs.ImageMoreLikeThis)
 		r.Post("/camie-tags", rs.ImageCamiePredictions)
 		r.Post("/eva02-tags", rs.ImageEva02Predictions)
 		r.Post("/pixai-tags", rs.PixaiPredictions)

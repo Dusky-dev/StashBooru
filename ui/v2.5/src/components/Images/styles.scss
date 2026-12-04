@@ -498,3 +498,29 @@ dl.details-list > .image-details-item-row {
     }
   }
 }
+
+// More like this (experimental): small square thumbnails that wrap within
+// the details panel.
+.more-like-this {
+  margin-bottom: 1rem;
+}
+
+.more-like-this-grid {
+  display: grid;
+  gap: 0.35rem;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+}
+
+.more-like-this-item {
+  aspect-ratio: 1;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 0.25rem;
+  display: block;
+  overflow: hidden;
+
+  img {
+    height: 100%;
+    object-fit: cover;
+    width: 100%;
+  }
+}

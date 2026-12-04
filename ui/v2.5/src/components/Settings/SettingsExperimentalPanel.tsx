@@ -14,7 +14,7 @@ import { ImageStorageConsumerAuditTask } from "./Tasks/ImageStorageConsumerAudit
 import { VideoOverlapTask } from "./Tasks/VideoOverlapTask";
 import { SettingsThumbnailCompression } from "./SettingsThumbnailCompression";
 import { useSettings } from "./context";
-import { BooleanSetting } from "./Inputs";
+import { BooleanSetting, SelectSetting } from "./Inputs";
 
 // Following is not finished: off by default, and its automatic checks stop
 // while off. Follows and the check schedule are kept.
@@ -41,6 +41,44 @@ function SettingsFollowing() {
   );
 }
 
+// More like this in Image details: off by default; never indexes or
+// downloads a model, it only reads existing embeddings.
+function SettingsMoreLikeThis() {
+  const intl = useIntl();
+  const { ui, saveUI } = useSettings();
+  const value = ui.moreLikeThis;
+  const mode = value === "button" || value === "auto" ? value : "off";
+  return (
+    <SettingsDisclosure
+      id="experimental-more-like-this"
+      title={intl.formatMessage({
+        id: "image_details.more_like_this.setting.title",
+      })}
+      description={intl.formatMessage({
+        id: "image_details.more_like_this.setting.description",
+      })}
+    >
+      <SelectSetting
+        id="experimental-more-like-this-mode"
+        headingID="image_details.more_like_this.setting.mode"
+        subHeadingID="image_details.more_like_this.setting.mode_help"
+        value={mode}
+        onChange={(v) =>
+          saveUI({ moreLikeThis: v as "off" | "button" | "auto" })
+        }
+      >
+        {(["off", "button", "auto"] as const).map((option) => (
+          <option key={option} value={option}>
+            {intl.formatMessage({
+              id: `image_details.more_like_this.setting.${option}`,
+            })}
+          </option>
+        ))}
+      </SelectSetting>
+    </SettingsDisclosure>
+  );
+}
+
 export function SettingsExperimentalPanel() {
   const location = useLocation();
   const tasksLink = (hash: string) => ({
@@ -58,6 +96,7 @@ export function SettingsExperimentalPanel() {
         does not start a job or activate any feature.
       </p>
       <SettingsFollowing />
+      <SettingsMoreLikeThis />
       <SettingsDisclosure
         id="experimental-video-overlap"
         title="Video overlap / containment"
