@@ -72,6 +72,12 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
   },
   {
     tab: "experimental",
+    label: "Mask restoration",
+    anchor: "experimental-mask-restoration",
+    keywords: "inpainting inpaint mask restore image generate pixels",
+  },
+  {
+    tab: "experimental",
     label: "Video overlap / containment",
     anchor: "experimental-video-overlap",
     keywords:

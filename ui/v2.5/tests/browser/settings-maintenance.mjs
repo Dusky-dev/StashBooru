@@ -913,6 +913,11 @@ try {
     const pixai = pixaiSection.locator("#pixai-model");
     await pixai.locator(".processing-status").waitFor();
     assert.equal(pixaiChecks(), 1);
+    assert.equal(
+      await pixaiSection.locator("#experimental-pixai-enabled").isChecked(),
+      false
+    );
+    await page.locator("#experimental-mask-restoration").waitFor();
     await pixai
       .getByRole("button", { name: "Delete PixAI model and runtime" })
       .waitFor();

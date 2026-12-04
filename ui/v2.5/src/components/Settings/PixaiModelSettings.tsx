@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "react-bootstrap";
 import { useIntl } from "react-intl";
+import { useSettings } from "./context";
+import { BooleanSetting } from "./Inputs";
 import { SettingsDisclosure } from "./SettingsDisclosure";
 import {
   type PixaiStatus,
@@ -11,13 +13,14 @@ import {
 } from "./VisualSimilaritySettings";
 
 /**
- * Install or delete the optional PixAI tagging model. Checking its status
- * can start the local worker, so nothing is requested until the section is
- * opened. An installed model keeps working for tagging either way.
+ * PixAI tagging switch, plus install or delete of the optional model.
+ * Checking its status can start the local worker, so nothing is requested
+ * until the section is opened. Installing also turns the switch on.
  */
 export function SettingsPixai() {
   const intl = useIntl();
   const { submitting, startJob } = useModelJob();
+  const { ui, saveUI, loading: settingsLoading } = useSettings();
   const [status, setStatus] = useState<PixaiStatus>();
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
@@ -72,6 +75,14 @@ export function SettingsPixai() {
       })}
     >
       <div ref={anchor}>
+        <BooleanSetting
+          id="experimental-pixai-enabled"
+          headingID="config.pixai_experimental.enable"
+          subHeadingID="config.pixai_experimental.enable_help"
+          checked={ui.pixaiEnabled ?? false}
+          disabled={settingsLoading}
+          onChange={(value) => saveUI({ pixaiEnabled: value })}
+        />
         <TaggerModelRow
           id="pixai-model"
           name="PixAI Tagger v1"
@@ -82,7 +93,10 @@ export function SettingsPixai() {
           installLabel="Install PixAI Tagger v1 (~600 MB model)"
           deleteLabel="Delete PixAI model and runtime"
           deleteConfirm="Remove PixAI model and isolated inference runtime from the selected worker?"
-          onInstall={() => void startJob("pixai/install")}
+          onInstall={() => {
+            saveUI({ pixaiEnabled: true });
+            void startJob("pixai/install");
+          }}
           onDelete={() => void startJob("pixai/delete")}
         >
           <p>

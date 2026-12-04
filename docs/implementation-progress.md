@@ -1,24 +1,24 @@
-## StashBooru 1.29.1: PixAI setup to Experimental, X source label — 2026-12-04
+## StashBooru 1.29.1: PixAI and Mask restoration to Experimental, X label — 2026-12-04
 
-- Baseline: `develop` `69f9f1d00` (#449, 1.29.0, released). Owner: mark the
-  X (Twitter) source experimental; move PixAI to Experimental. Shortlist
-  outcome: mask restoration, MD5 lookup sites, duplicate Character
-  detection, Pixiv, On this day and the native app label stay as they are.
-- Now: the PixAI install/delete row moved from Processing to Settings ›
-  Experimental › PixAI Tagger (search entry too). Its status (which can start
-  the local worker) is read only once the section is opened. Tagging with an
-  installed PixAI is unchanged; both "not installed" errors name the new
-  place (and Advanced mode). Shared row, badges and job hook are exported, not copied. X engine
-  option reads "X (Twitter) API v2 (experimental)" via react-intl.
-- Checks: `pnpm run validate` (148 unit tests); browser
-  `settings-maintenance` desktop and mobile (no PixAI request from
-  Processing or a closed section; row and Delete after opening),
-  `booru-browser` (X label); Go vet; `internal/api` passes with
-  `TestBooruLibraryDownloadRetainsFileAndRetriesImport` skipped (it panics
-  "config not initialized" locally on `develop` too).
-- Not verified: PixAI install/delete on a real worker.
-- Next: optional hiding of PixAI tagging buttons if the owner wants;
-  plugin-compatibility follow-up.
+- Baseline: `develop` `69f9f1d00` (#449, 1.29.0, released), PR #450. Owner:
+  X source experimental; PixAI to Experimental and hide its buttons while
+  off; Mask restoration to Experimental. MD5 lookup sites, duplicate
+  Character detection, Pixiv, On this day and the native app label stay.
+- Now: Experimental › PixAI Tagger holds the install/delete row (moved from
+  Processing) and UI flag `pixaiEnabled` (default off; Install sets it). Off
+  hides Analyze with PixAI, its threshold and the bulk option (policy also
+  drops it from requests). Status (can start the local worker) is read only
+  once the section opens. UI flag `maskRestorationEnabled` (default off)
+  shows the Operations item. "Not installed" errors name the new place. X
+  engine label via react-intl. Server routes unchanged.
+- Checks: `pnpm run validate` (149); browser `settings-maintenance`,
+  `metadata-review` (PixAI on/off), `booru-browser`, `image-details-panel`
+  (real server, menu item off/on), desktop and mobile; Go vet; `internal/api`
+  passes with `TestBooruLibraryDownloadRetainsFileAndRetriesImport` skipped
+  (it panics "config not initialized" locally on `develop` too).
+- Not verified: PixAI install/delete on a real worker. Existing PixAI users
+  must turn the switch on once.
+- Next: plugin-compatibility follow-up.
 
 ## StashBooru 1.29.0: Stacking tab (Experimental) — 2026-12-04
 

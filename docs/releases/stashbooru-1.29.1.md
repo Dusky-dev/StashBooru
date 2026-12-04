@@ -1,18 +1,23 @@
 # StashBooru 1.29.1
 
-Web UI and server: PixAI setup moves to Experimental and the X (Twitter)
-source is labelled experimental. The native app is unchanged apart from its
-version number. There is no database migration.
+Web UI and server: PixAI and Mask restoration move to Experimental, and the
+X (Twitter) source is labelled experimental. The native app is unchanged
+apart from its version number. There is no database migration.
 
 ## Changed
 
-- **PixAI Tagger setup is in Settings › Experimental › PixAI Tagger.** The
-  install/delete row left Settings › Processing. An installed model keeps
-  working: the **Analyze with PixAI** button in Image tagging and the bulk
-  tagging option are unchanged. Opening Processing no longer checks PixAI;
-  its status is checked when the Experimental section is opened, or with
-  **Refresh PixAI status**. "PixAI is not installed" errors now say where to
-  install it. Experimental settings need Advanced mode.
+- **PixAI is experimental.** Settings › Experimental › PixAI Tagger (needs
+  Advanced mode) now holds the install/delete row that was in Settings ›
+  Processing, plus a **Use PixAI in Image tagging** switch, off by default.
+  While it is off, **Analyze with PixAI**, the PixAI threshold and the bulk
+  tagging PixAI option are hidden. **If you already use PixAI, turn the switch
+  on once**; installing the model turns it on. The server routes are
+  unchanged. PixAI's status is checked only when its section is opened (or
+  with **Refresh PixAI status**), and "PixAI is not installed" errors say
+  where to install it.
+- **Mask restoration is experimental.** **Mask restoration…** appears in an
+  Image's operations menu only after turning it on in Settings › Experimental
+  › Mask restoration.
 - **X (Twitter) source labelled experimental** in the Booru browser source
   settings. Saved X sources and their tokens are unchanged.
 
@@ -25,5 +30,6 @@ The macOS server needs macOS 13 Ventura or later.
 
 ## Scope and limitations
 
-Checked with mounted browser tests (desktop and mobile) against a mocked
-worker status; installing or deleting PixAI on a real worker was not tried.
+Checked with mounted browser tests (desktop and mobile), including a real
+server for the operations menu. PixAI status was mocked; installing or
+deleting PixAI on a real worker was not tried.

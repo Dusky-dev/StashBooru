@@ -2,6 +2,7 @@ import {
   MetadataReviewInfo,
   type MetadataReviewContext,
 } from "src/components/Tagging/MetadataReviewInfo";
+import { usePixaiEnabled } from "src/components/Tagging/experimentalTagging";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Badge, Button, Form, Modal, Spinner } from "react-bootstrap";
 import { faExternalLinkAlt, faSearch } from "@fortawesome/free-solid-svg-icons";
@@ -287,6 +288,7 @@ export const ImageKnowledgeTagDialog: React.FC<IProps> = ({
   const intl = useIntl();
   const Toast = useToast();
   const history = useHistory();
+  const pixaiEnabled = usePixaiEnabled();
   const [camieThreshold, setCamieThreshold] = useState("0.492");
   const [pixaiThreshold, setPixaiThreshold] = useState("0.35");
   const [eva02Threshold, setEva02Threshold] = useState("0.35");
@@ -751,20 +753,22 @@ export const ImageKnowledgeTagDialog: React.FC<IProps> = ({
                     style={{ width: "8rem" }}
                   />
                 </Form.Group>
-                <Form.Group className="mr-3 mb-2">
-                  <Form.Label>PixAI threshold</Form.Label>
-                  <Form.Control
-                    type="number"
-                    min="0.001"
-                    max="0.999"
-                    step="0.01"
-                    value={pixaiThreshold}
-                    onChange={(event) =>
-                      setPixaiThreshold(event.currentTarget.value)
-                    }
-                    style={{ width: "8rem" }}
-                  />
-                </Form.Group>
+                {pixaiEnabled && (
+                  <Form.Group className="mr-3 mb-2">
+                    <Form.Label>PixAI threshold</Form.Label>
+                    <Form.Control
+                      type="number"
+                      min="0.001"
+                      max="0.999"
+                      step="0.01"
+                      value={pixaiThreshold}
+                      onChange={(event) =>
+                        setPixaiThreshold(event.currentTarget.value)
+                      }
+                      style={{ width: "8rem" }}
+                    />
+                  </Form.Group>
+                )}
                 <Form.Group className="mr-3 mb-2">
                   <Form.Label>EVA02 threshold</Form.Label>
                   <Form.Control
@@ -808,16 +812,18 @@ export const ImageKnowledgeTagDialog: React.FC<IProps> = ({
                     ? "Analyzing…"
                     : "Analyze with Camie"}
                 </Button>
-                <Button
-                  className="mr-2 mb-2"
-                  variant="secondary"
-                  disabled={busy || applying}
-                  onClick={() => void loadModelPredictions("pixai")}
-                >
-                  {loadingSource === "pixai"
-                    ? "Analyzing…"
-                    : "Analyze with PixAI"}
-                </Button>
+                {pixaiEnabled && (
+                  <Button
+                    className="mr-2 mb-2"
+                    variant="secondary"
+                    disabled={busy || applying}
+                    onClick={() => void loadModelPredictions("pixai")}
+                  >
+                    {loadingSource === "pixai"
+                      ? "Analyzing…"
+                      : "Analyze with PixAI"}
+                  </Button>
+                )}
                 <Button
                   className="mr-2 mb-2"
                   variant="secondary"

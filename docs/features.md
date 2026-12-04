@@ -398,7 +398,7 @@ relationship. Existing saved task options keep Copyrights off until enabled.
 | --- | --- | --- |
 | Media converter | Changes file format/encoding; offers estimates, verified trials and reviewed apply. | An estimate/trial leaves the source intact. Applying a replacement uses the converter's original-file restore cache. |
 | Image upscaling | Enlarges Images with an installed waifu2x or SeedVR2 model. | New-copy mode keeps the source and creates a new Image with its metadata. Explicit replacement uses a separate upscaling restore cache. |
-| Mask restoration | Generates new pixels in selected regions of a non-explicit still Image, with mask/preview review. | Saves a new derivative and preserves the source. Generated content is not recovery of hidden original pixels. |
+| Mask restoration (Experimental, off by default) | Generates new pixels in selected regions of a non-explicit still Image, with mask/preview review. | Saves a new derivative and preserves the source. Generated content is not recovery of hidden original pixels. |
 
 The converter starts with output format and savings minimums. Expand **Encoding
 and worker options** for temporary codec/processor overrides. Estimates measure

@@ -38,10 +38,14 @@ export const bulkPixaiThreshold = 0.35;
 type SourceConfig = Pick<
   BulkTaggingConfig,
   "bulkTaggingEnabled" | "filenameEnabled" | "booruLookupSources"
->;
+> & {
+  /** Experimental PixAI switch (UI setting); off unless true. */
+  pixaiEnabled?: boolean;
+};
 
 // Local filename metadata and MD5 lookup need only the job confirmation;
-// PixAI, Camie and EVA02 stay behind the bulk model-tagging opt-in.
+// PixAI, Camie and EVA02 stay behind the bulk model-tagging opt-in; PixAI
+// also needs its Experimental switch.
 export function availableBulkTaggingSources(
   config: SourceConfig
 ): BulkTaggingSources {
@@ -49,7 +53,7 @@ export function availableBulkTaggingSources(
   return {
     useFilename: config.filenameEnabled,
     useBooru: lookupSites == null || lookupSites.length > 0,
-    usePixai: config.bulkTaggingEnabled,
+    usePixai: config.bulkTaggingEnabled && config.pixaiEnabled === true,
     useCamie: config.bulkTaggingEnabled,
     useEva02: config.bulkTaggingEnabled,
   };
@@ -127,7 +131,7 @@ export function bulkSelectedImageIDs(
 
 export function bulkTaggingRequest(
   imageIDs: number[],
-  config: BulkTaggingConfig,
+  config: BulkTaggingConfig & { pixaiEnabled?: boolean },
   categories: BulkTaggingCategories,
   sources: BulkTaggingSources,
   addPostLinks = true

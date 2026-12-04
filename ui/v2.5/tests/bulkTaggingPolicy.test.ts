@@ -68,6 +68,7 @@ test("bulk request is scoped to selected IDs and never replaces Artists", () => 
         threshold: 0.492,
         eva02Threshold: 0.35,
         limit: 50,
+        pixaiEnabled: true,
       },
       { ...defaultBulkTaggingCategories, applyArtist: false },
       {
@@ -146,6 +147,43 @@ test("local filename metadata can tag a selection without the model opt-in", () 
       useCamie: false,
       useEva02: false,
     }
+  );
+});
+
+test("PixAI is offered only with its Experimental switch on", () => {
+  const config = {
+    bulkTaggingEnabled: true,
+    filenameEnabled: true,
+    threshold: 0.492,
+    eva02Threshold: 0.35,
+    limit: 50,
+  };
+  assert.equal(availableBulkTaggingSources(config).usePixai, false);
+  assert.equal(availableBulkTaggingSources(config).useCamie, true);
+  assert.equal(
+    availableBulkTaggingSources({ ...config, pixaiEnabled: true }).usePixai,
+    true
+  );
+  const sources = {
+    useFilename: false,
+    useBooru: false,
+    usePixai: true,
+    useCamie: false,
+    useEva02: false,
+  };
+  assert.equal(
+    bulkTaggingRequest([1], config, defaultBulkTaggingCategories, sources)
+      .usePixai,
+    false
+  );
+  assert.equal(
+    bulkTaggingRequest(
+      [1],
+      { ...config, pixaiEnabled: true },
+      defaultBulkTaggingCategories,
+      sources
+    ).usePixai,
+    true
   );
 });
 

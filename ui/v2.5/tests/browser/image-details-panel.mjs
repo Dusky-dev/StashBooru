@@ -293,6 +293,26 @@ async function check(viewport, label) {
     0
   );
 
+  // Experimental Mask restoration: not in Operations by default; its
+  // Experimental switch adds it.
+  const restoration = page.getByRole("button", {
+    name: "Mask restoration…",
+    exact: true,
+  });
+  await page.locator("#operation-menu").click();
+  await page.getByRole("button", { name: "Upscale image…" }).waitFor();
+  assert.equal(await restoration.count(), 0);
+  await page.keyboard.press("Escape");
+  await call(
+    page,
+    url,
+    'mutation { configureUISetting(key: "maskRestorationEnabled", value: true) }'
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator("#operation-menu").click();
+  await restoration.waitFor();
+  await page.keyboard.press("Escape");
+
   // Experimental More like this, Automatic: one request when the details
   // show; a fresh library has no embeddings, so it explains where to make
   // them instead of failing.

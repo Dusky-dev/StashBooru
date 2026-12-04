@@ -7,6 +7,7 @@ import { messages } from "./messages";
 import { Button, Form } from "react-bootstrap";
 import { MediaKind } from "../../../src/core/generated-graphql";
 import { ToastProvider } from "../../../src/hooks/Toast";
+import { ConfigurationContext, type IContext } from "../../../src/hooks/Config";
 import { ListOperations } from "../../../src/components/List/ListOperationButtons";
 import { metadataReviewOperation } from "../../../src/components/Tagging/MetadataReviewDialog";
 import { ImageKnowledgeTagDialog } from "../../../src/components/Images/ImageDetails/ImageKnowledgeTagDialog";
@@ -143,13 +144,27 @@ function Fixture() {
     </main>
   );
 }
+// PixAI tagging is experimental and off by default; the fixture turns it on
+// the way Settings → Experimental does. ?fixturePixai=off shows the default.
+const configuration = {
+  configuration: {
+    ui: {
+      pixaiEnabled:
+        new URLSearchParams(window.location.search).get("fixturePixai") !==
+        "off",
+    },
+  },
+} as unknown as IContext;
+
 ReactDOM.render(
   <BrowserRouter>
     <ApolloProvider client={apolloClient}>
       <IntlProvider locale="en-GB" messages={messages}>
-        <ToastProvider>
-          <Fixture />
-        </ToastProvider>
+        <ConfigurationContext.Provider value={configuration}>
+          <ToastProvider>
+            <Fixture />
+          </ToastProvider>
+        </ConfigurationContext.Provider>
       </IntlProvider>
     </ApolloProvider>
   </BrowserRouter>,

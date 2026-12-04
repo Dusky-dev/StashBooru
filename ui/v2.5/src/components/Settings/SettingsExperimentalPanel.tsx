@@ -67,6 +67,33 @@ function SettingsStacking() {
   );
 }
 
+// Mask restoration in Image operations: off by default; the switch only
+// shows or hides the menu item.
+function SettingsMaskRestoration() {
+  const intl = useIntl();
+  const { ui, saveUI, loading } = useSettings();
+  return (
+    <SettingsDisclosure
+      id="experimental-mask-restoration"
+      title={intl.formatMessage({
+        id: "config.mask_restoration_experimental.title",
+      })}
+      description={intl.formatMessage({
+        id: "config.mask_restoration_experimental.description",
+      })}
+    >
+      <BooleanSetting
+        id="experimental-mask-restoration-enabled"
+        headingID="config.mask_restoration_experimental.enable"
+        subHeadingID="config.mask_restoration_experimental.enable_help"
+        checked={ui.maskRestorationEnabled ?? false}
+        disabled={loading}
+        onChange={(value) => saveUI({ maskRestorationEnabled: value })}
+      />
+    </SettingsDisclosure>
+  );
+}
+
 // More like this in Image details: off by default; never indexes or
 // downloads a model, it only reads existing embeddings.
 function SettingsMoreLikeThis() {
@@ -125,6 +152,7 @@ export function SettingsExperimentalPanel() {
       <SettingsMoreLikeThis />
       <SettingsStacking />
       <SettingsPixai />
+      <SettingsMaskRestoration />
       <SettingsDisclosure
         id="experimental-video-overlap"
         title="Video overlap / containment"
