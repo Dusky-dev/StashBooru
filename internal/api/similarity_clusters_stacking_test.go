@@ -88,10 +88,13 @@ func TestSimilarityClusterResponseUnchangedWithoutStacking(t *testing.T) {
 }
 
 func TestSimilarityClusterStackingOption(t *testing.T) {
-	for raw, want := range map[string]bool{"": false, "true": true, "false": false, " 1 ": true} {
-		got, err := similarityClusterStackingOption(raw)
-		if err != nil || got != want {
-			t.Fatalf("%q: got %v, %v", raw, got, err)
+	for _, tc := range []struct {
+		raw  string
+		want bool
+	}{{"", false}, {"true", true}, {"false", false}, {" 1 ", true}} {
+		got, err := similarityClusterStackingOption(tc.raw)
+		if err != nil || got != tc.want {
+			t.Fatalf("%q: got %v, %v", tc.raw, got, err)
 		}
 	}
 	if _, err := similarityClusterStackingOption("maybe"); err == nil {
