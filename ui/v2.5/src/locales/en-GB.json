@@ -267,6 +267,7 @@
         "plugin_tasks": "Plugin tasks",
         "following": "Following",
         "more_like_this": "More like this",
+        "stacking": "Stacking",
         "video_overlap_containment": "Video overlap / containment",
         "media_uploads": "Media uploads",
         "opt_in_thumbnail_compression": "Opt-in thumbnail compression",
@@ -2098,6 +2099,34 @@
     "title": "Library review",
     "help": "Review library-wide cleanup. Links open in a new tab; nothing runs automatically.",
     "duplicates": "Review duplicate Characters (whole library)"
+  },
+  "stacking_review": {
+    "tab_duplicates": "Duplicates",
+    "tab_stacking": "Stacking",
+    "intro": "Group similar Images into stacks. Nothing is deleted here. Images already in a stack are marked, and a group whose Images are all in one stack is not shown.",
+    "group": "Group {number}",
+    "group_size": "{count, plural, one {# similar Image} other {# similar Images}}",
+    "score": "{score}% similar",
+    "pick_all": "Include all",
+    "pick_none": "Include none",
+    "not_a_stack": "Not a stack (hide until next search)",
+    "not_a_stack_help": "Hides this group until you search again. Nothing is changed.",
+    "stack_name": "Stack {id}",
+    "stack_size": "{count, plural, one {# member} other {# members}}",
+    "add_to_stack": "Add included Images to this stack",
+    "several_stacks": "These Images are in different stacks. Choose the stack to add to; stacks are never merged here.",
+    "image": "Image {id}",
+    "in_stack": "In stack {id}",
+    "include": "Include",
+    "picked": "{count, plural, =0 {No unstacked Images included} one {# unstacked Image included} other {# unstacked Images included}}",
+    "too_many": "A stack holds at most {max} Images.",
+    "create": "Create stack from included",
+    "experimental": {
+      "title": "Stacking",
+      "description": "A Stacking tab on the Duplicates page that groups similar Images into stacks, including stacks that already exist. Off by default while experimental.",
+      "enable": "Enable the Stacking tab",
+      "enable_help": "Shows a Stacking tab beside Duplicates. It only creates stacks or adds Images to an existing one; it never deletes Images, merges stacks or downloads a model."
+    }
   },
   "navbar_utility": {
     "following": "Following",

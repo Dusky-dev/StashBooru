@@ -564,7 +564,11 @@ export function VisualStackDialog({
                     disabled={busy}
                     onClick={() => mergeSelectionInto(id)}
                   >
-                    Merge selection into stack {id}
+                    {/* With one existing stack this only adds the other
+                        selected members; nothing is merged. */}
+                    {groupedStackIDs.length > 1
+                      ? `Merge selection into stack ${id}`
+                      : `Add selection to stack ${id}`}
                   </Button>
                 )}
               </div>

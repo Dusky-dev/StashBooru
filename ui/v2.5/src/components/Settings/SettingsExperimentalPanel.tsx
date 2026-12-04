@@ -41,6 +41,31 @@ function SettingsFollowing() {
   );
 }
 
+// The Stacking tab on the Duplicates page: off by default; it only groups
+// Images into stacks and never deletes or merges.
+function SettingsStacking() {
+  const intl = useIntl();
+  const { ui, saveUI, loading } = useSettings();
+  return (
+    <SettingsDisclosure
+      id="experimental-stacking"
+      title={intl.formatMessage({ id: "stacking_review.experimental.title" })}
+      description={intl.formatMessage({
+        id: "stacking_review.experimental.description",
+      })}
+    >
+      <BooleanSetting
+        id="experimental-stacking-enabled"
+        headingID="stacking_review.experimental.enable"
+        subHeadingID="stacking_review.experimental.enable_help"
+        checked={ui.stackingEnabled ?? false}
+        disabled={loading}
+        onChange={(value) => saveUI({ stackingEnabled: value })}
+      />
+    </SettingsDisclosure>
+  );
+}
+
 // More like this in Image details: off by default; never indexes or
 // downloads a model, it only reads existing embeddings.
 function SettingsMoreLikeThis() {
@@ -97,6 +122,7 @@ export function SettingsExperimentalPanel() {
       </p>
       <SettingsFollowing />
       <SettingsMoreLikeThis />
+      <SettingsStacking />
       <SettingsDisclosure
         id="experimental-video-overlap"
         title="Video overlap / containment"

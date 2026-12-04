@@ -82,6 +82,8 @@ export interface IUIConfig {
   followingEnabled?: boolean;
   // Experimental More like this in Image details (off by default).
   moreLikeThis?: "off" | "button" | "auto";
+  // Experimental Stacking tab on the Duplicates page (off by default).
+  stackingEnabled?: boolean;
   // Experimental server-side compression (saved through ConfigureUI).
   thumbnailImageEnabled?: boolean;
   thumbnailVideoEnabled?: boolean;

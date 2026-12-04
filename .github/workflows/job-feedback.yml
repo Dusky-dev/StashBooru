@@ -31,6 +31,9 @@ on:
       - 'ui/v2.5/src/components/Images/ImageDetails/MoreLikeThis.tsx'
       - 'ui/v2.5/tests/browser/more-like-this.mjs'
       - 'ui/v2.5/tests/browser/fixtures/more-like-this*'
+      - 'ui/v2.5/src/components/ImageDuplicates/**'
+      - 'ui/v2.5/tests/browser/stacking.mjs'
+      - 'ui/v2.5/tests/browser/fixtures/stacking*'
       - 'ui/v2.5/pnpm-lock.yaml'
 
 permissions:
@@ -75,6 +78,7 @@ jobs:
           node tests/browser/jobs-stacks.mjs
           node tests/browser/on-this-day.mjs
           node tests/browser/more-like-this.mjs
+          node tests/browser/stacking.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
