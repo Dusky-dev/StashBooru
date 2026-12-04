@@ -70,6 +70,11 @@ export const ImageDetailsCustomizeProvider: React.FC<
   </DetailsCustomizeContext.Provider>
 );
 
+/** Whether the user removed this details part (so it should not fetch). */
+export function useDetailsItemRemoved(id: string) {
+  return !!useContext(DetailsCustomizeContext)?.hidden.has(id);
+}
+
 /**
  * One removable part of the Image details panel. Removed parts are gone
  * outside customize mode; while customizing they are shown faded with a

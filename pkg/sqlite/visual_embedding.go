@@ -30,6 +30,9 @@ type VisualSimilarityMatch struct {
 
 type VisualEmbeddingStore struct{}
 
+// ErrVisualSimilarityNoEmbedding marks a reference that has not been indexed.
+var ErrVisualSimilarityNoEmbedding = errors.New("visual similarity reference has no embedding")
+
 var VisualEmbeddings = &VisualEmbeddingStore{}
 
 func normalizeVisualEmbedding(embedding []float32) ([]float32, error) {
@@ -155,7 +158,7 @@ func (s *VisualEmbeddingStore) findSimilar(ctx context.Context, vectorTable stri
 	var reference []byte
 	if err := dbWrapper.Get(ctx, &reference, fmt.Sprintf("SELECT embedding FROM %s WHERE rowid = ?", vectorTable), referenceID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("visual similarity reference %d has no embedding", referenceID)
+			return nil, fmt.Errorf("visual similarity reference %d has no embedding: %w", referenceID, ErrVisualSimilarityNoEmbedding)
 		}
 		return nil, err
 	}

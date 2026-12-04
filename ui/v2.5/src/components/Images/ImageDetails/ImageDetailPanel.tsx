@@ -7,9 +7,12 @@ import { PhotographerLink } from "src/components/Shared/Link";
 import { PatchComponent } from "../../../patch";
 import { CustomFields } from "src/components/Shared/CustomFields";
 import { ImageFileInfoPanel } from "./ImageFileInfoPanel";
+import { MoreLikeThis } from "./MoreLikeThis";
 
 interface IImageDetailProps {
   image: GQL.ImageDataFragment;
+  /** Whether the details panel is on screen (More like this auto mode). */
+  isVisible?: boolean;
 }
 
 export const ImageDetailPanel: React.FC<IImageDetailProps> = PatchComponent(
@@ -98,6 +101,10 @@ export const ImageDetailPanel: React.FC<IImageDetailProps> = PatchComponent(
             >
               <CustomFields values={props.image.custom_fields} fullWidth />
             </DetailsItem>
+            <MoreLikeThis
+              imageId={props.image.id}
+              isVisible={props.isVisible ?? true}
+            />
             <hr />
             <ImageFileInfoPanel image={props.image} />
           </div>

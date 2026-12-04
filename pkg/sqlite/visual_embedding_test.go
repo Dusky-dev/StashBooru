@@ -263,3 +263,34 @@ VALUES ('image', 5, 'test', 'fixture')`)
 	require.NoError(t, db.Get(&count, "SELECT COUNT(*) FROM visual_embedding_sources WHERE entity_type = 'image'"))
 	require.Zero(t, count)
 }
+
+func TestFindSimilarImagesIsBoundedAndExcludesReference(t *testing.T) {
+	db, err := sqlx.Open(sqlite3Driver, ":memory:")
+	require.NoError(t, err)
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	_, err = db.Exec("CREATE VIRTUAL TABLE image_embedding_vectors USING vec0(embedding FLOAT[1024] DISTANCE_METRIC=cosine)")
+	require.NoError(t, err)
+	ctx := context.WithValue(context.Background(), dbKey, db)
+
+	for id, weight := range map[int]float32{1: 0, 2: 0.1, 3: 0.3, 4: 0.6, 5: 0.9} {
+		vector := make([]float32, VisualEmbeddingDimensions)
+		vector[0] = 1 - weight
+		vector[1] = weight
+		serialized, serializeErr := sqlite_vec.SerializeFloat32(vector)
+		require.NoError(t, serializeErr)
+		_, err = db.Exec("INSERT INTO image_embedding_vectors(rowid, embedding) VALUES (?, ?)", id, serialized)
+		require.NoError(t, err)
+	}
+
+	matches, err := VisualEmbeddings.FindSimilarImages(ctx, 1, 2)
+	require.NoError(t, err)
+	ids := []int{}
+	for _, match := range matches {
+		ids = append(ids, match.ID)
+	}
+	require.Equal(t, []int{2, 3}, ids, "closest first, reference excluded, limit respected")
+
+	_, err = VisualEmbeddings.FindSimilarImages(ctx, 77, 2)
+	require.ErrorIs(t, err, ErrVisualSimilarityNoEmbedding)
+}

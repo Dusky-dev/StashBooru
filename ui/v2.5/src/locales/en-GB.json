@@ -266,6 +266,7 @@
         "maintenance_and_database_backups": "Maintenance and database backups",
         "plugin_tasks": "Plugin tasks",
         "following": "Following",
+        "more_like_this": "More like this",
         "video_overlap_containment": "Video overlap / containment",
         "media_uploads": "Media uploads",
         "opt_in_thumbnail_compression": "Opt-in thumbnail compression",
@@ -1587,6 +1588,23 @@
       "ext": "Type",
       "setting": "Show what the tagging filename layout reads",
       "setting_description": "In an Image's details, list the Artist, Copyright and Character names that the filename layout in tagging setup reads from its file name."
+    },
+    "more_like_this": {
+      "title": "More like this",
+      "show": "Show more like this",
+      "image": "Image {id}",
+      "empty": "No similar Images found.",
+      "error": "Could not load similar Images. Reload and retry.",
+      "not_indexed": "This Image has no visual embedding yet. Generate embeddings in <link>Settings › Processing › Similarity and AI tagging</link>.",
+      "setting": {
+        "title": "More like this",
+        "description": "In an Image's details, show visually similar Images as thumbnails, using the embeddings from Similarity and AI tagging. Off by default while experimental.",
+        "mode": "Show More like this",
+        "mode_help": "Off asks nothing. Button shows a Show more like this button. Automatic loads the thumbnails when the details panel is shown. It never generates embeddings or downloads a model.",
+        "off": "Off",
+        "button": "Button",
+        "auto": "Automatic"
+      }
     }
   },
   "media_info": {

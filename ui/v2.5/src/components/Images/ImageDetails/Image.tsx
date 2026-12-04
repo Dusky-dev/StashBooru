@@ -353,7 +353,12 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
               copyrights={image.effective_associations.copyrights}
               provenance={image.effective_associations.provenance}
             />
-            <ImageDetailPanel image={image} />
+            <ImageDetailPanel
+              image={image}
+              isVisible={
+                activeTabKey === "image-details-panel" && !detailsCollapsed
+              }
+            />
           </Tab.Pane>
           <Tab.Pane eventKey="image-edit-panel" mountOnEnter>
             <ImageEditPanel

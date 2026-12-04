@@ -54,6 +54,12 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
   },
   {
     tab: "experimental",
+    label: "More like this",
+    anchor: "experimental-more-like-this",
+    keywords: "similar images related eva02 embeddings thumbnails details",
+  },
+  {
+    tab: "experimental",
     label: "Video overlap / containment",
     anchor: "experimental-video-overlap",
     keywords:

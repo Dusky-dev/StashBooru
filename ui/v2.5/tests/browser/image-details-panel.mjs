@@ -292,12 +292,32 @@ async function check(viewport, label) {
     await page.locator(".image-file-info .filename-token-name").count(),
     0
   );
+
+  // Experimental More like this, Automatic: one request when the details
+  // show; a fresh library has no embeddings, so it explains where to make
+  // them instead of failing.
+  await call(
+    page,
+    url,
+    'mutation { configureUISetting(key: "moreLikeThis", value: "auto") }'
+  );
+  const similar = page.waitForResponse((response) =>
+    response.url().includes(`/image/${plain.id}/more-like-this`)
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  assert.equal((await similar).status(), 200);
+  await page
+    .locator(".more-like-this")
+    .getByRole("link", {
+      name: "Settings › Processing › Similarity and AI tagging",
+    })
+    .waitFor();
   assert.deepEqual(errors, []);
   await page.close();
   await instance.stop();
   instance = undefined;
   console.log(
-    `Image details ${label}: path first, filename tokens setting, no cut-off values, customize (remove, bring back, resize only while customizing), hide in place and remembered layout passed.`
+    `Image details ${label}: path first, filename tokens setting, no cut-off values, customize (remove, bring back, resize only while customizing), hide in place, remembered layout and More like this (not indexed) passed.`
   );
 }
 try {
