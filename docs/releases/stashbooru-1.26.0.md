@@ -24,6 +24,9 @@ As in 1.25.0: the server downloads, `stashbooru-app-android-arm64-v8a.apk`
 (most phones), `stashbooru-app-linux-x64.tar.gz` (needs `libmpv2`) and
 `stashbooru-app-windows-x64.zip`. SHA-256 checksums are in `CHECKSUMS_SHA256`.
 
+The server is now built with Go 1.27, so the macOS server needs macOS 13
+Ventura or later.
+
 ## Scope and limitations
 
 Checked with unit tests and mounted browser tests on synthetic data. The
