@@ -5,8 +5,10 @@
 - Now: upstream #7398 (`codeberg.org/enetx/surf` v1.0.269, `g` v1.1.3) and its
   prerequisite #7368 (Go 1.27.0, `stash-compiler:15`, golang 1.27.4 images,
   golangci-lint v2.15.0, upstream lint fixes). Fork self-hosted compiler
-  runner kept. No version bump: 1.26.0 is released from this commit.
+  runner kept; CI's schema-99 upgrade fixture is moved to Codeberg surf
+  before building. No version bump: 1.26.0 is released from this commit.
 - Checks (Go 1.27.4, empty module cache): `go mod tidy`, `make it` pass;
+  patched schema-99 fixture `make generate-backend` + `make build` pass;
   golangci-lint v2.15.0: 0 issues. `make test`: only
   `TestBooruLibraryDownloadRetainsFileAndRetriesImport` fails, identically on
   unchanged develop (needs config init; passes under `make it`).
