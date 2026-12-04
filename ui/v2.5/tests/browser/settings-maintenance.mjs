@@ -293,6 +293,7 @@ try {
         errors.push(msg.text());
     });
     const requests = [];
+    let pixaiInstalled = true;
     let failLocal = false;
     let failConverterConfig = true;
     let holdNextConverterConfig = false;
@@ -463,7 +464,7 @@ try {
       else if (url.pathname.endsWith("/pixai/status"))
         data = {
           ...status,
-          installed: true,
+          installed: pixaiInstalled,
           workerOK: true,
           model: "PixAI",
           modelExists: true,
@@ -478,7 +479,8 @@ try {
           });
         }
         data = status;
-      } else if (/\/(index|download)$/.test(url.pathname)) data = { jobID: 71 };
+      } else if (/\/(index|download|pixai\/install)$/.test(url.pathname))
+        data = { jobID: 71 };
       else if (url.pathname.endsWith("/upscaler-config")) {
         if (failLocal) {
           await route.fulfill({ status: 503, body: "Local setup unavailable" });
@@ -923,6 +925,23 @@ try {
       .waitFor();
     if (shots)
       await page.screenshot({ path: `${shots}/settings-pixai-${name}.png` });
+    // Installing PixAI also turns its tagging switch on.
+    pixaiInstalled = false;
+    await pixai
+      .getByRole("button", { name: "Delete PixAI model and runtime" })
+      .waitFor();
+    await pixaiSection
+      .getByRole("button", { name: "Refresh PixAI status", exact: true })
+      .click();
+    await pixai.getByRole("button", { name: /^Install PixAI/ }).click();
+    await page.waitForFunction(() =>
+      window.settingsFixture.changes.some(
+        (change) => change.ui?.pixaiEnabled === true
+      )
+    );
+    await page.waitForURL(/tab=tasks/);
+    pixaiInstalled = true;
+    await chooseSection(page, "experimental");
     await pixaiSection.locator(":scope > summary").click();
     await chooseSection(page, "processing");
     assert.equal(
