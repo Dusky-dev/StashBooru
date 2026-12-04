@@ -8,11 +8,14 @@
   UI key `moreLikeThis` off/button/auto (Settings › Experimental, searchable);
   details item `more_like_this` (removable), auto asks once per Image when
   the details are visible, stale answers dropped.
-- Checks: Go store/limit tests; `make it`; golangci-lint; `pnpm run
-  validate`; browser `more-like-this` (new, mocked: request counts per mode,
+- Checks: Go store/limit tests; `make it`; `go vet` clean (golangci-lint
+  in CI only: the local binary predates Go 1.27); `pnpm run validate`; browser `more-like-this` (new, mocked: request counts per mode,
   order, staleness, states) and `image-details-panel` (real server: 200 and
   not-indexed link), `settings-maintenance`, desktop and mobile.
 - Not verified: results on a library with real embeddings.
+- CI: first-library failed once in `plugin-compatibility` (the thrown-error
+  plugin job row never showed failed; the server reported FAILED). Passed
+  twice locally and on #447; follow-up to find the cause.
 - Next: Stacking tab (Experimental).
 
 ## StashBooru 1.27.1: upstream sync through 6a55142 — 2026-12-04
