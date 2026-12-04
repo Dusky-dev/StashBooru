@@ -31,12 +31,17 @@ type similarityClusterMember struct {
 	Height    int   `json:"height"`
 	FileSize  int64 `json:"fileSize"`
 	Preferred bool  `json:"preferred"`
+	// StackID is set only with stacks=true, for members already in a stack.
+	StackID int `json:"stackID,omitempty"`
 }
 
 type similarityClusterReview struct {
 	IDs         []int                     `json:"ids"`
 	Members     []similarityClusterMember `json:"members"`
 	PreferredID int                       `json:"preferredID"`
+	// Stacks and Score are set only with stacks=true.
+	Stacks []similarityClusterStack `json:"stacks,omitempty"`
+	Score  *float64                 `json:"score,omitempty"`
 }
 
 type similarityClusterResponse struct {
@@ -233,9 +238,15 @@ func (rs imageRoutes) ImageSimilarityClusters(w http.ResponseWriter, r *http.Req
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	stacking, err := similarityClusterStackingOption(r.URL.Query().Get("stacks"))
+	if err != nil {
+		http.Error(w, "stacks must be true or false", http.StatusBadRequest)
+		return
+	}
 
 	repository := manager.GetInstance().Repository
 	var clusterIDs [][]int
+	var clusterScores []float64
 	var indexedImages int
 	if method == "phash" {
 		// Uses only primary-file pHashes and the existing BK-tree. No EVA02
@@ -275,6 +286,9 @@ func (rs imageRoutes) ImageSimilarityClusters(w http.ResponseWriter, r *http.Req
 		}
 		indexedImages = len(assetIDs)
 		clusterIDs = buildSimilarityClusters(assetIDs, edges, threshold)
+		if stacking {
+			clusterScores = similarityClusterScores(clusterIDs, edges, threshold)
+		}
 	}
 
 	response := similarityClusterResponse{
@@ -295,7 +309,7 @@ func (rs imageRoutes) ImageSimilarityClusters(w http.ResponseWriter, r *http.Req
 			return countErr
 		}
 		clusters := make([]similarityClusterReview, 0)
-		for _, ids := range clusterIDs {
+		for clusterIndex, ids := range clusterIDs {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -321,11 +335,27 @@ func (rs imageRoutes) ImageSimilarityClusters(w http.ResponseWriter, r *http.Req
 				members[i].Preferred = members[i].ID == preferredID
 				aliveIDs[i] = members[i].ID
 			}
-			clusters = append(clusters, similarityClusterReview{
+			review := similarityClusterReview{
 				IDs:         aliveIDs,
 				Members:     members,
 				PreferredID: preferredID,
-			})
+			}
+			if clusterScores != nil {
+				score := clusterScores[clusterIndex]
+				review.Score = &score
+			}
+			clusters = append(clusters, review)
+		}
+		if stacking {
+			var memberIDs []int
+			for _, cluster := range clusters {
+				memberIDs = append(memberIDs, cluster.IDs...)
+			}
+			stacks, stackErr := sqlite.ImageVisualStacks(ctx, memberIDs)
+			if stackErr != nil {
+				return stackErr
+			}
+			clusters = annotateStackingClusters(clusters, stacks, clusterScores != nil)
 		}
 		response.Clusters = clusters
 		return nil

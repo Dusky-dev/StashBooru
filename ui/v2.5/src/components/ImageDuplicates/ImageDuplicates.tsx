@@ -6,14 +6,18 @@ import {
   Card,
   Form,
   Modal,
+  Nav,
   Spinner,
 } from "react-bootstrap";
-import { Link, useLocation } from "react-router-dom";
+import { FormattedMessage } from "react-intl";
+import { Link, useHistory, useLocation } from "react-router-dom";
 import { Helmet } from "react-helmet";
 
 import { useImagesDestroy } from "src/core/StashService";
 import { useToast } from "src/hooks/Toast";
 import { DuplicateComparison } from "./DuplicateComparison";
+import { StackingGroup } from "./StackingGroup";
+import { useStackingEnabled } from "./stackingEnabled";
 import {
   defaultDuplicateMethod,
   duplicateClusterURL,
@@ -63,7 +67,21 @@ async function jsonResponse<T>(response: Response): Promise<T> {
 
 export default function ImageDuplicates() {
   const Toast = useToast();
-  const { search: locationSearch } = useLocation();
+  const { search: locationSearch, pathname } = useLocation();
+  const history = useHistory();
+  const stackingEnabled = useStackingEnabled();
+  // Stacking is an experimental tab of this page; while it is off a
+  // ?view=stacking link shows Duplicates.
+  const stackingView =
+    stackingEnabled &&
+    new URLSearchParams(locationSearch).get("view") === "stacking";
+  const showView = (stacking: boolean) => {
+    const params = new URLSearchParams(locationSearch);
+    if (stacking) params.set("view", "stacking");
+    else params.delete("view");
+    const query = params.toString();
+    history.push(pathname + (query ? "?" + query : ""));
+  };
   const initialMethod =
     new URLSearchParams(locationSearch).get("method") === "embedding"
       ? "embedding"
@@ -75,12 +93,22 @@ export default function ImageDuplicates() {
   });
   const [appliedSearch, setAppliedSearch] = useState(search);
   const [reloadToken, setReloadToken] = useState(0);
-  const [result, setResult] = useState<ClusterResponse>();
-  const [loading, setLoading] = useState(true);
+  const [fetched, setFetched] = useState<{
+    value: ClusterResponse;
+    stacking: boolean;
+  }>();
+  // A result is shown only in the view it was fetched for, so switching
+  // tabs never shows Stacking groups with Duplicates' delete controls.
+  const result =
+    fetched && fetched.stacking === stackingView ? fetched.value : undefined;
+  const [fetching, setLoading] = useState(true);
+  const loading = fetching || (!!fetched && !result);
   const [error, setError] = useState("");
   const [shown, setShown] = useState(pageSize);
   const [hidden, setHidden] = useState<string[]>([]);
   const [selections, setSelections] = useState<Record<string, number[]>>({});
+  // Stacking tab: Images stacked during this search leave their groups.
+  const [stackedIDs, setStackedIDs] = useState<number[]>([]);
   const [previewGroup, setPreviewGroup] = useState<{
     group: SimilarImageGroup;
     selectedID: number;
@@ -107,34 +135,49 @@ export default function ImageDuplicates() {
     setShown(pageSize);
     setHidden([]);
     setSelections({});
+    setStackedIDs([]);
     // pHash searches use existing fingerprints and never contact EVA02.
     // The cluster response includes index totals for the selected mode.
     void fetch(
       duplicateClusterURL(
         appliedSearch.method,
         appliedSearch.distance,
-        appliedSearch.threshold
+        appliedSearch.threshold,
+        stackingView
       ),
       { signal: controller.signal }
     )
       .then(jsonResponse<ClusterResponse>)
       .then((value) => {
         if (controller.signal.aborted) return;
-        setResult(value);
+        setFetched({ value, stacking: stackingView });
         setLoading(false);
       })
       .catch((reason) => {
         if (controller.signal.aborted) return;
-        setResult(undefined);
+        setFetched(undefined);
         setError(String(reason));
         setLoading(false);
       });
     return () => controller.abort();
-  }, [appliedSearch, reloadToken]);
+  }, [appliedSearch, reloadToken, stackingView]);
 
-  const visibleGroups = (result?.clusters ?? []).filter(
-    (group) => !hidden.includes(duplicateGroupKey(group))
-  );
+  const visibleGroups = (result?.clusters ?? [])
+    .filter((group) => !hidden.includes(duplicateGroupKey(group)))
+    .map((group) => {
+      if (!stackingView || stackedIDs.length === 0) return group;
+      const members = group.members.filter(
+        (member) => !stackedIDs.includes(member.id)
+      );
+      return {
+        ...group,
+        members,
+        stacks: group.stacks?.filter((stack) =>
+          members.some((member) => member.stackID === stack.id)
+        ),
+      };
+    })
+    .filter((group) => group.members.length >= 2);
   const displayedGroups = visibleGroups.slice(0, shown);
   const totalCandidates = visibleGroups.reduce(
     (total, group) => total + group.members.length,
@@ -316,10 +359,17 @@ export default function ImageDuplicates() {
       <div className="duplicate-review-heading">
         <div>
           <h1>Review similar images</h1>
-          <p className="text-muted">
-            Compare visually similar images side by side. Choose which originals
-            to keep before removing any others, like Immich's duplicate review.
-          </p>
+          {stackingView ? (
+            <p className="text-muted">
+              <FormattedMessage id="stacking_review.intro" />
+            </p>
+          ) : (
+            <p className="text-muted">
+              Compare visually similar images side by side. Choose which
+              originals to keep before removing any others, like Immich's
+              duplicate review.
+            </p>
+          )}
         </div>
         <Link
           to="/settings?tab=processing#visual-similarity"
@@ -328,6 +378,29 @@ export default function ImageDuplicates() {
           Similarity settings
         </Link>
       </div>
+
+      {stackingEnabled && (
+        <Nav variant="tabs" className="duplicate-review-views mb-3">
+          <Nav.Item>
+            <Nav.Link
+              active={!stackingView}
+              onClick={() => showView(false)}
+              id="duplicate-view-duplicates"
+            >
+              <FormattedMessage id="stacking_review.tab_duplicates" />
+            </Nav.Link>
+          </Nav.Item>
+          <Nav.Item>
+            <Nav.Link
+              active={stackingView}
+              onClick={() => showView(true)}
+              id="duplicate-view-stacking"
+            >
+              <FormattedMessage id="stacking_review.tab_stacking" />
+            </Nav.Link>
+          </Nav.Item>
+        </Nav>
+      )}
 
       <Card className="duplicate-review-controls">
         <Card.Body>
@@ -344,7 +417,7 @@ export default function ImageDuplicates() {
                   const next = { ...search, method };
                   setSearch(next);
                   setAppliedSearch(next);
-                  setResult(undefined);
+                  setFetched(undefined);
                 }}
               >
                 <option value="phash">pHash — duplicate images</option>
@@ -444,8 +517,8 @@ export default function ImageDuplicates() {
           <>
             EVA02 finds related subjects and compositions, not necessarily
             duplicates. Approximate candidate search may miss borderline
-            matches. Review carefully before deleting. Missing results? Generate
-            visual embeddings in{" "}
+            matches.{stackingView ? "" : " Review carefully before deleting."}{" "}
+            Missing results? Generate visual embeddings in{" "}
             <Link to="/settings?tab=processing#visual-similarity">
               Similarity settings
             </Link>
@@ -501,6 +574,20 @@ export default function ImageDuplicates() {
       )}
 
       {!loading &&
+        stackingView &&
+        displayedGroups.map((group, index) => (
+          <StackingGroup
+            key={duplicateGroupKey(group)}
+            group={group}
+            index={index}
+            onDismiss={() => dismissGroup(group)}
+            onStacked={(ids) =>
+              setStackedIDs((current) => [...current, ...ids])
+            }
+          />
+        ))}
+      {!loading &&
+        !stackingView &&
         displayedGroups.map((group, index) => {
           const key = duplicateGroupKey(group);
           const plan = duplicateReviewPlan(group, selections[key]);

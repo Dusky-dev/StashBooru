@@ -60,6 +60,12 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
   },
   {
     tab: "experimental",
+    label: "Stacking",
+    anchor: "experimental-stacking",
+    keywords: "stacks visual stack group similar duplicates variants",
+  },
+  {
+    tab: "experimental",
     label: "Video overlap / containment",
     anchor: "experimental-video-overlap",
     keywords:

@@ -4,7 +4,8 @@ export type DuplicateMatchMethod = "phash" | "embedding";
 export function duplicateClusterURL(
   method: DuplicateMatchMethod,
   distance: string,
-  threshold: string
+  threshold: string,
+  stacks = false
 ): string {
   const params = new URLSearchParams({ method });
   if (method === "phash") {
@@ -13,6 +14,8 @@ export function duplicateClusterURL(
     params.set("threshold", threshold);
     params.set("neighbors", "20");
   }
+  // Stacking asks for existing stacks; Duplicates never does.
+  if (stacks) params.set("stacks", "true");
   return "image/visual-similarity/clusters?" + params.toString();
 }
 
@@ -22,12 +25,25 @@ export interface SimilarImageMember {
   height: number;
   fileSize: number;
   preferred: boolean;
+  /** Set on the Stacking tab for members already in a stack. */
+  stackID?: number;
+}
+
+export interface SimilarImageStack {
+  id: number;
+  title: string;
+  version: number;
+  memberCount: number;
 }
 
 export interface SimilarImageGroup {
   ids: number[];
   members: SimilarImageMember[];
   preferredID: number;
+  /** Stacking tab only: stacks the members already belong to. */
+  stacks?: SimilarImageStack[];
+  /** Stacking tab, EVA02 only: mean similarity of the group's matches. */
+  score?: number;
 }
 
 /** Start a pair with distinct images, keeping the server suggestion as reference. */
@@ -101,4 +117,35 @@ export function readableFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "Unknown size";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + " KiB";
   return (bytes / (1024 * 1024)).toFixed(2) + " MiB";
+}
+
+/** Most members one stack can hold (the server's limit). */
+export const maxStackMembers = 200;
+
+/**
+ * What the Stacking tab can do with the members picked in a group: create a
+ * stack from the picked members that are not stacked yet, or add them to one
+ * existing stack. Picked members that are already stacked are never moved.
+ */
+export function stackingPlan(group: SimilarImageGroup, picked: number[]) {
+  const pickedSet = new Set(picked);
+  const unstacked = group.members
+    .filter((member) => pickedSet.has(member.id) && !member.stackID)
+    .map((member) => member.id);
+  const addTo = (group.stacks ?? []).map((stack) => {
+    const anchor = group.members.find((member) => member.stackID === stack.id);
+    return {
+      stack,
+      anchorID: anchor?.id,
+      canAdd:
+        !!anchor &&
+        unstacked.length > 0 &&
+        stack.memberCount + unstacked.length <= maxStackMembers,
+    };
+  });
+  return {
+    unstacked,
+    canCreate: unstacked.length >= 2 && unstacked.length <= maxStackMembers,
+    addTo,
+  };
 }

@@ -325,3 +325,26 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+// Stacking tab (experimental)
+.stacking-review-stacks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.stacking-review-stack {
+  align-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 0.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+}
+
+.stacking-review-group .duplicate-review-image:not(.stacking-review-picked) {
+  opacity: 0.55;
+}

@@ -1,3 +1,23 @@
+## StashBooru 1.29.0: Stacking tab (Experimental) — 2026-12-04
+
+- Baseline: `develop` `21f8b8aeb` (#448, 1.28.0). Owner: a Stacking tab in
+  Experimental that shows existing stacks an Image can join.
+- Now: a tab on the Duplicates page (no new navbar entry), gated by UI key
+  `stackingEnabled`. Clusters route `stacks=true` adds member `stackID`,
+  group `stacks` and EVA02 `score`, drops groups already in one stack and
+  sorts by score; without it the response is unchanged. One batched
+  membership query. Per group: include picks (own state), Create stack or
+  Add to an existing stack via `VisualStackDialog` (never merges), Not a
+  stack. No delete path. A result renders only in the view it was fetched
+  for; stacked Images leave a group when the dialog closes. The dialog's
+  one-stack action now reads "Add selection to stack N".
+- Checks: Go pure/SQLite tests, `make it`; `pnpm run validate`; browser
+  `stacking` (new, mocked), `stacking-flow` (new, real server: create,
+  offered stack, add without merging, group hidden), `settings-maintenance`,
+  `image-details-panel`, desktop and mobile.
+- Not verified: real photos (fixtures use set pHashes); EVA02 grouping.
+- Next: owner's Experimental shortlist pick; plugin-compatibility follow-up.
+
 ## StashBooru 1.28.0: More like this (Experimental) — 2026-12-04
 
 - Baseline: `develop` `915917f44` (#447). Released: 1.27.0 at `14c98a028`,

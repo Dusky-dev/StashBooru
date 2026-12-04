@@ -312,12 +312,23 @@ async function check(viewport, label) {
       name: "Settings › Processing › Similarity and AI tagging",
     })
     .waitFor();
+  // Stacking tab data: the clusters route accepts stacks=true on a real
+  // server and database (this library has no pHashes, so no groups).
+  const stacking = await page.request.get(
+    url +
+      "/image/visual-similarity/clusters?method=phash&distance=8&stacks=true"
+  );
+  assert.equal(stacking.status(), 200, await stacking.text());
+  const stackingGroups = (await stacking.json()).clusters;
+  assert.ok(Array.isArray(stackingGroups));
+  for (const group of stackingGroups)
+    assert.ok(group.members.every((member) => !member.stackID));
   assert.deepEqual(errors, []);
   await page.close();
   await instance.stop();
   instance = undefined;
   console.log(
-    `Image details ${label}: path first, filename tokens setting, no cut-off values, customize (remove, bring back, resize only while customizing), hide in place, remembered layout and More like this (not indexed) passed.`
+    `Image details ${label}: path first, filename tokens setting, no cut-off values, customize (remove, bring back, resize only while customizing), hide in place, remembered layout, More like this (not indexed) and stacking clusters passed.`
   );
 }
 try {
