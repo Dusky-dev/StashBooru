@@ -9,9 +9,8 @@ database migration.
 - **Video player** updated from VideoJS 7 to 8.
 - **Stash-Box:** requests respect its rate limit again, and MD5 fingerprints
   are no longer sent.
-- **Built-in Freeones scraper removed** upstream. Install it from a scraper
-  source if you still use it.
-- The server now builds with Go 1.27.
+- **Built-in Freeones scraper removed** upstream. An up-to-date version is
+  available from the Community scraper source.
 
 ## Downloads
 
