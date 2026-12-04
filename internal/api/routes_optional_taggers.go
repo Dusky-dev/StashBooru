@@ -108,7 +108,7 @@ func (rs imageRoutes) PixaiPredictions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !status.Installed {
-		http.Error(w, "PixAI is not installed on the selected inference worker", http.StatusConflict)
+		http.Error(w, "PixAI is not installed on the selected inference worker; install it in Settings > Experimental (turn on Advanced mode) > PixAI Tagger", http.StatusConflict)
 		return
 	}
 	predicted, err := client.Tag(r.Context(), path, config.Threshold, config.Limit)

@@ -460,6 +460,15 @@ try {
           metadataPath: "/models/camie.json",
           tagCount: 1000,
         };
+      else if (url.pathname.endsWith("/pixai/status"))
+        data = {
+          ...status,
+          installed: true,
+          workerOK: true,
+          model: "PixAI",
+          modelExists: true,
+          runtimeExists: true,
+        };
       else if (url.pathname.endsWith("/visual-similarity/status")) {
         if (holdNextStatus) {
           holdNextStatus = false;
@@ -879,16 +888,38 @@ try {
     );
     // Optional taggers are one compact row each: status, one action, help
     // icon to the manual, and closed details. Refresh status covers all.
-    for (const model of ["#camie-model", "#pixai-model"]) {
-      const row = page.locator(model);
-      await row.locator(".processing-status").waitFor();
-      assert.equal(await row.getByRole("button").count(), 1);
-      assert.equal(await row.locator("details[open]").count(), 0);
-      assert.equal(
-        await row.locator('a[href$="/help/Processing.md"]').count(),
-        1
-      );
-    }
+    // PixAI setup lives on Experimental and is not checked from here.
+    const camie = page.locator("#camie-model");
+    await camie.locator(".processing-status").waitFor();
+    assert.equal(await camie.getByRole("button").count(), 1);
+    assert.equal(await camie.locator("details[open]").count(), 0);
+    assert.equal(
+      await camie.locator('a[href$="/help/Processing.md"]').count(),
+      1
+    );
+    assert.equal(
+      await page.locator(".tab-pane.active #pixai-model").count(),
+      0
+    );
+    const pixaiChecks = () =>
+      requests.filter((request) => request.path.endsWith("/pixai/status"))
+        .length;
+    assert.equal(pixaiChecks(), 0);
+    await chooseSection(page, "experimental");
+    const pixaiSection = page.locator("#experimental-pixai");
+    await pixaiSection.waitFor();
+    assert.equal(pixaiChecks(), 0);
+    await pixaiSection.locator(":scope > summary").click();
+    const pixai = pixaiSection.locator("#pixai-model");
+    await pixai.locator(".processing-status").waitFor();
+    assert.equal(pixaiChecks(), 1);
+    await pixai
+      .getByRole("button", { name: "Delete PixAI model and runtime" })
+      .waitFor();
+    if (shots)
+      await page.screenshot({ path: `${shots}/settings-pixai-${name}.png` });
+    await pixaiSection.locator(":scope > summary").click();
+    await chooseSection(page, "processing");
     assert.equal(
       await page
         .getByRole("button", { name: /^Refresh (Camie|PixAI)/ })

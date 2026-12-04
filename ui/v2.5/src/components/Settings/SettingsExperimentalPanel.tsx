@@ -15,6 +15,7 @@ import { VideoOverlapTask } from "./Tasks/VideoOverlapTask";
 import { SettingsThumbnailCompression } from "./SettingsThumbnailCompression";
 import { useSettings } from "./context";
 import { BooleanSetting, SelectSetting } from "./Inputs";
+import { SettingsPixai } from "./PixaiModelSettings";
 
 // Following is not finished: off by default, and its automatic checks stop
 // while off. Follows and the check schedule are kept.
@@ -123,6 +124,7 @@ export function SettingsExperimentalPanel() {
       <SettingsFollowing />
       <SettingsMoreLikeThis />
       <SettingsStacking />
+      <SettingsPixai />
       <SettingsDisclosure
         id="experimental-video-overlap"
         title="Video overlap / containment"

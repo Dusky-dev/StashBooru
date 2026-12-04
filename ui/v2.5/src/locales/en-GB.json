@@ -1170,6 +1170,11 @@
         "description": "Shows the Organized button, filter and bulk-edit option, and lets Auto Tag, Identify, path matching and Stash-box tagging skip items marked Organized. Off: the flag is hidden, nothing is skipped because of it, and Identify never sets it. Existing flags are kept."
       }
     },
+    "pixai_experimental": {
+      "title": "PixAI Tagger",
+      "description": "Install or delete the optional PixAI tagging model. An installed model keeps working in Image tagging; its status is checked when this section is opened.",
+      "refresh": "Refresh PixAI status"
+    },
     "processing": {
       "optional_model": "Optional",
       "model_help": "{name} help",
@@ -2136,6 +2141,7 @@
     "duplicates_title": "Review similar images"
   },
   "booru_browser": {
+    "source_engine_twitter": "X (Twitter) API v2 (experimental)",
     "media_gap": "… {count, plural, one {# more file} other {# more files}}",
     "media_view": "Media view",
     "media_view_list": "List",

@@ -72,6 +72,18 @@ test("Animation inspection search leads to scanning and Video overlap to Experim
   );
 });
 
+test("PixAI model setup search goes to Experimental only", () => {
+  const pixai = searchSettings("pixai");
+  assert.ok(pixai.length > 0);
+  assert.ok(
+    pixai.some(
+      (entry) =>
+        entry.tab === "experimental" && entry.anchor === "experimental-pixai"
+    )
+  );
+  assert.ok(pixai.every((entry) => entry.anchor !== "pixai-model"));
+});
+
 test("retired similarity triage is not a standalone Tools search result", () => {
   assert.equal(
     searchSettings("visual similarity").some(

@@ -24,7 +24,7 @@ Optional GPU runtimes, models and encoders are installed separately on the machi
 
 **Camie Tagger v2:** Optional Character, Copyright, Artist and general Tag predictions. Install downloads the model and metadata to the selected worker when requested.
 
-**PixAI Tagger v1:** Optional higher-resolution anime tagging. Its installer downloads the model and optimized runtime on the selected worker. NVIDIA installations require CUDA Toolkit 12.8+ (`nvcc`) or compatible precompiled inference kernels. Model/runtime licensing is Apache-2.0. Both taggers have status and details panels so installations remain opt-in.
+**PixAI Tagger v1 (Experimental):** Optional higher-resolution anime tagging. Install or delete it in **Settings → Experimental → PixAI Tagger**; an installed model keeps working in Image tagging. Its installer downloads the model and optimized runtime on the selected worker. NVIDIA installations require CUDA Toolkit 12.8+ (`nvcc`) or compatible precompiled inference kernels. Model/runtime licensing is Apache-2.0. Both taggers have status and details panels so installations remain opt-in.
 
 ## Media converter
 
