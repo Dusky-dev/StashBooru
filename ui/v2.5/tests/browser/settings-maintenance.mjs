@@ -565,6 +565,15 @@ try {
       (await converterResult.getAttribute("href")) ?? "",
       /tab=processing.*#media-converter$/
     );
+    // Media uploads left Experimental for Library; search must follow it.
+    await settingsSearch.fill("media uploads");
+    const uploadResult = page
+      .locator("#settings-search-results a")
+      .filter({ hasText: "Media uploads" });
+    assert.match(
+      (await uploadResult.getAttribute("href")) ?? "",
+      /tab=library.*#library-media-uploads$/
+    );
     await settingsSearch.fill("image titles");
     await page
       .locator("#settings-search-results a")
@@ -710,25 +719,31 @@ try {
       await page.locator("#experimental-storage-candidates").count(),
       1
     );
-    // Every toggle must work without dereferencing a nulled event.currentTarget.
-    await page.locator("#experimental-media-uploads > summary").click();
-    const uploadEnabled = page.locator("#experimental-enable-uploads");
-    await page.locator("label[for='experimental-enable-uploads']").click();
+    // Media uploads live on Library, not Experimental. Every toggle must work
+    // without dereferencing a nulled event.currentTarget.
+    assert.equal(
+      await active(page).locator("#library-media-uploads").count(),
+      0
+    );
+    await chooseSection(page, "library");
+    await page.locator("#library-media-uploads > summary").click();
+    const uploadEnabled = page.locator("#library-enable-uploads");
+    await page.locator("label[for='library-enable-uploads']").click();
     assert.equal(await uploadEnabled.isChecked(), false);
-    await page.locator("label[for='experimental-enable-uploads']").click();
-    await page.locator("label[for='experimental-enable-url-imports']").click();
+    await page.locator("label[for='library-enable-uploads']").click();
+    await page.locator("label[for='library-enable-url-imports']").click();
     await page
-      .locator("label[for='experimental-enable-upload-folder-creation']")
+      .locator("label[for='library-enable-upload-folder-creation']")
       .click();
-    await page.locator("label[for='experimental-enable-quick-upload']").click();
+    await page.locator("label[for='library-enable-quick-upload']").click();
     await page
-      .locator("label[for='experimental-quick-upload-tag-defaults']")
+      .locator("label[for='library-quick-upload-tag-defaults']")
       .click();
     await page
-      .locator("label[for='experimental-quick-upload-conversion-defaults']")
+      .locator("label[for='library-quick-upload-conversion-defaults']")
       .click();
     await page.getByRole("button", { name: "Save upload settings" }).click();
-    await page.getByText("Experimental media upload settings saved.").waitFor();
+    await page.getByText("Media upload settings saved.").waitFor();
     assert.equal(uploadSettingsSaves.length, 1);
     assert.deepEqual(uploadSettingsSaves[0], {
       enabled: true,

@@ -27,13 +27,13 @@ func findImageEmbeddingSimilarityIDs(
 		return nil, 0, fmt.Errorf("counting indexed image embeddings: %w", err)
 	}
 	if indexedCount == 0 {
-		return nil, 0, fmt.Errorf("no image visual embeddings are indexed; generate them in Settings > System > Visual Similarity")
+		return nil, 0, fmt.Errorf("no image visual embeddings are indexed; generate them in Settings > Processing > Similarity and AI tagging")
 	}
 
 	matches, err := VisualEmbeddings.FindSimilarImages(ctx, referenceID, indexedCount)
 	if err != nil {
 		return nil, 0, fmt.Errorf(
-			"finding visual matches for image %d: %w; generate embeddings in Settings > System > Visual Similarity",
+			"finding visual matches for image %d: %w; generate embeddings in Settings > Processing > Similarity and AI tagging",
 			referenceID,
 			err,
 		)

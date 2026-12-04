@@ -12,7 +12,7 @@ import (
 	"sync"
 )
 
-// Uploads are opt-in while experimental. These settings are server-side,
+// Uploads are opt-in (off by default). These settings are server-side,
 // separate from local browser preferences, and enforced on all write endpoints.
 type mediaUploadSettings struct {
 	Enabled              bool   `json:"enabled"`
@@ -44,18 +44,18 @@ func (rs booruBrowserRoutes) readMediaUploadSettings() (mediaUploadSettings, err
 		return defaults, nil
 	}
 	if err != nil {
-		return defaults, fmt.Errorf("cannot read experimental upload settings: %w", err)
+		return defaults, fmt.Errorf("cannot read upload settings: %w", err)
 	}
 	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, 8193))
 	if err != nil || len(data) > 8192 {
-		return defaults, fmt.Errorf("experimental upload settings are unreadable or too large")
+		return defaults, fmt.Errorf("upload settings are unreadable or too large")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var saved mediaUploadSettings
 	if decoder.Decode(&saved) != nil || decoder.Decode(new(any)) != io.EOF {
-		return defaults, fmt.Errorf("experimental upload settings are invalid")
+		return defaults, fmt.Errorf("upload settings are invalid")
 	}
 	return saved, nil
 }
@@ -105,14 +105,14 @@ func (rs booruBrowserRoutes) GetMediaUploadSettings(w http.ResponseWriter, _ *ht
 func (rs booruBrowserRoutes) UpdateMediaUploadSettings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !mediaUploadSameOrigin(r) {
-		writeBooruError(w, http.StatusForbidden, "origin", "Experimental settings must be changed from StashBooru.")
+		writeBooruError(w, http.StatusForbidden, "origin", "Upload settings must be changed from StashBooru.")
 		return
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
 	decoder.DisallowUnknownFields()
 	var input mediaUploadSettings
 	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
-		writeBooruError(w, http.StatusBadRequest, "settings", "Invalid experimental media upload settings.")
+		writeBooruError(w, http.StatusBadRequest, "settings", "Invalid media upload settings.")
 		return
 	}
 	if input.DefaultDirectory != "" {
@@ -127,7 +127,7 @@ func (rs booruBrowserRoutes) UpdateMediaUploadSettings(w http.ResponseWriter, r 
 	err := rs.saveMediaUploadSettings(input)
 	mediaUploadSettingsMu.Unlock()
 	if err != nil {
-		writeBooruError(w, http.StatusInternalServerError, "settings", "Cannot save experimental upload settings.")
+		writeBooruError(w, http.StatusInternalServerError, "settings", "Cannot save upload settings.")
 		return
 	}
 	writeVisualSimilarityJSON(w, input)
@@ -136,16 +136,16 @@ func (rs booruBrowserRoutes) UpdateMediaUploadSettings(w http.ResponseWriter, r 
 func (rs booruBrowserRoutes) requireMediaUpload(w http.ResponseWriter, feature string) bool {
 	settings, err := rs.readMediaUploadSettings()
 	if err != nil {
-		writeBooruError(w, http.StatusInternalServerError, "settings", "Cannot load experimental upload settings.")
+		writeBooruError(w, http.StatusInternalServerError, "settings", "Cannot load upload settings.")
 		return false
 	}
 	if !settings.Enabled {
-		writeBooruError(w, http.StatusForbidden, "experimental", "Enable media uploads in Settings > Experimental first.")
+		writeBooruError(w, http.StatusForbidden, "experimental", "Enable media uploads in Settings > Library first.")
 		return false
 	}
 	if (feature == "url" && !settings.AllowURL) ||
 		(feature == "folder" && !settings.AllowFolderCreation) {
-		writeBooruError(w, http.StatusForbidden, "experimental", "This upload option is disabled in Experimental settings.")
+		writeBooruError(w, http.StatusForbidden, "experimental", "This upload option is off in Settings > Library > Media uploads.")
 		return false
 	}
 	return true

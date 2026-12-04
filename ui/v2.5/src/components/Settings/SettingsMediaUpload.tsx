@@ -48,7 +48,7 @@ export function SettingsMediaUpload() {
     try {
       const updated = await saveMediaUploadSettings(settings);
       setSettings(updated);
-      setMessage("Experimental media upload settings saved.");
+      setMessage("Media upload settings saved.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -58,9 +58,9 @@ export function SettingsMediaUpload() {
 
   return (
     <SettingsDisclosure
-      id="experimental-media-uploads"
+      id="library-media-uploads"
       title="Media uploads"
-      description="Allow web uploads and optional direct-URL imports. Disabled by default while experimental."
+      description="Allow web uploads and optional direct-URL imports. Off by default."
     >
       <p className="text-muted">
         This feature writes directly to your configured Stash libraries. Local
@@ -70,7 +70,7 @@ export function SettingsMediaUpload() {
       {error && <Alert variant="warning">{error}</Alert>}
       {message && <Alert variant="success">{message}</Alert>}
       <Form.Check
-        id="experimental-enable-uploads"
+        id="library-enable-uploads"
         type="switch"
         label="Enable web media uploads"
         checked={settings.enabled}
@@ -83,7 +83,7 @@ export function SettingsMediaUpload() {
       />
       <fieldset disabled={!loaded || !settings.enabled || saving}>
         <Form.Check
-          id="experimental-enable-url-imports"
+          id="library-enable-url-imports"
           type="switch"
           label="Allow importing direct image and video URLs"
           checked={settings.allowURL}
@@ -97,7 +97,7 @@ export function SettingsMediaUpload() {
           localhost URLs are blocked even when URL imports are enabled.
         </small>
         <Form.Check
-          id="experimental-enable-upload-folder-creation"
+          id="library-enable-upload-folder-creation"
           type="switch"
           label="Allow creating subfolders during upload"
           checked={settings.allowFolderCreation}
@@ -109,7 +109,7 @@ export function SettingsMediaUpload() {
 
         <hr />
         <Form.Check
-          id="experimental-enable-quick-upload"
+          id="library-enable-quick-upload"
           type="switch"
           label="Quick upload — skip the import dialog and start immediately"
           checked={settings.quickUpload}
@@ -121,7 +121,7 @@ export function SettingsMediaUpload() {
         {settings.quickUpload && (
           <div className="ml-3 mt-2 mb-3">
             <Form.Check
-              id="experimental-quick-upload-tag-defaults"
+              id="library-quick-upload-tag-defaults"
               type="switch"
               label="Use tagging defaults"
               checked={settings.quickTagDefaults}
@@ -131,7 +131,7 @@ export function SettingsMediaUpload() {
               }}
             />
             <Form.Check
-              id="experimental-quick-upload-conversion-defaults"
+              id="library-quick-upload-conversion-defaults"
               type="switch"
               label="Use conversion defaults"
               checked={settings.quickConvertDefaults}
@@ -151,7 +151,7 @@ export function SettingsMediaUpload() {
             </small>
           </div>
         )}
-        <Form.Group controlId="experimental-media-upload-default-folder">
+        <Form.Group controlId="library-media-upload-default-folder">
           <Form.Label>Default upload folder (optional)</Form.Label>
           <div className="d-flex align-items-center">
             <Form.Control

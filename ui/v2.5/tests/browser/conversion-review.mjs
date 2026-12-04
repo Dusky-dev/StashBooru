@@ -830,6 +830,20 @@ try {
     await primaryAction
       .getByText("Convert remaining", { exact: true })
       .waitFor();
+    // Mixed selection: the opt-in checkbox turns the action into Revert and
+    // convert for every file; unticking restores Convert remaining.
+    const mixedRevertConvert = dialog.getByLabel(
+      "Also revert and convert files that were converted before",
+      { exact: true }
+    );
+    await mixedRevertConvert.check();
+    await primaryAction
+      .getByText("Revert and convert", { exact: true })
+      .waitFor();
+    await mixedRevertConvert.uncheck();
+    await primaryAction
+      .getByText("Convert remaining", { exact: true })
+      .waitFor();
     await primaryAction.click();
     await primaryAction.getByText("Revert", { exact: true }).waitFor();
     const directRequest = requests.find((r) => r.action === "start");
@@ -851,19 +865,20 @@ try {
       .locator("#converter-primary-action")
       .getByText("Revert", { exact: true })
       .waitFor();
-    // Converted media can be converted again, but only when asked explicitly.
-    const includeConverted = dialog.getByLabel(
-      "Also convert files that were converted before",
-      { exact: true }
+    // Converted media can be reverted and converted, but only when asked
+    // explicitly: a separate button beside Revert, no hidden checkbox.
+    assert.equal(
+      await dialog
+        .getByLabel("Also revert and convert files that were converted before")
+        .count(),
+      0
     );
-    assert.equal(await includeConverted.isChecked(), false);
-    await includeConverted.check();
-    await dialog
-      .locator("#converter-primary-action")
-      .getByText("Convert again", { exact: true })
+    const revertConvert = dialog.locator("#converter-revert-convert");
+    await revertConvert
+      .getByText("Revert and convert", { exact: true })
       .waitFor();
     const startsBefore = requests.filter((r) => r.action === "start").length;
-    await dialog.locator("#converter-primary-action").click();
+    await revertConvert.click();
     await page.waitForFunction(() =>
       document.querySelector("#converter-primary-action:enabled")
     );
@@ -878,8 +893,7 @@ try {
         exact: true,
       })
       .waitFor();
-    // The choice applies to one run; it does not stay on for the next one.
-    assert.equal(await includeConverted.isChecked(), false);
+    // The choice applies to one run; Revert stays the primary action.
     await dialog
       .locator("#converter-primary-action")
       .getByText("Revert", { exact: true })

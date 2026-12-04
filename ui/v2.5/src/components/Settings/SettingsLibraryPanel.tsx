@@ -10,6 +10,7 @@ import { faQuestionCircle } from "@fortawesome/free-solid-svg-icons";
 import { ExternalLink } from "../Shared/ExternalLink";
 import { AssociationInheritanceSettings } from "./AssociationInheritanceSettings";
 import { SettingsDisclosure } from "./SettingsDisclosure";
+import { SettingsMediaUpload } from "./SettingsMediaUpload";
 
 export const SettingsLibraryPanel: React.FC = () => {
   const intl = useIntl();
@@ -191,6 +192,7 @@ export const SettingsLibraryPanel: React.FC = () => {
           />
         </SettingSection>
       </SettingsDisclosure>
+      <SettingsMediaUpload />
     </>
   );
 };

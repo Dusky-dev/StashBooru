@@ -194,7 +194,7 @@ func (rs imageRoutes) VisualSimilarityIndexImages(w http.ResponseWriter, r *http
 				if backend == "remote" {
 					return fmt.Errorf("remote visual similarity worker does not have the embedding model installed")
 				}
-				return fmt.Errorf("visual similarity model is not installed; download it from Settings > System > Visual Similarity first")
+				return fmt.Errorf("visual similarity model is not installed; download it from Settings > Processing > Similarity and AI tagging first")
 			}
 
 			var sources []visualEmbeddingImageSource
