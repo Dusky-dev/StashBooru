@@ -39,7 +39,7 @@ const MEDIA_UPLOAD_SETTINGS_CHANGED_EVENT =
   "stashbooru:media-upload-settings-changed";
 
 // Fail closed while settings load, when unavailable, and when disabled.
-// The main navigation button updates when Experimental settings change.
+// The main navigation button updates when upload settings change.
 export function useMediaUploadSettings() {
   const [settings, setSettings] = useState<MediaUploadSettings>();
   useEffect(() => {

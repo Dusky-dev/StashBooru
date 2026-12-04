@@ -359,7 +359,7 @@ export function MediaUploadDialog({
           feature.quickUpload && feature.quickConvertDefaults
         );
         if (!feature.enabled) {
-          setError("Enable media uploads in Settings > Experimental first.");
+          setError("Enable media uploads in Settings > Library first.");
           setReady(false);
           return;
         }
@@ -777,7 +777,7 @@ export function MediaUploadDialog({
               ) && (
                 <Alert variant="info">
                   Choose a library folder for each queued item or set a default
-                  folder in Experimental settings to start quick upload.
+                  folder in Library settings to start quick upload.
                 </Alert>
               )}
             <div

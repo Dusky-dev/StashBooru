@@ -40,6 +40,8 @@ place and move finished ones to **Done**; the progress ledger keeps the detail.
 11. Refresh lists when a scan ends? (Upstream does not.)
 12. Any proposal to hide or remove a feature.
     Following moved to Experimental, off by default (owner, 2026-11-27).
+    Media uploads left Experimental for Settings › Library, still off by
+    default (owner, 2026-12-04); default-on is the owner's call.
     Candidates to propose next: Twitter / X and Pixiv sources, duplicate
     Character detection in tagging, upscaling/restoration.
 13. Usability pass on the owner's real library (E11/E12).

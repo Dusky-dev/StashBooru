@@ -60,9 +60,9 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
       "duplicate clip compilation matching index timeline partial video analysis",
   },
   {
-    tab: "experimental",
+    tab: "library",
     label: "Media uploads",
-    anchor: "experimental-media-uploads",
+    anchor: "library-media-uploads",
     keywords:
       "quick upload drag and drop direct url import default folder destination conversion tagging",
   },

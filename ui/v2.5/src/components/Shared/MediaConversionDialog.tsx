@@ -703,13 +703,34 @@ export const MediaConversionDialog: React.FC<{
                     : reconvert
                       ? intl.formatMessage({
                           id: "media_conversion.convert_again",
-                          defaultMessage: "Convert again",
+                          defaultMessage: "Revert and convert",
                         })
                       : remainingTargets.length < selectedCount
                         ? "Convert remaining"
                         : "Convert"}
               </Button>
-              {anyConverted && (
+              {restoreAction && (
+                <Button
+                  id="converter-revert-convert"
+                  variant="secondary"
+                  className="ml-2"
+                  disabled={busy || !canConvert}
+                  onClick={() => {
+                    setIncludeConverted(false);
+                    void action({
+                      ...reviewRequest,
+                      action: "start",
+                      targets,
+                    });
+                  }}
+                >
+                  {intl.formatMessage({
+                    id: "media_conversion.convert_again",
+                    defaultMessage: "Revert and convert",
+                  })}
+                </Button>
+              )}
+              {anyConverted && !allConverted && (
                 <Form.Check
                   id="converter-include-converted"
                   className="mt-2"
@@ -719,11 +740,11 @@ export const MediaConversionDialog: React.FC<{
                   label={intl.formatMessage({
                     id: "media_conversion.include_converted",
                     defaultMessage:
-                      "Also convert files that were converted before",
+                      "Also revert and convert files that were converted before",
                   })}
                 />
               )}
-              {reconvert && (
+              {anyConverted && (reconvert || allConverted) && (
                 <small className="d-block text-muted mt-1">
                   {intl.formatMessage({
                     id: "media_conversion.include_converted_help",

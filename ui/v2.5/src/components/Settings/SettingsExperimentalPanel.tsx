@@ -13,7 +13,6 @@ import { ImageStorageShadowTask } from "./Tasks/ImageStorageShadowTask";
 import { ImageStorageConsumerAuditTask } from "./Tasks/ImageStorageConsumerAuditTask";
 import { VideoOverlapTask } from "./Tasks/VideoOverlapTask";
 import { SettingsThumbnailCompression } from "./SettingsThumbnailCompression";
-import { SettingsMediaUpload } from "./SettingsMediaUpload";
 import { useSettings } from "./context";
 import { BooleanSetting } from "./Inputs";
 
@@ -67,7 +66,6 @@ export function SettingsExperimentalPanel() {
         <span id="tasks-media" />
         <VideoOverlapTask />
       </SettingsDisclosure>
-      <SettingsMediaUpload />
       <SettingsThumbnailCompression />
       <section id="experimental-image-storage">
         <h2>P12/P13 image storage experiments</h2>
