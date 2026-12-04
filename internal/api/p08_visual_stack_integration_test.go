@@ -414,7 +414,7 @@ func TestP08ImageOnlyRepresentativeFilteringBeforePagination(t *testing.T) {
 			result, err := r.Image.Query(ctx, models.ImageQueryOptions{
 				QueryOptions: models.QueryOptions{
 					FindFilter: &models.FindFilterType{Sort: &sort, Direction: &direction, PerPage: &perPage, Page: &page},
-					Count: true,
+					Count:      true,
 				},
 				ImageFilter: &models.ImageFilterType{CollapseStacks: &collapse},
 			})
@@ -433,7 +433,7 @@ func TestP08ImageOnlyRepresentativeFilteringBeforePagination(t *testing.T) {
 		title := &models.StringCriterionInput{Value: "Item 2", Modifier: models.CriterionModifierEquals}
 		result, err := r.Image.Query(ctx, models.ImageQueryOptions{
 			QueryOptions: models.QueryOptions{Count: true},
-			ImageFilter: &models.ImageFilterType{CollapseStacks: &collapse, Title: title},
+			ImageFilter:  &models.ImageFilterType{CollapseStacks: &collapse, Title: title},
 		})
 		if err != nil {
 			return err
@@ -448,14 +448,14 @@ func TestP08ImageOnlyRepresentativeFilteringBeforePagination(t *testing.T) {
 	stack = p08Write(t, r, func(ctx context.Context) (*models.VisualStack, error) {
 		return r.VisualStack.Update(ctx, models.VisualStackUpdateInput{
 			ID: stack.ID, Version: stack.Version,
-			Members: append(p08Inputs(stack), &models.VisualStackMemberInput{Media: video}),
+			Members:        append(p08Inputs(stack), &models.VisualStackMemberInput{Media: video}),
 			Representative: video,
 		})
 	})
 	require.NoError(t, r.WithReadTxn(context.Background(), func(ctx context.Context) error {
 		result, err := r.Image.Query(ctx, models.ImageQueryOptions{
 			QueryOptions: models.QueryOptions{FindFilter: &models.FindFilterType{Sort: &sort}, Count: true},
-			ImageFilter: &models.ImageFilterType{CollapseStacks: &collapse},
+			ImageFilter:  &models.ImageFilterType{CollapseStacks: &collapse},
 		})
 		if err != nil {
 			return err
@@ -509,7 +509,7 @@ func TestP08PHashVariantMatchStillShowsRepresentative(t *testing.T) {
 	require.NoError(t, r.WithReadTxn(context.Background(), func(ctx context.Context) error {
 		result, err := r.Image.Query(ctx, models.ImageQueryOptions{
 			QueryOptions: models.QueryOptions{FindFilter: &models.FindFilterType{Sort: &sort}, Count: true},
-			ImageFilter: &models.ImageFilterType{CollapseStacks: &collapse},
+			ImageFilter:  &models.ImageFilterType{CollapseStacks: &collapse},
 		})
 		if err != nil {
 			return err
