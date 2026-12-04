@@ -238,20 +238,6 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
             })}
           </Dropdown.Item>
           <Dropdown.Item
-            key="more-like-this"
-            className="bg-secondary text-white"
-            onClick={() =>
-              history.push(
-                NavUtils.makeImagesSimilarityUrl(image.id, "embedding")
-              )
-            }
-          >
-            {intl.formatMessage({
-              id: "actions.more_like_this",
-              defaultMessage: "More like this",
-            })}
-          </Dropdown.Item>
-          <Dropdown.Item
             key="rescan"
             className="bg-secondary text-white"
             onClick={() => onRescan()}

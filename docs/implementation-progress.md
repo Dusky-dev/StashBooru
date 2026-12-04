@@ -1,4 +1,4 @@
-## StashBooru 1.27.0: uploads out of Experimental, Revert and convert, More like this — 2026-12-04
+## StashBooru 1.27.0: uploads out of Experimental, Revert and convert — 2026-12-04
 
 - Baseline: the Go 1.27 build fix (#445). Owner: move media uploads out of
   Experimental; a revert-and-convert option in conversions.
@@ -7,13 +7,13 @@
   point to Library. Converter: when every selected file is converted, a
   **Revert and convert** button sits beside **Revert** and starts with the
   current settings; the mixed-selection checkbox and primary label use the
-  same wording. Image ⋮ menu: **More like this** opens Images sorted by
-  stored EVA02 embeddings (no inference, no extra request).
+  same wording. The saved upload on/off (`media-upload.json`) is untouched.
   Upload/similarity server messages point to Library and Processing.
 - Checks: `pnpm run validate`; Go upload/similarity tests; browser
   `conversion-review` (incl. mixed checkbox) and `settings-maintenance`
   (incl. uploads search → Library) at desktop and mobile.
-- Not verified: real conversions; More like this on a real indexed library.
+- Not verified: real conversions. More like this moved to its own
+  Experimental PR (owner, 2026-12-04).
 - Next: release 1.27.0 after merge (notes included).
 
 ## Build fix: Go 1.27 and Codeberg surf (enetx takedown) — 2026-12-04

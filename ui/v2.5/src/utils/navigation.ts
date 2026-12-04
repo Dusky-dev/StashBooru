@@ -363,15 +363,10 @@ const makeScenesSimilarityUrl = (id: string | undefined) => {
   return `/scenes?sortby=${sort}`;
 };
 
-// "embedding" ranks by stored EVA02 vectors (More like this); it never runs
-// the model, and the list explains how to index images when none are.
-const makeImagesSimilarityUrl = (
-  id: string | undefined,
-  method: "phash" | "embedding" = "phash"
-) => {
+const makeImagesSimilarityUrl = (id: string | undefined) => {
   if (!id) return "#";
   const sort = encodeURIComponent(
-    `${PERCEPTUAL_SIMILARITY_SORT}:${DEFAULT_SIMILARITY_DISTANCE}:${id}:${method}`
+    `${PERCEPTUAL_SIMILARITY_SORT}:${DEFAULT_SIMILARITY_DISTANCE}:${id}:phash`
   );
   return `/images?sortby=${sort}`;
 };
