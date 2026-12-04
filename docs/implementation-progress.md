@@ -1,3 +1,20 @@
+## Build fix: Go 1.27 and Codeberg surf (enetx takedown) — 2026-12-04
+
+- Baseline: `develop` `ddc277b3d` (#444 merged; 1.26.0 not tagged). Develop CI
+  failed: `github.com/enetx/http3`/`http` vanished from GitHub and the Go proxy.
+- Now: upstream #7398 (`codeberg.org/enetx/surf` v1.0.269, `g` v1.1.3) and its
+  prerequisite #7368 (Go 1.27.0, `stash-compiler:15`, golang 1.27.4 images,
+  golangci-lint v2.15.0, upstream lint fixes). Fork self-hosted compiler
+  runner kept; CI's schema-99 upgrade fixture is moved to Codeberg surf
+  before building. No version bump: 1.26.0 is released from this commit.
+- Checks (Go 1.27.4, empty module cache): `go mod tidy`, `make it` pass;
+  patched schema-99 fixture `make generate-backend` + `make build` pass;
+  golangci-lint v2.15.0: 0 issues. `make test`: only
+  `TestBooruLibraryDownloadRetainsFileAndRetriesImport` fails, identically on
+  unchanged develop (needs config init; passes under `make it`).
+- Not verified: cross-compiled platform builds (CI); macOS minimum is now 13.
+- Next: merge, then publish 1.26.0 at the merge commit.
+
 ## StashBooru 1.26.0: Following experimental, Booru media gallery/list — 2026-11-27
 
 - Baseline: `develop` `c84f7e0a1` (1.25.0 released); #443. Owner: Following off by

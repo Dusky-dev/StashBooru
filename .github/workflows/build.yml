@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  COMPILER_IMAGE: ghcr.io/stashapp/compiler:14
+  COMPILER_IMAGE: ghcr.io/stashapp/stash-compiler:15
 
 jobs:
   # Job 1: Generate code and build UI
@@ -155,7 +155,7 @@ jobs:
       run: make it
 
   # Job 3: Cross-compile for all platforms
-  # Each platform gets its own runner and Docker container (ghcr.io/stashapp/compiler:14).
+  # Each platform gets its own runner and Docker container (ghcr.io/stashapp/stash-compiler:15).
   # Each build-cc-* make target is self-contained (sets its own GOOS/GOARCH/CC),
   # so running them in separate containers is functionally identical to one container.
   # Runs in parallel with the test job.
@@ -417,8 +417,19 @@ jobs:
         persist-credentials: false
     - uses: actions/setup-go@v6
       with:
-        go-version-file: upgrade-source/go.mod
+        # The historical go.mod needs modules that were taken down; build it
+        # with the current toolchain after moving surf to Codeberg.
+        go-version-file: go.mod
         cache-dependency-path: upgrade-source/go.sum
+    - name: Move historical fixture to Codeberg surf
+      working-directory: upgrade-source
+      run: |
+        sed -i 's#"github.com/enetx/g"#"codeberg.org/enetx/g"#; s#"github.com/enetx/surf"#"codeberg.org/enetx/surf"#' pkg/scraper/url.go
+        go mod edit -droprequire=github.com/enetx/surf -droprequire=github.com/enetx/g \
+          -droprequire=github.com/enetx/http -droprequire=github.com/enetx/http2 \
+          -droprequire=github.com/enetx/http3 -droprequire=github.com/enetx/iter \
+          -require=codeberg.org/enetx/surf@v1.0.269 -require=codeberg.org/enetx/g@v1.1.3
+        go mod tidy
     - name: Build historical schema-99 API fixture
       working-directory: upgrade-source
       env:
