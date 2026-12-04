@@ -1,3 +1,19 @@
+## StashBooru 1.27.1: upstream sync through 6a55142 — 2026-12-04
+
+- Baseline: `develop` `14c98a028` (#446, 1.27.0). Owner: "update from
+  upstream, keep fork stable". Upstream: Go 1.27, VideoJS 8, stash-compiler,
+  Stash-Box rate limit fix, Codeberg surf, Freeones scraper removed, no MD5
+  to Stash-Box. No migrations.
+- Resolutions: CI/Docker/README/go.mod/go.sum keep the fork side; config test
+  keeps both; `media-session.ts` VideoJS 8 plugin base + fork static fields;
+  `ScenePlayer.tsx` upstream options with fork `playerId`. Merged tree equals
+  the earlier tested trial plus #446, file for file.
+- Checks: trial `make it` (Go 1.27.4), `pnpm run validate` and tsc with
+  VideoJS 8; on this tree `go build ./...` and `pnpm run validate`. Player
+  browser suites run only in first-library CI.
+- Not verified: real-media playback.
+- Next: merge with a merge commit, release 1.27.1, then More like this.
+
 ## StashBooru 1.27.0: uploads out of Experimental, Revert and convert — 2026-12-04
 
 - Baseline: the Go 1.27 build fix (#445). Owner: move media uploads out of
