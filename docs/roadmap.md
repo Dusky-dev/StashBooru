@@ -8,11 +8,10 @@ place and move finished ones to **Done**; the progress ledger keeps the detail.
 
 1. **Settings consistency (owner, 2026-11-18).** Experimental behind Advanced
    mode (#387) and Interface/System groups (#392) are done. Processing
-   (1.29.3): Worker uses native switch rows, Similarity's review link is a
-   row; one worker notice was already the case. Conversion and Upscaling keep
-   their card rows (text/number fields edit inline; the shared ones use a
-   modal). Ask the owner whether this boundary is enough or Conversion,
-   Upscaling and the Similarity form should change too.
+   (1.29.3, owner: "rework all"): all four groups use native-style rows
+   (label/help left, control right, stacked on phones) and switch rows;
+   drafts and per-section Save unchanged. Row 1 is done unless the owner
+   names another panel.
 2. **Settings → Tasks English text.** `CharacterDedupTask.tsx`,
    `MediaBackupTask.tsx` — move to `react-intl`; `make validate-ui`, search
    `tests` and `builtin-source` for matching selectors.

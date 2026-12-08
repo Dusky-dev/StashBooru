@@ -1277,7 +1277,11 @@ try {
     assert.equal(await reversedNames.isChecked(), true);
     assert.equal(await onePerson.isChecked(), true);
     await onePerson.uncheck();
-    await page.locator('label[for="tagging-duplicates-enabled"]').click();
+    // The row label toggles the switch, like the switch's own label.
+    await page
+      .locator('label[for="tagging-duplicates-enabled"]')
+      .first()
+      .click();
     assert.equal(
       await page.locator("#tagging-duplicates-enabled").isChecked(),
       false

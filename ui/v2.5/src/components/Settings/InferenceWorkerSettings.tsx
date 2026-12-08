@@ -3,7 +3,8 @@ import { Alert, Button, Form } from "react-bootstrap";
 import { useIntl } from "react-intl";
 
 import { useToast } from "src/hooks/Toast";
-import { BooleanSetting, Setting } from "./Inputs";
+import { Setting } from "./Inputs";
+import { ProcessingSwitch } from "./ProcessingSwitch";
 import { SettingSection } from "./SettingSection";
 import { ExternalLink } from "src/components/Shared/ExternalLink";
 
@@ -146,18 +147,18 @@ export const InferenceWorkerSettings: React.FC = () => {
           </Alert>
         </div>
       )}
-      <BooleanSetting
+      <ProcessingSwitch
         id="inference-worker-enabled"
-        headingID={m("enabled")}
-        subHeadingID={m("enabled_desc")}
+        label={t("enabled")}
+        help={t("enabled_desc")}
         checked={remoteEnabled}
         disabled={busy}
         onChange={setRemoteEnabled}
       />
-      <BooleanSetting
+      <ProcessingSwitch
         id="inference-worker-fallback-local"
-        headingID={m("fallback_local")}
-        subHeadingID={m("fallback_local_desc")}
+        label={t("fallback_local")}
+        help={t("fallback_local_desc")}
         checked={fallbackLocal}
         disabled={busy}
         onChange={setFallbackLocal}
@@ -190,6 +191,7 @@ export const InferenceWorkerSettings: React.FC = () => {
           <Form.Text className="text-muted">{t("token_help")}</Form.Text>
         </Form.Group>
         <div className="settings-actions">
+          <span className="text-muted small mr-auto">{t("apply_hint")}</span>
           {tokenConfigured ? (
             <Button
               variant="secondary"

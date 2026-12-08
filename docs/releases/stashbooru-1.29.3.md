@@ -5,9 +5,13 @@ There is no database migration.
 
 ## Changed
 
-- **Settings › Processing › Worker:** "Enable remote worker" and "Fall back
-  to local processing" are switch rows like the rest of Settings. They still
-  apply when you click **Save worker**.
+- **Settings › Processing** uses the same row layout as the rest of
+  Settings in all four groups (Worker, Similarity and tagging, Conversion,
+  Upscaling): name and help on the left, control on the right, a divider
+  between rows; fields stack on phones. On/off options are switch rows that
+  also toggle from their name. Lists (format rules, MD5 sites) stay full
+  width. Each section still saves with its own Save button; Worker says so
+  beside it.
 - **Similarity and tagging** starts with the **Review similar images** link;
   the sentence that repeated the group description is gone.
 
@@ -20,5 +24,5 @@ The macOS server needs macOS 13 Ventura or later.
 
 ## Scope and limitations
 
-Checked with UI unit tests and the Settings browser suites on synthetic data.
-Conversion and Upscaling settings are unchanged.
+Layout only: no setting, default or save behaviour changed. Checked with UI
+unit tests and the Settings browser suites on synthetic data.

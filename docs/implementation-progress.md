@@ -1,16 +1,22 @@
 ## StashBooru 1.29.3: Processing settings on native rows — 2026-12-08
 
-- Baseline: `develop` `4e51cb0` (1.29.2). Owner picked roadmap row 1
-  (Settings consistency → Processing).
-- Worker: the two switches are native `BooleanSetting` rows, the links are a
-  "Get the remote worker" row, all text through react-intl (English kept).
-  Similarity: "Review similar images" is the card's first row; the sentence
-  repeating the group description is gone. Panel intro/links translated.
-  No repeated worker notice existed; Conversion/Upscaling unchanged.
-- Heights (fixture, inner details open): Worker 553 → 633 px desktop,
-  779 → 796 mobile; Similarity 1627 → 1656 / 2390 → 2394.
-- Checks: `pnpm run validate` (149); `settings-maintenance` desktop+mobile,
-  now shooting each Processing group with its height.
+- Baseline: `develop` `4e51cb0` (1.29.2). Owner picked roadmap row 1, then
+  "rework all" after the Worker pilot.
+- All four Processing groups: form fields are rows (label/help left, control
+  right, divider; stacked below `sm`) via scoped CSS on the existing
+  `Form.Group`s, so ids, labels, drafts and per-section Save are unchanged.
+  Bootstrap column grids removed; shared `SavingsThresholdFields` stacks via
+  CSS only here. On/off options use a local `ProcessingSwitch` row (labelled,
+  toggles from its name). Format rules and MD5 sites stay full-width blocks.
+  "Review similar images" is Similarity's first row; repeated sentence gone.
+  Worker text via react-intl; "applies with Save worker" beside its Save.
+- Heights desktop/mobile (inner details open), before → after: Worker
+  553/779 → 611/934, Similarity 1627/2390 → 1922/2704, Conversion loaded
+  862/1095 → 896/1255, Upscaling 1276/1856 → 1506/2156.
+- Checks: `pnpm run validate` (149); fixture suites `settings-maintenance`
+  (shoots each group with height), `more-like-this`, `metadata-review`,
+  `stacking`, `conversion-review`, `upscaling-output`, `tools-navigation`,
+  desktop+mobile. `image-details-panel` needs a real server: CI only.
 - Next: the three owner-approved small PRs (roadmap 7a).
 
 ## StashBooru 1.29.2: upstream sync through 8777c0b — 2026-12-08

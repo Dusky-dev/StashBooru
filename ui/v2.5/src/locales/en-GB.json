@@ -1201,7 +1201,8 @@
       },
       "similarity": {
         "review_link": "Review similar images",
-        "review_help": "Compare visual similarity groups side by side and choose which images to keep."
+        "review_help": "Compare visual similarity groups side by side and choose which images to keep.",
+        "filename_enabled": "Read metadata from filenames"
       },
       "intro": "Processing settings and defaults. Use each section’s Save button.",
       "links_label": "Processing settings sections",
@@ -1213,9 +1214,9 @@
         "stable_releases": "Version-matched stable releases",
         "setup_guide": "Setup and capability guide",
         "enabled": "Enable remote worker",
-        "enabled_desc": "Applies when you click Save worker. Turning it off keeps its URL and token.",
+        "enabled_desc": "Turning it off keeps its URL and token.",
         "fallback_local": "Fall back to local processing when the remote worker is unavailable",
-        "fallback_local_desc": "Applies when you click Save worker. Needs the matching models and codecs installed on this StashBooru server. If off, remote failures stay visible instead of silently switching workers.",
+        "fallback_local_desc": "Needs the matching models and codecs installed on this StashBooru server. If off, remote failures stay visible instead of silently switching workers.",
         "url": "Worker URL",
         "token": "Bearer token",
         "token_placeholder": "Optional bearer token",
@@ -1225,7 +1226,8 @@
         "reload": "Reload saved worker",
         "save": "Save worker",
         "saving": "Saving...",
-        "saved": "Saved inference worker settings."
+        "saved": "Saved inference worker settings.",
+        "apply_hint": "Changes apply when you click Save worker."
       }
     }
   },
