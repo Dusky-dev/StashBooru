@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, Form, Spinner } from "react-bootstrap";
 
 import { useToast } from "src/hooks/Toast";
+import { FieldHelp } from "./ProcessingSwitch";
 import {
   availableForStill,
   conversionEndpoint,
@@ -185,10 +186,21 @@ export const MediaUpscalingSettings: React.FC = () => {
       {!loading && (
         <>
           <Card className="p-3 mb-3">
-            <h2 className="h5">Job defaults</h2>
-            <p className="small text-muted">Saved in this browser.</p>
+            <h2 className="h5">
+              Job defaults
+              <FieldHelp>Saved in this browser.</FieldHelp>
+            </h2>
             <Form.Group controlId="upscaling-default-model">
               <Form.Label>Upscaler</Form.Label>
+              {selectedUpscaler?.notice ? (
+                <Form.Text className="text-muted">
+                  {selectedUpscaler.notice}
+                </Form.Text>
+              ) : (
+                <FieldHelp>
+                  Choose an upscaler available on the selected worker.
+                </FieldHelp>
+              )}
               <Form.Control
                 as="select"
                 className="input-control"
@@ -214,10 +226,6 @@ export const MediaUpscalingSettings: React.FC = () => {
                   </option>
                 ))}
               </Form.Control>
-              <Form.Text className="text-muted">
-                {selectedUpscaler?.notice ||
-                  "Choose an upscaler available on the selected worker."}
-              </Form.Text>
             </Form.Group>
             <Form.Group controlId="upscaling-default-scale">
               <Form.Label>Scale</Form.Label>
@@ -331,6 +339,9 @@ export const MediaUpscalingSettings: React.FC = () => {
                   <h5>waifu2x</h5>
                   <Form.Group controlId="upscaling-waifu2x-executable">
                     <Form.Label>Executable path</Form.Label>
+                    <FieldHelp>
+                      STASH_WAIFU2X. Blank uses waifu2x-ncnn-vulkan from PATH.
+                    </FieldHelp>
                     <Form.Control
                       type="text"
                       className="text-input"
@@ -341,12 +352,13 @@ export const MediaUpscalingSettings: React.FC = () => {
                         updateLocal("waifu2xExecutable", event.target.value)
                       }
                     />
-                    <Form.Text className="text-muted">
-                      STASH_WAIFU2X. Blank uses waifu2x-ncnn-vulkan from PATH.
-                    </Form.Text>
                   </Form.Group>
                   <Form.Group controlId="upscaling-waifu2x-models">
                     <Form.Label>Model directory path</Form.Label>
+                    <FieldHelp>
+                      STASH_WAIFU2X_MODELS. Must contain the waifu2x .param and
+                      .bin model files.
+                    </FieldHelp>
                     <Form.Control
                       type="text"
                       className="text-input"
@@ -357,10 +369,6 @@ export const MediaUpscalingSettings: React.FC = () => {
                         updateLocal("waifu2xModels", event.target.value)
                       }
                     />
-                    <Form.Text className="text-muted">
-                      STASH_WAIFU2X_MODELS. Must contain the waifu2x .param and
-                      .bin model files.
-                    </Form.Text>
                   </Form.Group>
                   <Alert
                     variant={
@@ -381,6 +389,7 @@ export const MediaUpscalingSettings: React.FC = () => {
                   <h5>SeedVR2</h5>
                   <Form.Group controlId="upscaling-seedvr2-cli">
                     <Form.Label>CLI script path</Form.Label>
+                    <FieldHelp>STASH_SEEDVR2_CLI.</FieldHelp>
                     <Form.Control
                       type="text"
                       className="text-input"
@@ -391,12 +400,13 @@ export const MediaUpscalingSettings: React.FC = () => {
                         updateLocal("seedVR2CLI", event.target.value)
                       }
                     />
-                    <Form.Text className="text-muted">
-                      STASH_SEEDVR2_CLI.
-                    </Form.Text>
                   </Form.Group>
                   <Form.Group controlId="upscaling-seedvr2-python">
                     <Form.Label>Python executable path</Form.Label>
+                    <FieldHelp>
+                      STASH_SEEDVR2_PYTHON. Blank uses the converter worker
+                      Python.
+                    </FieldHelp>
                     <Form.Control
                       type="text"
                       className="text-input"
@@ -407,13 +417,13 @@ export const MediaUpscalingSettings: React.FC = () => {
                         updateLocal("seedVR2Python", event.target.value)
                       }
                     />
-                    <Form.Text className="text-muted">
-                      STASH_SEEDVR2_PYTHON. Blank uses the converter worker
-                      Python.
-                    </Form.Text>
                   </Form.Group>
                   <Form.Group controlId="upscaling-seedvr2-models">
                     <Form.Label>Model directory path</Form.Label>
+                    <FieldHelp>
+                      STASH_SEEDVR2_MODELS. The directory must also contain
+                      ema_vae_fp16.safetensors.
+                    </FieldHelp>
                     <Form.Control
                       type="text"
                       className="text-input"
@@ -424,13 +434,13 @@ export const MediaUpscalingSettings: React.FC = () => {
                         updateLocal("seedVR2Models", event.target.value)
                       }
                     />
-                    <Form.Text className="text-muted">
-                      STASH_SEEDVR2_MODELS. The directory must also contain
-                      ema_vae_fp16.safetensors.
-                    </Form.Text>
                   </Form.Group>
                   <Form.Group controlId="upscaling-seedvr2-model">
                     <Form.Label>DiT model filename</Form.Label>
+                    <FieldHelp>
+                      STASH_SEEDVR2_MODEL. Blank uses the worker default model
+                      name.
+                    </FieldHelp>
                     <Form.Control
                       type="text"
                       className="text-input"
@@ -441,13 +451,13 @@ export const MediaUpscalingSettings: React.FC = () => {
                         updateLocal("seedVR2Model", event.target.value)
                       }
                     />
-                    <Form.Text className="text-muted">
-                      STASH_SEEDVR2_MODEL. Blank uses the worker default model
-                      name.
-                    </Form.Text>
                   </Form.Group>
                   <Form.Group controlId="upscaling-seedvr2-blocks">
                     <Form.Label>Blocks to swap</Form.Label>
+                    <FieldHelp>
+                      STASH_SEEDVR2_BLOCKS_TO_SWAP. 0 uses the worker default
+                      (32).
+                    </FieldHelp>
                     <Form.Control
                       type="number"
                       className="text-input"
@@ -465,10 +475,6 @@ export const MediaUpscalingSettings: React.FC = () => {
                         )
                       }
                     />
-                    <Form.Text className="text-muted">
-                      STASH_SEEDVR2_BLOCKS_TO_SWAP. 0 uses the worker default
-                      (32).
-                    </Form.Text>
                   </Form.Group>
                   <Alert
                     variant={

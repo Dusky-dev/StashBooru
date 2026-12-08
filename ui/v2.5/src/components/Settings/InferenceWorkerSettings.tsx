@@ -4,7 +4,7 @@ import { useIntl } from "react-intl";
 
 import { useToast } from "src/hooks/Toast";
 import { Setting } from "./Inputs";
-import { ProcessingSwitch } from "./ProcessingSwitch";
+import { FieldHelp, ProcessingSwitch } from "./ProcessingSwitch";
 import { SettingSection } from "./SettingSection";
 import { ExternalLink } from "src/components/Shared/ExternalLink";
 
@@ -122,24 +122,21 @@ export const InferenceWorkerSettings: React.FC = () => {
   const busy = loading || saving;
   return (
     <SettingSection id="inference-worker">
-      <Setting
-        heading={t("get_worker")}
-        subHeading={
-          <>
-            <ExternalLink href="https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-remote-worker.zip">
-              {t("download_zip")}
-            </ExternalLink>
-            {" · "}
-            <ExternalLink href="https://github.com/Dusky-dev/StashBooru/releases">
-              {t("stable_releases")}
-            </ExternalLink>
-            {" · "}
-            <ExternalLink href="https://github.com/Dusky-dev/StashBooru/blob/develop/scripts/visual_embedding_server.md">
-              {t("setup_guide")}
-            </ExternalLink>
-          </>
-        }
-      />
+      <Setting heading={t("get_worker")}>
+        <div className="small">
+          <ExternalLink href="https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-remote-worker.zip">
+            {t("download_zip")}
+          </ExternalLink>
+          {" · "}
+          <ExternalLink href="https://github.com/Dusky-dev/StashBooru/releases">
+            {t("stable_releases")}
+          </ExternalLink>
+          {" · "}
+          <ExternalLink href="https://github.com/Dusky-dev/StashBooru/blob/develop/scripts/visual_embedding_server.md">
+            {t("setup_guide")}
+          </ExternalLink>
+        </div>
+      </Setting>
       {error && (
         <div className="setting">
           <Alert variant="danger" className="w-100 mb-0">
@@ -177,6 +174,7 @@ export const InferenceWorkerSettings: React.FC = () => {
         </Form.Group>
         <Form.Group controlId="inference-worker-token">
           <Form.Label>{t("token")}</Form.Label>
+          <FieldHelp>{t("token_help")}</FieldHelp>
           <Form.Control
             className="text-input"
             type="password"
@@ -188,7 +186,6 @@ export const InferenceWorkerSettings: React.FC = () => {
             )}
             onChange={(event) => setRemoteToken(event.currentTarget.value)}
           />
-          <Form.Text className="text-muted">{t("token_help")}</Form.Text>
         </Form.Group>
         <div className="settings-actions">
           <span className="text-muted small mr-auto">{t("apply_hint")}</span>

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { FieldHelp } from "./ProcessingSwitch";
 import { Alert, Button, Card, Form, Spinner, Table } from "react-bootstrap";
 import { useIntl } from "react-intl";
 import { useToast } from "src/hooks/Toast";
@@ -336,11 +337,13 @@ export const MediaConversionSettings: React.FC = () => {
           <>
             <div className="d-flex flex-wrap align-items-center justify-content-between mb-2">
               <div>
-                <h2 className="h5">Format rules</h2>
-                <p className="small text-muted mb-2">
-                  Choose what to convert automatically. Disabled rules keep
-                  their settings.
-                </p>
+                <h2 className="h5">
+                  Format rules
+                  <FieldHelp>
+                    Choose what to convert automatically. Disabled rules keep
+                    their settings.
+                  </FieldHelp>
+                </h2>
               </div>
               <Button
                 size="sm"

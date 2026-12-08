@@ -257,8 +257,8 @@
     border-bottom: 1px solid #000;
     column-gap: 1rem;
     display: grid;
-    grid-template-areas: "label control" "help control";
-    grid-template-columns: minmax(0, 1fr) minmax(10rem, 22rem);
+    grid-template-areas: "label tip . control" "help help help control";
+    grid-template-columns: minmax(0, max-content) auto 1fr minmax(10rem, 22rem);
     margin: 0;
     padding: 15px 0;
 
@@ -279,25 +279,30 @@
       justify-self: end;
     }
 
+    > .processing-help {
+      grid-area: tip;
+    }
+
     > .form-text {
       font-size: 0.8rem;
       grid-area: help;
     }
 
-    // Directly in an unpadded card, like the native rows.
-    .card > & {
-      padding: 15px;
-    }
-
     @include media-breakpoint-down(sm) {
-      grid-template-areas: "label" "control" "help";
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "label tip ." "control control control" "help help help";
+      grid-template-columns: minmax(0, max-content) auto 1fr;
       row-gap: 0.5rem;
 
       > .custom-switch {
         justify-self: start;
       }
     }
+  }
+
+  // After the row rule: directly in an unpadded card, like the native rows.
+  .card > .form-group,
+  .card > .processing-switch {
+    padding: 15px;
   }
 
   .sub-heading {

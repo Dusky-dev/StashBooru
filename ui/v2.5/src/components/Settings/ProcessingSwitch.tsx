@@ -1,5 +1,15 @@
 import React from "react";
 import { Form } from "react-bootstrap";
+import { SettingHelpButton } from "./Inputs";
+
+/** A Processing field's description, behind the native help button. */
+export const FieldHelp: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => (
+  <span className="processing-help">
+    <SettingHelpButton>{children}</SettingHelpButton>
+  </span>
+);
 
 interface IProcessingSwitch {
   id: string;
@@ -21,12 +31,12 @@ export const ProcessingSwitch: React.FC<IProcessingSwitch> = ({
 }) => (
   <div className="processing-switch">
     <label htmlFor={id}>{label}</label>
+    {help ? <FieldHelp>{help}</FieldHelp> : null}
     <Form.Switch
       id={id}
       checked={checked}
       disabled={disabled}
       onChange={(event) => onChange(event.currentTarget.checked)}
     />
-    {help ? <small className="form-text text-muted">{help}</small> : null}
   </div>
 );

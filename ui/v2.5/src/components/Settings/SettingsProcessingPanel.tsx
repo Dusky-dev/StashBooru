@@ -40,6 +40,7 @@ export function SettingsProcessingPanel() {
           key={group}
           id={`processing-group-${group}`}
           remember
+          compactHelp
           title={intl.formatMessage({
             id: `config.processing.groups.${group}`,
           })}

@@ -12,7 +12,7 @@ import { faQuestionCircle } from "@fortawesome/free-solid-svg-icons";
 import { useToast } from "src/hooks/Toast";
 import { Icon } from "../Shared/Icon";
 import { ManualLink } from "../Help/context";
-import { ProcessingSwitch } from "./ProcessingSwitch";
+import { FieldHelp, ProcessingSwitch } from "./ProcessingSwitch";
 import { Setting } from "./Inputs";
 
 interface VisualSimilarityStatus {
@@ -250,9 +250,9 @@ export const VisualSimilaritySettings: React.FC = () => {
         <Setting
           className="flex-column align-items-stretch"
           heading="Related-content index"
-          subHeading={indexSummary}
         >
           <div className="mt-3 w-100">
+            <div className="small mb-2">{indexSummary}</div>
             {workerStatus(loading, status)}
             {(statusError || status?.workerError) && (
               <Alert variant="warning" className="mt-2">
@@ -405,6 +405,15 @@ export const VisualSimilaritySettings: React.FC = () => {
               />
               <Form.Group controlId="camie-filename-layout">
                 <Form.Label>Filename layout</Form.Label>
+                <FieldHelp>
+                  Supported tokens: <code>%artist%</code>,{" "}
+                  <code>%copyright%</code>, <code>%character%</code>,{" "}
+                  <code>%md5%</code>, <code>%ext%</code>. Matched filename
+                  identities take priority over inferred identities. For more
+                  flexible Video filename rules (title, date, rating,
+                  Characters, Artists or Tags), use Video Tagging → Advanced
+                  filename patterns on a Video.
+                </FieldHelp>
                 <Form.Control
                   className="text-input"
                   type="text"
@@ -417,15 +426,6 @@ export const VisualSimilaritySettings: React.FC = () => {
                     })
                   }
                 />
-                <Form.Text className="text-muted">
-                  Supported tokens: <code>%artist%</code>,{" "}
-                  <code>%copyright%</code>, <code>%character%</code>,{" "}
-                  <code>%md5%</code>, <code>%ext%</code>. Matched filename
-                  identities take priority over inferred identities. For more
-                  flexible Video filename rules (title, date, rating,
-                  Characters, Artists or Tags), use Video Tagging → Advanced
-                  filename patterns on a Video.
-                </Form.Text>
               </Form.Group>
               <BooruLookupSites
                 value={camieConfig.booruLookupSources}

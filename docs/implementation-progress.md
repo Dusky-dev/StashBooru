@@ -10,9 +10,12 @@
   toggles from its name). Format rules and MD5 sites stay full-width blocks.
   "Review similar images" is Similarity's first row; repeated sentence gone.
   Worker text via react-intl; "applies with Save worker" beside its Save.
+  Owner: "too many descriptions" → groups use `compactHelp`; field help is
+  the native `?` popover (`SettingHelpButton`, now exported) beside the
+  label; status, warnings, errors and the upscaler notice stay visible.
 - Heights desktop/mobile (inner details open), before → after: Worker
-  553/779 → 611/934, Similarity 1627/2390 → 1922/2704, Conversion loaded
-  862/1095 → 896/1255, Upscaling 1276/1856 → 1506/2156.
+  553/779 → 528/840, Similarity 1627/2390 → 1686/2381, Conversion loaded
+  862/1095 → 877/1183, Upscaling 1276/1856 → 1348/1881.
 - Checks: `pnpm run validate` (149); fixture suites `settings-maintenance`
   (shoots each group with height), `more-like-this`, `metadata-review`,
   `stacking`, `conversion-review`, `upscaling-output`, `tools-navigation`,
