@@ -20,17 +20,19 @@ export function SettingsProcessingPanel() {
   return (
     <div id="processing-settings" className="processing-settings">
       <p className="text-muted">
-        Processing settings and defaults. Use each section’s Save button.
+        {intl.formatMessage({ id: "config.processing.intro" })}
       </p>
       <nav
         className="processing-settings-nav"
-        aria-label="Processing settings sections"
+        aria-label={intl.formatMessage({ id: "config.processing.links_label" })}
       >
-        <ManualLink tab="Processing">Processing help</ManualLink>
+        <ManualLink tab="Processing">
+          {intl.formatMessage({ id: "config.processing.help_link" })}
+        </ManualLink>
         <ExternalLink
           href={`https://github.com/Dusky-dev/StashBooru/blob/stashbooru-v${import.meta.env.VITE_APP_STASHBOORU_VERSION}/docs/features.md`}
         >
-          Feature guide
+          {intl.formatMessage({ id: "config.processing.feature_guide" })}
         </ExternalLink>
       </nav>
       {groups.map((group) => (
@@ -38,6 +40,7 @@ export function SettingsProcessingPanel() {
           key={group}
           id={`processing-group-${group}`}
           remember
+          compactHelp
           title={intl.formatMessage({
             id: `config.processing.groups.${group}`,
           })}

@@ -1,3 +1,27 @@
+## StashBooru 1.29.3: Processing settings on native rows — 2026-12-08
+
+- Baseline: `develop` `4e51cb0` (1.29.2). Owner picked roadmap row 1, then
+  "rework all" after the Worker pilot.
+- All four Processing groups: form fields are rows (label/help left, control
+  right, divider; stacked below `sm`) via scoped CSS on the existing
+  `Form.Group`s, so ids, labels, drafts and per-section Save are unchanged.
+  Bootstrap column grids removed; shared `SavingsThresholdFields` stacks via
+  CSS only here. On/off options use a local `ProcessingSwitch` row (labelled,
+  toggles from its name). Format rules and MD5 sites stay full-width blocks.
+  "Review similar images" is Similarity's first row; repeated sentence gone.
+  Worker text via react-intl; "applies with Save worker" beside its Save.
+  Owner: "too many descriptions" → groups use `compactHelp`; field help is
+  the native `?` popover (`SettingHelpButton`, now exported) beside the
+  label; status, warnings, errors and the upscaler notice stay visible.
+- Heights desktop/mobile (inner details open), before → after: Worker
+  553/779 → 528/840, Similarity 1627/2390 → 1686/2381, Conversion loaded
+  862/1095 → 877/1183, Upscaling 1276/1856 → 1348/1881.
+- Checks: `pnpm run validate` (149); fixture suites `settings-maintenance`
+  (shoots each group with height), `more-like-this`, `metadata-review`,
+  `stacking`, `conversion-review`, `upscaling-output`, `tools-navigation`,
+  desktop+mobile. `image-details-panel` needs a real server: CI only.
+- Next: the three owner-approved small PRs (roadmap 7a).
+
 ## StashBooru 1.29.2: upstream sync through 8777c0b — 2026-12-08
 
 - Baseline: `develop` `04609d9e6` (1.29.1); upstream `8777c0b` (3 commits:
@@ -13,9 +37,10 @@
   `go vet`; Go tests `pkg/stashbox`, `pkg/job`, `internal/manager/...`,
   `pkg/sqlite` + migrations, `internal/api` (integration tags); `pnpm run
   validate` (149 unit tests, lint, tsc, format).
+- `first-library` caught `database-upgrade.mjs` still expecting 105; it now
+  expects 106 and checks the new column. Merged as merge commit `4e51cb0`.
 - Not verified: submitting fingerprints to a real Stash-Box; post-106 queue
   move against a real config with a queue (covered by upstream unit tests).
-- Next: merge with a merge commit, release 1.29.2.
 
 ## StashBooru 1.29.1: PixAI and Mask restoration to Experimental, X label — 2026-12-04
 

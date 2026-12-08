@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Badge, Button, Card, Col, Form, Row } from "react-bootstrap";
+import { Alert, Badge, Button, Card, Form } from "react-bootstrap";
 import { Link, useHistory } from "react-router-dom";
 import { useIntl } from "react-intl";
 import { BooruLookupSites } from "./BooruLookupSites";
@@ -12,6 +12,7 @@ import { faQuestionCircle } from "@fortawesome/free-solid-svg-icons";
 import { useToast } from "src/hooks/Toast";
 import { Icon } from "../Shared/Icon";
 import { ManualLink } from "../Help/context";
+import { FieldHelp, ProcessingSwitch } from "./ProcessingSwitch";
 import { Setting } from "./Inputs";
 
 interface VisualSimilarityStatus {
@@ -235,20 +236,23 @@ export const VisualSimilaritySettings: React.FC = () => {
 
   return (
     <div className="setting-section" id="visual-similarity">
-      <p>
-        <Link to="/image-duplicates">Review similar images</Link> — compare
-        visual similarity groups side by side and choose which images to keep.
-      </p>
-      <div className="sub-heading">
-        Configure visual similarity and automatic tagging.
-      </div>
       <Card>
+        <Setting
+          heading={
+            <Link to="/image-duplicates">
+              {intl.formatMessage({
+                id: "config.processing.similarity.review_link",
+              })}
+            </Link>
+          }
+          subHeadingID="config.processing.similarity.review_help"
+        />
         <Setting
           className="flex-column align-items-stretch"
           heading="Related-content index"
-          subHeading={indexSummary}
         >
           <div className="mt-3 w-100">
+            <div className="small mb-2">{indexSummary}</div>
             {workerStatus(loading, status)}
             {(statusError || status?.workerError) && (
               <Alert variant="warning" className="mt-2">
@@ -335,92 +339,81 @@ export const VisualSimilaritySettings: React.FC = () => {
           >
             {configError && <Alert variant="danger">{configError}</Alert>}
             <fieldset disabled={loading || savingCamie || !configLoaded}>
-              <Row>
-                <Form.Group
-                  as={Col}
-                  xs={12}
-                  md={4}
-                  controlId="tagging-camie-threshold"
-                >
-                  <Form.Label>Camie / frame threshold</Form.Label>
-                  <Form.Control
-                    className="text-input"
-                    type="number"
-                    min="0.001"
-                    max="0.999"
-                    step="any"
-                    value={camieConfig.threshold}
-                    required
-                    onChange={(event) =>
-                      setCamieConfig({
-                        ...camieConfig,
-                        threshold: Number(event.currentTarget.value),
-                      })
-                    }
-                  />
-                </Form.Group>
-                <Form.Group
-                  as={Col}
-                  xs={12}
-                  md={4}
-                  controlId="tagging-eva02-threshold"
-                >
-                  <Form.Label>EVA02 tagging threshold</Form.Label>
-                  <Form.Control
-                    className="text-input"
-                    type="number"
-                    min="0.001"
-                    max="0.999"
-                    step="any"
-                    value={camieConfig.eva02Threshold}
-                    required
-                    onChange={(event) =>
-                      setCamieConfig({
-                        ...camieConfig,
-                        eva02Threshold: Number(event.currentTarget.value),
-                      })
-                    }
-                  />
-                </Form.Group>
-                <Form.Group
-                  as={Col}
-                  xs={12}
-                  md={4}
-                  controlId="tagging-category-limit"
-                >
-                  <Form.Label>Per-category limit</Form.Label>
-                  <Form.Control
-                    className="text-input"
-                    type="number"
-                    min="1"
-                    max="200"
-                    step="1"
-                    value={camieConfig.limit}
-                    required
-                    onChange={(event) =>
-                      setCamieConfig({
-                        ...camieConfig,
-                        limit: Number(event.currentTarget.value),
-                      })
-                    }
-                  />
-                </Form.Group>
-              </Row>
-              <Form.Check
-                className="mb-2"
-                type="switch"
+              <Form.Group controlId="tagging-camie-threshold">
+                <Form.Label>Camie / frame threshold</Form.Label>
+                <Form.Control
+                  className="text-input"
+                  type="number"
+                  min="0.001"
+                  max="0.999"
+                  step="any"
+                  value={camieConfig.threshold}
+                  required
+                  onChange={(event) =>
+                    setCamieConfig({
+                      ...camieConfig,
+                      threshold: Number(event.currentTarget.value),
+                    })
+                  }
+                />
+              </Form.Group>
+              <Form.Group controlId="tagging-eva02-threshold">
+                <Form.Label>EVA02 tagging threshold</Form.Label>
+                <Form.Control
+                  className="text-input"
+                  type="number"
+                  min="0.001"
+                  max="0.999"
+                  step="any"
+                  value={camieConfig.eva02Threshold}
+                  required
+                  onChange={(event) =>
+                    setCamieConfig({
+                      ...camieConfig,
+                      eva02Threshold: Number(event.currentTarget.value),
+                    })
+                  }
+                />
+              </Form.Group>
+              <Form.Group controlId="tagging-category-limit">
+                <Form.Label>Per-category limit</Form.Label>
+                <Form.Control
+                  className="text-input"
+                  type="number"
+                  min="1"
+                  max="200"
+                  step="1"
+                  value={camieConfig.limit}
+                  required
+                  onChange={(event) =>
+                    setCamieConfig({
+                      ...camieConfig,
+                      limit: Number(event.currentTarget.value),
+                    })
+                  }
+                />
+              </Form.Group>
+              <ProcessingSwitch
                 id="camie-filename-enabled"
                 checked={camieConfig.filenameEnabled}
-                onChange={(event) =>
-                  setCamieConfig({
-                    ...camieConfig,
-                    filenameEnabled: event.currentTarget.checked,
-                  })
+                onChange={(filenameEnabled) =>
+                  setCamieConfig({ ...camieConfig, filenameEnabled })
                 }
-                label="Read metadata from filenames"
+                label={intl.formatMessage({
+                  id: "config.processing.similarity.filename_enabled",
+                })}
               />
               <Form.Group controlId="camie-filename-layout">
                 <Form.Label>Filename layout</Form.Label>
+                <FieldHelp>
+                  Supported tokens: <code>%artist%</code>,{" "}
+                  <code>%copyright%</code>, <code>%character%</code>,{" "}
+                  <code>%md5%</code>, <code>%ext%</code>. Matched filename
+                  identities take priority over inferred identities. For more
+                  flexible Video filename rules (title, date, rating,
+                  Characters, Artists or Tags), use Video Tagging → Advanced
+                  filename patterns on a Video.
+                </FieldHelp>
                 <Form.Control
                   className="text-input"
                   type="text"
@@ -433,15 +426,6 @@ export const VisualSimilaritySettings: React.FC = () => {
                     })
                   }
                 />
-                <Form.Text className="text-muted">
-                  Supported tokens: <code>%artist%</code>,{" "}
-                  <code>%copyright%</code>, <code>%character%</code>,{" "}
-                  <code>%md5%</code>, <code>%ext%</code>. Matched filename
-                  identities take priority over inferred identities. For more
-                  flexible Video filename rules (title, date, rating,
-                  Characters, Artists or Tags), use Video Tagging → Advanced
-                  filename patterns on a Video.
-                </Form.Text>
               </Form.Group>
               <BooruLookupSites
                 value={camieConfig.booruLookupSources}
@@ -449,26 +433,19 @@ export const VisualSimilaritySettings: React.FC = () => {
                   setCamieConfig({ ...camieConfig, booruLookupSources })
                 }
               />
-              <Form.Check
-                className="mb-2"
-                type="switch"
+              <ProcessingSwitch
                 id="tagging-bulk-enabled"
                 checked={camieConfig.bulkTaggingEnabled ?? false}
-                onChange={(event) =>
-                  setCamieConfig({
-                    ...camieConfig,
-                    bulkTaggingEnabled: event.currentTarget.checked,
-                  })
+                onChange={(bulkTaggingEnabled) =>
+                  setCamieConfig({ ...camieConfig, bulkTaggingEnabled })
                 }
                 label={intl.formatMessage({
                   id: "media_tagging.settings_bulk_models",
                 })}
-              />
-              <Form.Text className="text-muted mb-2">
-                {intl.formatMessage({
+                help={intl.formatMessage({
                   id: "media_tagging.settings_bulk_models_help",
                 })}
-              </Form.Text>
+              />
 
               {(() => {
                 const duplicates =
@@ -482,13 +459,10 @@ export const VisualSimilaritySettings: React.FC = () => {
                   });
                 return (
                   <div className="mb-3" id="duplicate-detection-settings">
-                    <Form.Check
-                      type="switch"
+                    <ProcessingSwitch
                       id="tagging-duplicates-enabled"
                       checked={duplicates.enabled}
-                      onChange={(event) =>
-                        setDuplicates({ enabled: event.currentTarget.checked })
-                      }
+                      onChange={(enabled) => setDuplicates({ enabled })}
                       label={intl.formatMessage({
                         id: "media_tagging.duplicates_enabled",
                       })}

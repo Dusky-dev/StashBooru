@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, Col, Form, Row, Spinner } from "react-bootstrap";
+import { Alert, Button, Card, Form, Spinner } from "react-bootstrap";
 
 import { useToast } from "src/hooks/Toast";
+import { FieldHelp } from "./ProcessingSwitch";
 import {
   availableForStill,
   conversionEndpoint,
@@ -185,10 +186,21 @@ export const MediaUpscalingSettings: React.FC = () => {
       {!loading && (
         <>
           <Card className="p-3 mb-3">
-            <h2 className="h5">Job defaults</h2>
-            <p className="small text-muted">Saved in this browser.</p>
+            <h2 className="h5">
+              Job defaults
+              <FieldHelp>Saved in this browser.</FieldHelp>
+            </h2>
             <Form.Group controlId="upscaling-default-model">
               <Form.Label>Upscaler</Form.Label>
+              {selectedUpscaler?.notice ? (
+                <Form.Text className="text-muted">
+                  {selectedUpscaler.notice}
+                </Form.Text>
+              ) : (
+                <FieldHelp>
+                  Choose an upscaler available on the selected worker.
+                </FieldHelp>
+              )}
               <Form.Control
                 as="select"
                 className="input-control"
@@ -214,94 +226,68 @@ export const MediaUpscalingSettings: React.FC = () => {
                   </option>
                 ))}
               </Form.Control>
-              <Form.Text className="text-muted">
-                {selectedUpscaler?.notice ||
-                  "Choose an upscaler available on the selected worker."}
-              </Form.Text>
+            </Form.Group>
+            <Form.Group controlId="upscaling-default-scale">
+              <Form.Label>Scale</Form.Label>
+              <Form.Control
+                as="select"
+                className="input-control"
+                value={defaults.scale}
+                disabled={saving}
+                onChange={(event) =>
+                  setDefaults({
+                    ...defaults,
+                    scale: Number(event.target.value) === 4 ? 4 : 2,
+                  })
+                }
+              >
+                <option value={2}>2×</option>
+                <option value={4}>4×</option>
+              </Form.Control>
             </Form.Group>
 
-            <Row>
-              <Form.Group
-                as={Col}
-                xs={12}
-                md={4}
-                controlId="upscaling-default-scale"
+            <Form.Group controlId="upscaling-default-processor">
+              <Form.Label>Processor</Form.Label>
+              <Form.Control
+                as="select"
+                className="input-control"
+                value={defaults.hardware}
+                disabled={saving}
+                onChange={(event) =>
+                  setDefaults({
+                    ...defaults,
+                    hardware: event.target
+                      .value as UpscalingDefaults["hardware"],
+                  })
+                }
               >
-                <Form.Label>Scale</Form.Label>
-                <Form.Control
-                  as="select"
-                  className="input-control"
-                  value={defaults.scale}
-                  disabled={saving}
-                  onChange={(event) =>
-                    setDefaults({
-                      ...defaults,
-                      scale: Number(event.target.value) === 4 ? 4 : 2,
-                    })
-                  }
-                >
-                  <option value={2}>2×</option>
-                  <option value={4}>4×</option>
-                </Form.Control>
-              </Form.Group>
+                <option value="auto">Prefer GPU, otherwise CPU</option>
+                <option value="gpu">GPU</option>
+                <option value="cpu" disabled={selectedUpscaler?.cpu === false}>
+                  CPU
+                </option>
+              </Form.Control>
+            </Form.Group>
 
-              <Form.Group
-                as={Col}
-                xs={12}
-                md={4}
-                controlId="upscaling-default-processor"
+            <Form.Group controlId="upscaling-default-format">
+              <Form.Label>Output format</Form.Label>
+              <Form.Control
+                as="select"
+                className="input-control"
+                value={defaults.format}
+                disabled={saving}
+                onChange={(event) =>
+                  setDefaults({ ...defaults, format: event.target.value })
+                }
               >
-                <Form.Label>Processor</Form.Label>
-                <Form.Control
-                  as="select"
-                  className="input-control"
-                  value={defaults.hardware}
-                  disabled={saving}
-                  onChange={(event) =>
-                    setDefaults({
-                      ...defaults,
-                      hardware: event.target
-                        .value as UpscalingDefaults["hardware"],
-                    })
-                  }
-                >
-                  <option value="auto">Prefer GPU, otherwise CPU</option>
-                  <option value="gpu">GPU</option>
-                  <option
-                    value="cpu"
-                    disabled={selectedUpscaler?.cpu === false}
-                  >
-                    CPU
+                <option value="auto">Use conversion format default</option>
+                {imageFormats.map((format) => (
+                  <option key={format.id} value={format.id}>
+                    {format.label}
                   </option>
-                </Form.Control>
-              </Form.Group>
-
-              <Form.Group
-                as={Col}
-                xs={12}
-                md={4}
-                controlId="upscaling-default-format"
-              >
-                <Form.Label>Output format</Form.Label>
-                <Form.Control
-                  as="select"
-                  className="input-control"
-                  value={defaults.format}
-                  disabled={saving}
-                  onChange={(event) =>
-                    setDefaults({ ...defaults, format: event.target.value })
-                  }
-                >
-                  <option value="auto">Use conversion format default</option>
-                  {imageFormats.map((format) => (
-                    <option key={format.id} value={format.id}>
-                      {format.label}
-                    </option>
-                  ))}
-                </Form.Control>
-              </Form.Group>
-            </Row>
-
+                ))}
+              </Form.Control>
+            </Form.Group>
             <p className="text-muted mb-0">
               Selected worker:{" "}
               {capabilities
@@ -351,51 +337,39 @@ export const MediaUpscalingSettings: React.FC = () => {
                   )}
 
                   <h5>waifu2x</h5>
-                  <Row>
-                    <Form.Group
-                      as={Col}
-                      xs={12}
-                      md={6}
-                      controlId="upscaling-waifu2x-executable"
-                    >
-                      <Form.Label>Executable path</Form.Label>
-                      <Form.Control
-                        type="text"
-                        className="text-input"
-                        value={localConfig.waifu2xExecutable}
-                        disabled={saving}
-                        placeholder="/usr/bin/waifu2x-ncnn-vulkan"
-                        onChange={(event) =>
-                          updateLocal("waifu2xExecutable", event.target.value)
-                        }
-                      />
-                      <Form.Text className="text-muted">
-                        STASH_WAIFU2X. Blank uses waifu2x-ncnn-vulkan from PATH.
-                      </Form.Text>
-                    </Form.Group>
-                    <Form.Group
-                      as={Col}
-                      xs={12}
-                      md={6}
-                      controlId="upscaling-waifu2x-models"
-                    >
-                      <Form.Label>Model directory path</Form.Label>
-                      <Form.Control
-                        type="text"
-                        className="text-input"
-                        value={localConfig.waifu2xModels}
-                        disabled={saving}
-                        placeholder="/path/to/models-cunet"
-                        onChange={(event) =>
-                          updateLocal("waifu2xModels", event.target.value)
-                        }
-                      />
-                      <Form.Text className="text-muted">
-                        STASH_WAIFU2X_MODELS. Must contain the waifu2x .param
-                        and .bin model files.
-                      </Form.Text>
-                    </Form.Group>
-                  </Row>
+                  <Form.Group controlId="upscaling-waifu2x-executable">
+                    <Form.Label>Executable path</Form.Label>
+                    <FieldHelp>
+                      STASH_WAIFU2X. Blank uses waifu2x-ncnn-vulkan from PATH.
+                    </FieldHelp>
+                    <Form.Control
+                      type="text"
+                      className="text-input"
+                      value={localConfig.waifu2xExecutable}
+                      disabled={saving}
+                      placeholder="/usr/bin/waifu2x-ncnn-vulkan"
+                      onChange={(event) =>
+                        updateLocal("waifu2xExecutable", event.target.value)
+                      }
+                    />
+                  </Form.Group>
+                  <Form.Group controlId="upscaling-waifu2x-models">
+                    <Form.Label>Model directory path</Form.Label>
+                    <FieldHelp>
+                      STASH_WAIFU2X_MODELS. Must contain the waifu2x .param and
+                      .bin model files.
+                    </FieldHelp>
+                    <Form.Control
+                      type="text"
+                      className="text-input"
+                      value={localConfig.waifu2xModels}
+                      disabled={saving}
+                      placeholder="/path/to/models-cunet"
+                      onChange={(event) =>
+                        updateLocal("waifu2xModels", event.target.value)
+                      }
+                    />
+                  </Form.Group>
                   <Alert
                     variant={
                       !refreshing && localWaifu2x?.available
@@ -413,99 +387,77 @@ export const MediaUpscalingSettings: React.FC = () => {
                   </Alert>
 
                   <h5>SeedVR2</h5>
-                  <Row>
-                    <Form.Group
-                      as={Col}
-                      xs={12}
-                      md={6}
-                      controlId="upscaling-seedvr2-cli"
-                    >
-                      <Form.Label>CLI script path</Form.Label>
-                      <Form.Control
-                        type="text"
-                        className="text-input"
-                        value={localConfig.seedVR2CLI}
-                        disabled={saving}
-                        placeholder="/path/to/SeedVR2/inference_cli.py"
-                        onChange={(event) =>
-                          updateLocal("seedVR2CLI", event.target.value)
-                        }
-                      />
-                      <Form.Text className="text-muted">
-                        STASH_SEEDVR2_CLI.
-                      </Form.Text>
-                    </Form.Group>
-                    <Form.Group
-                      as={Col}
-                      xs={12}
-                      md={6}
-                      controlId="upscaling-seedvr2-python"
-                    >
-                      <Form.Label>Python executable path</Form.Label>
-                      <Form.Control
-                        type="text"
-                        className="text-input"
-                        value={localConfig.seedVR2Python}
-                        disabled={saving}
-                        placeholder="/path/to/venv/bin/python"
-                        onChange={(event) =>
-                          updateLocal("seedVR2Python", event.target.value)
-                        }
-                      />
-                      <Form.Text className="text-muted">
-                        STASH_SEEDVR2_PYTHON. Blank uses the converter worker
-                        Python.
-                      </Form.Text>
-                    </Form.Group>
-                  </Row>
-                  <Row>
-                    <Form.Group
-                      as={Col}
-                      xs={12}
-                      md={6}
-                      controlId="upscaling-seedvr2-models"
-                    >
-                      <Form.Label>Model directory path</Form.Label>
-                      <Form.Control
-                        type="text"
-                        className="text-input"
-                        value={localConfig.seedVR2Models}
-                        disabled={saving}
-                        placeholder="/path/to/SeedVR2/models"
-                        onChange={(event) =>
-                          updateLocal("seedVR2Models", event.target.value)
-                        }
-                      />
-                      <Form.Text className="text-muted">
-                        STASH_SEEDVR2_MODELS. The directory must also contain
-                        ema_vae_fp16.safetensors.
-                      </Form.Text>
-                    </Form.Group>
-                    <Form.Group
-                      as={Col}
-                      xs={12}
-                      md={6}
-                      controlId="upscaling-seedvr2-model"
-                    >
-                      <Form.Label>DiT model filename</Form.Label>
-                      <Form.Control
-                        type="text"
-                        className="text-input"
-                        value={localConfig.seedVR2Model}
-                        disabled={saving}
-                        placeholder="seedvr2_ema_3b_fp8_e4m3fn.safetensors"
-                        onChange={(event) =>
-                          updateLocal("seedVR2Model", event.target.value)
-                        }
-                      />
-                      <Form.Text className="text-muted">
-                        STASH_SEEDVR2_MODEL. Blank uses the worker default model
-                        name.
-                      </Form.Text>
-                    </Form.Group>
-                  </Row>
+                  <Form.Group controlId="upscaling-seedvr2-cli">
+                    <Form.Label>CLI script path</Form.Label>
+                    <FieldHelp>STASH_SEEDVR2_CLI.</FieldHelp>
+                    <Form.Control
+                      type="text"
+                      className="text-input"
+                      value={localConfig.seedVR2CLI}
+                      disabled={saving}
+                      placeholder="/path/to/SeedVR2/inference_cli.py"
+                      onChange={(event) =>
+                        updateLocal("seedVR2CLI", event.target.value)
+                      }
+                    />
+                  </Form.Group>
+                  <Form.Group controlId="upscaling-seedvr2-python">
+                    <Form.Label>Python executable path</Form.Label>
+                    <FieldHelp>
+                      STASH_SEEDVR2_PYTHON. Blank uses the converter worker
+                      Python.
+                    </FieldHelp>
+                    <Form.Control
+                      type="text"
+                      className="text-input"
+                      value={localConfig.seedVR2Python}
+                      disabled={saving}
+                      placeholder="/path/to/venv/bin/python"
+                      onChange={(event) =>
+                        updateLocal("seedVR2Python", event.target.value)
+                      }
+                    />
+                  </Form.Group>
+                  <Form.Group controlId="upscaling-seedvr2-models">
+                    <Form.Label>Model directory path</Form.Label>
+                    <FieldHelp>
+                      STASH_SEEDVR2_MODELS. The directory must also contain
+                      ema_vae_fp16.safetensors.
+                    </FieldHelp>
+                    <Form.Control
+                      type="text"
+                      className="text-input"
+                      value={localConfig.seedVR2Models}
+                      disabled={saving}
+                      placeholder="/path/to/SeedVR2/models"
+                      onChange={(event) =>
+                        updateLocal("seedVR2Models", event.target.value)
+                      }
+                    />
+                  </Form.Group>
+                  <Form.Group controlId="upscaling-seedvr2-model">
+                    <Form.Label>DiT model filename</Form.Label>
+                    <FieldHelp>
+                      STASH_SEEDVR2_MODEL. Blank uses the worker default model
+                      name.
+                    </FieldHelp>
+                    <Form.Control
+                      type="text"
+                      className="text-input"
+                      value={localConfig.seedVR2Model}
+                      disabled={saving}
+                      placeholder="seedvr2_ema_3b_fp8_e4m3fn.safetensors"
+                      onChange={(event) =>
+                        updateLocal("seedVR2Model", event.target.value)
+                      }
+                    />
+                  </Form.Group>
                   <Form.Group controlId="upscaling-seedvr2-blocks">
                     <Form.Label>Blocks to swap</Form.Label>
+                    <FieldHelp>
+                      STASH_SEEDVR2_BLOCKS_TO_SWAP. 0 uses the worker default
+                      (32).
+                    </FieldHelp>
                     <Form.Control
                       type="number"
                       className="text-input"
@@ -523,10 +475,6 @@ export const MediaUpscalingSettings: React.FC = () => {
                         )
                       }
                     />
-                    <Form.Text className="text-muted">
-                      STASH_SEEDVR2_BLOCKS_TO_SWAP. 0 uses the worker default
-                      (32).
-                    </Form.Text>
                   </Form.Group>
                   <Alert
                     variant={

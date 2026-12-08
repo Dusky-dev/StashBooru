@@ -33,7 +33,7 @@ import { NumberField } from "src/utils/form";
 const CompactHelpContext = createContext(false);
 export const CompactHelpProvider = CompactHelpContext.Provider;
 
-const SettingHelpButton: React.FC<{ children: React.ReactNode }> = ({
+export const SettingHelpButton: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const intl = useIntl();

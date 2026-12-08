@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, Form } from "react-bootstrap";
+import { Alert, Button, Form } from "react-bootstrap";
+import { useIntl } from "react-intl";
 
 import { useToast } from "src/hooks/Toast";
 import { Setting } from "./Inputs";
+import { FieldHelp, ProcessingSwitch } from "./ProcessingSwitch";
+import { SettingSection } from "./SettingSection";
 import { ExternalLink } from "src/components/Shared/ExternalLink";
 
 interface InferenceWorkerConfig {
@@ -19,7 +22,11 @@ async function readResponse<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+const m = (id: string) => `config.processing.worker.${id}`;
+
 export const InferenceWorkerSettings: React.FC = () => {
+  const intl = useIntl();
+  const t = (id: string) => intl.formatMessage({ id: m(id) });
   const Toast = useToast();
   const [remoteURL, setRemoteURL] = useState("");
   const [remoteToken, setRemoteToken] = useState("");
@@ -99,7 +106,7 @@ export const InferenceWorkerSettings: React.FC = () => {
         setFallbackLocal(config.fallbackLocal ?? false);
         setRemoteToken("");
         setError(undefined);
-        Toast.success("Saved inference worker settings.");
+        Toast.success(intl.formatMessage({ id: m("saved") }));
       } catch (e) {
         if (mounted.current) {
           setError(e instanceof Error ? e.message : String(e));
@@ -109,116 +116,104 @@ export const InferenceWorkerSettings: React.FC = () => {
         if (mounted.current) setSaving(false);
       }
     },
-    [Toast, remoteToken, remoteURL, remoteEnabled, fallbackLocal]
+    [Toast, intl, remoteToken, remoteURL, remoteEnabled, fallbackLocal]
   );
 
+  const busy = loading || saving;
   return (
-    <div className="setting-section" id="inference-worker">
-      <div className="mb-3">
-        <ExternalLink href="https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-remote-worker.zip">
-          Download remote worker ZIP (development)
-        </ExternalLink>
-        {" · "}
-        <ExternalLink href="https://github.com/Dusky-dev/StashBooru/releases">
-          Version-matched stable releases
-        </ExternalLink>
-        {" · "}
-        <ExternalLink href="https://github.com/Dusky-dev/StashBooru/blob/develop/scripts/visual_embedding_server.md">
-          Setup and capability guide
-        </ExternalLink>
+    <SettingSection id="inference-worker">
+      <Setting heading={t("get_worker")}>
+        <div className="small">
+          <ExternalLink href="https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-remote-worker.zip">
+            {t("download_zip")}
+          </ExternalLink>
+          {" · "}
+          <ExternalLink href="https://github.com/Dusky-dev/StashBooru/releases">
+            {t("stable_releases")}
+          </ExternalLink>
+          {" · "}
+          <ExternalLink href="https://github.com/Dusky-dev/StashBooru/blob/develop/scripts/visual_embedding_server.md">
+            {t("setup_guide")}
+          </ExternalLink>
+        </div>
+      </Setting>
+      {error && (
+        <div className="setting">
+          <Alert variant="danger" className="w-100 mb-0">
+            {error}
+          </Alert>
+        </div>
+      )}
+      <ProcessingSwitch
+        id="inference-worker-enabled"
+        label={t("enabled")}
+        help={t("enabled_desc")}
+        checked={remoteEnabled}
+        disabled={busy}
+        onChange={setRemoteEnabled}
+      />
+      <ProcessingSwitch
+        id="inference-worker-fallback-local"
+        label={t("fallback_local")}
+        help={t("fallback_local_desc")}
+        checked={fallbackLocal}
+        disabled={busy}
+        onChange={setFallbackLocal}
+      />
+      <div className="setting flex-column align-items-stretch">
+        <Form.Group controlId="inference-worker-url">
+          <Form.Label>{t("url")}</Form.Label>
+          <Form.Control
+            className="text-input"
+            type="url"
+            value={remoteURL}
+            disabled={busy}
+            placeholder="http://gpu-pc:8000"
+            onChange={(event) => setRemoteURL(event.currentTarget.value)}
+          />
+        </Form.Group>
+        <Form.Group controlId="inference-worker-token">
+          <Form.Label>{t("token")}</Form.Label>
+          <FieldHelp>{t("token_help")}</FieldHelp>
+          <Form.Control
+            className="text-input"
+            type="password"
+            autoComplete="new-password"
+            value={remoteToken}
+            disabled={busy}
+            placeholder={t(
+              tokenConfigured ? "token_saved_placeholder" : "token_placeholder"
+            )}
+            onChange={(event) => setRemoteToken(event.currentTarget.value)}
+          />
+        </Form.Group>
+        <div className="settings-actions">
+          <span className="text-muted small mr-auto">{t("apply_hint")}</span>
+          {tokenConfigured ? (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void save(true)}
+            >
+              {t("clear_token")}
+            </Button>
+          ) : null}
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void refresh()}
+          >
+            {t("reload")}
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={() => void save(false)}
+          >
+            {t(saving ? "saving" : "save")}
+          </Button>
+        </div>
       </div>
-      <Card>
-        <Setting
-          className="flex-column align-items-stretch"
-          heading="Remote worker"
-          subHeading="Worker address and access token."
-        >
-          <div className="mt-3 w-100">
-            {error && <Alert variant="danger">{error}</Alert>}
-            <Form.Check
-              id="inference-worker-enabled"
-              type="switch"
-              label="Enable remote worker"
-              checked={remoteEnabled}
-              disabled={loading || saving}
-              onChange={(event) =>
-                setRemoteEnabled(event.currentTarget.checked)
-              }
-            />
-            <Form.Check
-              id="inference-worker-fallback-local"
-              type="switch"
-              label="Fall back to local processing when the remote worker is unavailable"
-              checked={fallbackLocal}
-              disabled={loading || saving}
-              onChange={(event) =>
-                setFallbackLocal(event.currentTarget.checked)
-              }
-            />
-            <Form.Text className="d-block text-muted mb-3">
-              Disabling the remote worker keeps its URL and token. Local
-              fallback requires the matching models and codecs to be installed
-              on this StashBooru server. If fallback is off, remote failures
-              remain visible instead of silently switching workers.
-            </Form.Text>
-            <Form.Group controlId="inference-worker-url">
-              <Form.Label>Worker URL</Form.Label>
-              <Form.Control
-                className="text-input"
-                type="url"
-                value={remoteURL}
-                disabled={loading || saving}
-                placeholder="http://gpu-pc:8000"
-                onChange={(event) => setRemoteURL(event.currentTarget.value)}
-              />
-            </Form.Group>
-            <Form.Group controlId="inference-worker-token">
-              <Form.Label>Bearer token</Form.Label>
-              <Form.Control
-                className="text-input"
-                type="password"
-                autoComplete="new-password"
-                value={remoteToken}
-                disabled={loading || saving}
-                placeholder={
-                  tokenConfigured
-                    ? "Bearer token saved — leave blank to keep it"
-                    : "Optional bearer token"
-                }
-                onChange={(event) => setRemoteToken(event.currentTarget.value)}
-              />
-              <Form.Text className="text-muted">
-                Leave blank to keep a saved token; use Clear token to remove it.
-              </Form.Text>
-            </Form.Group>
-            <div className="settings-actions">
-              {tokenConfigured ? (
-                <Button
-                  variant="secondary"
-                  disabled={loading || saving}
-                  onClick={() => void save(true)}
-                >
-                  Clear token
-                </Button>
-              ) : null}
-              <Button
-                variant="secondary"
-                disabled={loading || saving}
-                onClick={() => void refresh()}
-              >
-                Reload saved worker
-              </Button>
-              <Button
-                variant="primary"
-                disabled={loading || saving}
-                onClick={() => void save(false)}
-              >
-                {saving ? "Saving..." : "Save worker"}
-              </Button>
-            </div>
-          </div>
-        </Setting>
-      </Card>
-    </div>
+    </SettingSection>
   );
 };

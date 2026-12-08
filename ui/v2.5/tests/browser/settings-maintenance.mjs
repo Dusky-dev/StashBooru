@@ -72,6 +72,31 @@ async function chooseSection(page, tab) {
       .locator(`#settings-menu-container a[href*="tab=${tab}"]`)
       .click();
 }
+// Screenshot a Processing group with its inner details open, then restore them.
+async function shootProcessingGroup(page, group, path) {
+  const box = page.locator(`#processing-group-${group}`);
+  const opened = await box.evaluate((root) => {
+    const closed = [...root.querySelectorAll("details:not([open])")];
+    for (const d of closed) {
+      d.dataset.shotOpen = "1";
+      d.open = true;
+    }
+    return closed.length;
+  });
+  await page.waitForTimeout(100);
+  const height = Math.round(
+    await box.evaluate((root) => root.getBoundingClientRect().height)
+  );
+  await box.screenshot({ path });
+  if (opened)
+    await box.evaluate((root) => {
+      for (const d of root.querySelectorAll("details[data-shot-open]")) {
+        d.open = false;
+        delete d.dataset.shotOpen;
+      }
+    });
+  console.log(`processing ${group} ${path.split("/").pop()}: ${height}px`);
+}
 // Settings groups start closed; open each in the active pane as a user would.
 async function openSettingsGroups(page) {
   const closed = page.locator(
@@ -878,6 +903,13 @@ try {
       .waitFor();
     await page.locator("#inference-worker-url:enabled").waitFor();
     await page.locator("#upscaling-default-scale").waitFor();
+    if (shots)
+      for (const group of ["worker", "similarity", "conversion", "upscaling"])
+        await shootProcessingGroup(
+          page,
+          group,
+          `${shots}/processing-${group}-${name}.png`
+        );
     assert.equal(
       await active(page)
         .getByRole("button", { name: "Save tagging defaults", exact: true })
@@ -979,8 +1011,9 @@ try {
     const fallbackLocal = page.locator("#inference-worker-fallback-local");
     assert.equal(await remoteEnabled.isChecked(), true);
     assert.equal(await fallbackLocal.isChecked(), false);
-    await page.locator("label[for='inference-worker-enabled']").click();
-    await page.locator("label[for='inference-worker-fallback-local']").click();
+    // Native BooleanSetting switches, toggled like the other settings rows.
+    await remoteEnabled.uncheck({ force: true });
+    await fallbackLocal.check({ force: true });
     assert.equal(await remoteEnabled.isChecked(), false);
     assert.equal(await fallbackLocal.isChecked(), true);
     const savedWorker = page.waitForResponse(
@@ -1065,6 +1098,12 @@ try {
     await page.getByLabel("Scale", { exact: true }).selectOption("2");
     releaseConverterConfig();
     await converter.locator("#converter-default-backend:enabled").waitFor();
+    if (shots)
+      await shootProcessingGroup(
+        page,
+        "conversion",
+        `${shots}/processing-conversion-loaded-${name}.png`
+      );
     assert.equal(
       await converter.getByLabel("Run on", { exact: true }).inputValue(),
       "local"
@@ -1238,7 +1277,11 @@ try {
     assert.equal(await reversedNames.isChecked(), true);
     assert.equal(await onePerson.isChecked(), true);
     await onePerson.uncheck();
-    await page.locator('label[for="tagging-duplicates-enabled"]').click();
+    // The row label toggles the switch, like the switch's own label.
+    await page
+      .locator('label[for="tagging-duplicates-enabled"]')
+      .first()
+      .click();
     assert.equal(
       await page.locator("#tagging-duplicates-enabled").isChecked(),
       false

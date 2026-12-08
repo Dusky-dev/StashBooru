@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { FieldHelp } from "./ProcessingSwitch";
 import { Button, Form } from "react-bootstrap";
 import { faArrowDown, faArrowUp } from "@fortawesome/free-solid-svg-icons";
 import { Icon } from "src/components/Shared/Icon";
@@ -98,6 +99,9 @@ export function BooruLookupSites({
     <Form.Group className="booru-lookup-sites">
       <Form.Label>
         {intl.formatMessage({ id: "media_tagging.md5_sites" })}
+        <FieldHelp>
+          {intl.formatMessage({ id: "media_tagging.md5_sites_help" })}
+        </FieldHelp>
       </Form.Label>
       {error && (
         <Form.Text className="text-danger">
@@ -178,9 +182,6 @@ export function BooruLookupSites({
           {intl.formatMessage({ id: "media_tagging.md5_sites_none" })}
         </Form.Text>
       )}
-      <Form.Text className="text-muted">
-        {intl.formatMessage({ id: "media_tagging.md5_sites_help" })}
-      </Form.Text>
     </Form.Group>
   );
 }
