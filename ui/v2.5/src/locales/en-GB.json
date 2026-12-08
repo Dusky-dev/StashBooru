@@ -1199,6 +1199,14 @@
         "upscaling": "Upscaling",
         "upscaling_help": "Default models and scale for upscaling Images."
       },
+      "similarity": {
+        "review_link": "Review similar images",
+        "review_help": "Compare visual similarity groups side by side and choose which images to keep."
+      },
+      "intro": "Processing settings and defaults. Use each section’s Save button.",
+      "links_label": "Processing settings sections",
+      "help_link": "Processing help",
+      "feature_guide": "Feature guide",
       "worker": {
         "get_worker": "Get the remote worker",
         "download_zip": "Download remote worker ZIP (development)",

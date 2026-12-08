@@ -1,3 +1,18 @@
+## StashBooru 1.29.3: Processing settings on native rows — 2026-12-08
+
+- Baseline: `develop` `4e51cb0` (1.29.2). Owner picked roadmap row 1
+  (Settings consistency → Processing).
+- Worker: the two switches are native `BooleanSetting` rows, the links are a
+  "Get the remote worker" row, all text through react-intl (English kept).
+  Similarity: "Review similar images" is the card's first row; the sentence
+  repeating the group description is gone. Panel intro/links translated.
+  No repeated worker notice existed; Conversion/Upscaling unchanged.
+- Heights (fixture, inner details open): Worker 553 → 633 px desktop,
+  779 → 796 mobile; Similarity 1627 → 1656 / 2390 → 2394.
+- Checks: `pnpm run validate` (149); `settings-maintenance` desktop+mobile,
+  now shooting each Processing group with its height.
+- Next: the three owner-approved small PRs (roadmap 7a).
+
 ## StashBooru 1.29.2: upstream sync through 8777c0b — 2026-12-08
 
 - Baseline: `develop` `04609d9e6` (1.29.1); upstream `8777c0b` (3 commits:
@@ -13,9 +28,10 @@
   `go vet`; Go tests `pkg/stashbox`, `pkg/job`, `internal/manager/...`,
   `pkg/sqlite` + migrations, `internal/api` (integration tags); `pnpm run
   validate` (149 unit tests, lint, tsc, format).
+- `first-library` caught `database-upgrade.mjs` still expecting 105; it now
+  expects 106 and checks the new column. Merged as merge commit `4e51cb0`.
 - Not verified: submitting fingerprints to a real Stash-Box; post-106 queue
   move against a real config with a queue (covered by upstream unit tests).
-- Next: merge with a merge commit, release 1.29.2.
 
 ## StashBooru 1.29.1: PixAI and Mask restoration to Experimental, X label — 2026-12-04
 

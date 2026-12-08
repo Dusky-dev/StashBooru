@@ -6,11 +6,12 @@ place and move finished ones to **Done**; the progress ledger keeps the detail.
 
 ## Next (agent can finish alone, in order)
 
-1. **Settings consistency (owner, 2026-11-18).** The owner means how panels
-   look, plus the measured layout fixes. Experimental behind Advanced mode:
-   next PR. Then Processing on shared `SettingSection`/`Inputs` rows with one
-   worker notice (before/after shots first), then Interface (6.7k px, 25 flat
-   groups) and System (3.8k px) as titled disclosures like Tasks.
+1. **Settings consistency (owner, 2026-11-18).** Experimental behind Advanced
+   mode (#387) and Interface/System groups (#392) are done. Processing
+   (1.29.3): Worker uses native switch rows, Similarity's review link is a
+   row; one worker notice was already the case. Conversion and Upscaling keep
+   their card rows (text/number fields edit inline; the shared ones use a
+   modal). Next: ask the owner whether any other panel still looks off.
 2. **Settings → Tasks English text.** `CharacterDedupTask.tsx`,
    `MediaBackupTask.tsx` — move to `react-intl`; `make validate-ui`, search
    `tests` and `builtin-source` for matching selectors.
@@ -25,6 +26,11 @@ place and move finished ones to **Done**; the progress ledger keeps the detail.
 6. **Finite-loop GIF → animated JPEG XL** fails the worker's loop-count check
    (source kept) with cjxl 0.7. Reproduce on libjxl 0.11 before changing.
 
+7a. **Owner said yes (2026-12-08), one small PR each:** add All to custom
+   navbar menus saved before it existed; refresh lists when a scan ends;
+   show a Tag button (count 0) when an item has only profile-implied Tags
+   (Codex P2 on #383).
+
 ## Plan first (propose to the owner)
 
 7. **Navbar width.** Controls overflow 120–220px at 1200–1366px —
@@ -36,8 +42,6 @@ place and move finished ones to **Done**; the progress ledger keeps the detail.
 
 ## Owner decisions
 
-10. Add All to custom navbar menus saved before it existed?
-11. Refresh lists when a scan ends? (Upstream does not.)
 12. Any proposal to hide or remove a feature.
     Following moved to Experimental, off by default (owner, 2026-11-27).
     Media uploads left Experimental for Settings › Library, still off by
@@ -45,8 +49,6 @@ place and move finished ones to **Done**; the progress ledger keeps the detail.
     Candidates to propose next: Twitter / X and Pixiv sources, duplicate
     Character detection in tagging, upscaling/restoration.
 13. Usability pass on the owner's real library (E11/E12).
-14. Show a Tag button (count 0) when an item has only profile-implied
-    Tags? (Codex P2 on #383, deferred.)
 15. Animated JPEG XL plays choppily in Firefox; the file and a WebP copy play
     fine. AVIF and video inputs lost their frame timing (every frame 33 ms);
     fixed in #388, but existing files keep it until reconverted.

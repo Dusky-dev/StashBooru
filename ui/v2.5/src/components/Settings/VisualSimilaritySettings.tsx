@@ -235,14 +235,17 @@ export const VisualSimilaritySettings: React.FC = () => {
 
   return (
     <div className="setting-section" id="visual-similarity">
-      <p>
-        <Link to="/image-duplicates">Review similar images</Link> — compare
-        visual similarity groups side by side and choose which images to keep.
-      </p>
-      <div className="sub-heading">
-        Configure visual similarity and automatic tagging.
-      </div>
       <Card>
+        <Setting
+          heading={
+            <Link to="/image-duplicates">
+              {intl.formatMessage({
+                id: "config.processing.similarity.review_link",
+              })}
+            </Link>
+          }
+          subHeadingID="config.processing.similarity.review_help"
+        />
         <Setting
           className="flex-column align-items-stretch"
           heading="Related-content index"
