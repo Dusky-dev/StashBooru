@@ -149,6 +149,7 @@ test("only a finished library scan refreshes lists", () => {
   const scan = { ...job("1", "FINISHED"), description: "Scanning..." };
   assert.equal(isFinishedScan(scan), true);
   assert.equal(isFinishedScan({ ...scan, status: "RUNNING" }), false);
+  assert.equal(isFinishedScan({ ...scan, status: "CANCELLED" }), true);
   assert.equal(isFinishedScan({ ...scan, status: "FAILED" }), false);
   assert.equal(isFinishedScan(job("2", "FINISHED")), false);
 });

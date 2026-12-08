@@ -7,9 +7,13 @@
   empty menus and later removals stay. Not written until the next config
   save, so it reapplies in memory until then.
 - Scan refresh: `JobQueueProvider` evicts Scene/Image/Gallery (and Media)
-  list queries once per finished "Scanning..." job.
+  list queries once per finished or cancelled "Scanning..." job (keyed by
+  `jobKey`; scans start only from the metadataScan mutation).
+  `first-library` now writes a second Image while `/images` is open, scans,
+  and expects two cards without a page reload.
 - Cards: Tag button shows 0 when there are no direct Tags but Characters, an
-  Artist or Copyrights; the popover says when nothing is implied.
+  Artist or Copyrights, even when they imply nothing (the popover then says
+  so) — broader than "only profile-implied Tags".
 - Checks: `go test ./internal/manager/config` (table test), `go build`;
   `pnpm run validate` (150).
 - Not verified: scan refresh and the card button against a real server.

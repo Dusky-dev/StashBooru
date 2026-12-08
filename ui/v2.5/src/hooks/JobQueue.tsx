@@ -15,6 +15,7 @@ import * as GQL from "src/core/generated-graphql";
 import {
   JobQueueState,
   isFinishedScan,
+  jobKey,
   jobQueueReducer,
   readJobNotices,
   serializeJobNotices,
@@ -95,8 +96,9 @@ export const JobQueueProvider: React.FC<React.PropsWithChildren<unknown>> = ({
           if (disposed || !data) return;
           const { job } = data.jobsSubscribe;
           // Show what a scan added or removed in open lists (upstream does not).
-          if (isFinishedScan(job) && !refreshedScans.has(job.id)) {
-            refreshedScans.add(job.id);
+          // Keyed by add time too: job ids restart with the server.
+          if (isFinishedScan(job) && !refreshedScans.has(jobKey(job))) {
+            refreshedScans.add(jobKey(job));
             evictQueries(client.cache, [
               GQL.FindScenesDocument,
               GQL.FindImagesDocument,
