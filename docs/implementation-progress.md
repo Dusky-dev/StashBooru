@@ -1,3 +1,22 @@
+## StashBooru 1.29.2: upstream sync through 8777c0b — 2026-12-08
+
+- Baseline: `develop` `04609d9e6` (1.29.1); upstream `8777c0b` (3 commits:
+  #7397 batch fingerprint submission, #7403 shared Stash-Box rate limiter,
+  #7401 job progress fix). Owner: "update from upstream without affecting
+  fork". Merge commit, not squash, to keep upstream ancestry.
+- Resolutions: upstream migration 88 (`scene_stash_ids.fingerprints_pending`)
+  and `post88` renumbered to 106 (fork 88 is Copyrights); config backup
+  suffix `.105.`; override raised to 106; `database.go` keeps fork side.
+  `verb_submit_fp` says Videos. Upgrade tests (97–104 → 106) also drop and
+  re-add the new column.
+- Checks: `make generate-backend`/`generate-ui` (no extra diff); `go build`,
+  `go vet`; Go tests `pkg/stashbox`, `pkg/job`, `internal/manager/...`,
+  `pkg/sqlite` + migrations, `internal/api` (integration tags); `pnpm run
+  validate` (149 unit tests, lint, tsc, format).
+- Not verified: submitting fingerprints to a real Stash-Box; post-106 queue
+  move against a real config with a queue (covered by upstream unit tests).
+- Next: merge with a merge commit, release 1.29.2.
+
 ## StashBooru 1.29.1: PixAI and Mask restoration to Experimental, X label — 2026-12-04
 
 - Baseline: `develop` `69f9f1d00` (#449, 1.29.0, released), PR #450. Owner:
