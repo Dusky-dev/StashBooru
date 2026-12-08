@@ -55,3 +55,9 @@ func TestSchemaVersionIncludesMissingSince(t *testing.T) {
 		t.Fatalf("schema version %d does not include missing_since migration 105", appSchemaVersion)
 	}
 }
+
+func TestSchemaVersionIncludesFingerprintsPending(t *testing.T) {
+	if appSchemaVersion < 106 {
+		t.Fatalf("schema version %d does not include fingerprints_pending migration 106", appSchemaVersion)
+	}
+}

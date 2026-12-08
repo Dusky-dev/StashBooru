@@ -2,7 +2,7 @@ package sqlite
 
 // Keep the fork schema version aligned with its highest embedded migration.
 func init() {
-	if appSchemaVersion < 105 {
-		appSchemaVersion = 105
+	if appSchemaVersion < 106 {
+		appSchemaVersion = 106
 	}
 }
