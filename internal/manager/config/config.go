@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -213,6 +214,8 @@ const (
 
 	// Interface options
 	MenuItems = "menu_items"
+	// Set once All ("media") has been added to a menu saved before it existed.
+	MenuItemsAllAdded = "menu_items_all_added"
 
 	SoundOnPreview = "sound_on_preview"
 
@@ -2151,9 +2154,28 @@ func (i *Config) SetInitialConfig() error {
 		i.SetString(SessionStoreKey, sessionStoreKey)
 	}
 
+	i.addAllToSavedMenu()
 	i.setDefaultValues()
 
 	return nil
+}
+
+// addAllToSavedMenu shows All in a custom navbar menu saved before All
+// existed. It runs once: the flag keeps a later choice to hide All. An empty
+// menu is a deliberate choice and stays empty.
+func (i *Config) addAllToSavedMenu() {
+	i.Lock()
+	defer i.Unlock()
+	if i.main.Exists(MenuItemsAllAdded) {
+		return
+	}
+	if i.main.Exists(MenuItems) {
+		items := i.main.Strings(MenuItems)
+		if len(items) > 0 && !slices.Contains(items, "media") {
+			i.set(MenuItems, append([]string{"media"}, items...))
+		}
+	}
+	i.set(MenuItemsAllAdded, true)
 }
 
 func (i *Config) FinalizeSetup() {

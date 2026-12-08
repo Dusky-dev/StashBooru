@@ -14,6 +14,10 @@ export interface JobNotice {
 export const jobKey = (job: JobNotice) => `${job.id}@${job.addTime}`;
 export const completedJobDelay = 10000;
 
+/** A library scan that just finished: lists should show its new media. */
+export const isFinishedScan = (job: JobNotice) =>
+  job.status === "FINISHED" && job.description === "Scanning...";
+
 interface Entry {
   job: JobNotice;
   revision: number;

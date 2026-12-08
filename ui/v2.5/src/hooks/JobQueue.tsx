@@ -10,10 +10,11 @@ import {
   useState,
 } from "react";
 import { getPlatformURL } from "src/core/createClient";
-import { getWSClient } from "src/core/StashService";
+import { evictQueries, getWSClient } from "src/core/StashService";
 import * as GQL from "src/core/generated-graphql";
 import {
   JobQueueState,
+  isFinishedScan,
   jobQueueReducer,
   readJobNotices,
   serializeJobNotices,
@@ -64,6 +65,7 @@ export const JobQueueProvider: React.FC<React.PropsWithChildren<unknown>> = ({
   useEffect(() => {
     let disposed = false;
     let revision = 0;
+    const refreshedScans = new Set<string>();
     let request = 0;
     async function load() {
       const currentRequest = ++request;
@@ -91,6 +93,16 @@ export const JobQueueProvider: React.FC<React.PropsWithChildren<unknown>> = ({
       .subscribe({
         next: ({ data }) => {
           if (disposed || !data) return;
+          const { job } = data.jobsSubscribe;
+          // Show what a scan added or removed in open lists (upstream does not).
+          if (isFinishedScan(job) && !refreshedScans.has(job.id)) {
+            refreshedScans.add(job.id);
+            evictQueries(client.cache, [
+              GQL.FindScenesDocument,
+              GQL.FindImagesDocument,
+              GQL.FindGalleriesDocument,
+            ]);
+          }
           dispatch({
             type: "event",
             job: data.jobsSubscribe.job,

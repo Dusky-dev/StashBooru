@@ -21,6 +21,39 @@ func TestConfig_GetMenuItemsIncludesMediaByDefaultAndPreservesCustomMenus(t *tes
 	assert.Empty(t, i.GetMenuItems())
 }
 
+func TestConfig_AddAllToSavedMenuOnce(t *testing.T) {
+	cases := []struct {
+		name  string
+		saved []string // nil: never saved
+		want  []string
+	}{
+		{"never saved", nil, defaultMenuItems},
+		{"saved without All", []string{"images", "tags"}, []string{"media", "images", "tags"}},
+		{"saved with All", []string{"images", "media"}, []string{"images", "media"}},
+		{"empty stays empty", []string{}, []string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			i := InitializeEmpty()
+			if tc.saved != nil {
+				i.SetInterface(MenuItems, tc.saved)
+			}
+			i.addAllToSavedMenu()
+			assert.Equal(t, tc.want, i.GetMenuItems())
+			assert.True(t, i.main.Exists(MenuItemsAllAdded))
+		})
+	}
+
+	t.Run("All removed later stays removed", func(t *testing.T) {
+		i := InitializeEmpty()
+		i.SetInterface(MenuItems, []string{"images"})
+		i.addAllToSavedMenu()
+		i.SetInterface(MenuItems, []string{"images"})
+		i.addAllToSavedMenu()
+		assert.Equal(t, []string{"images"}, i.GetMenuItems())
+	})
+}
+
 func TestConfig_StashBoxesRoundTrip(t *testing.T) {
 	input := []*StashBoxInput{{
 		Endpoint:             "https://stashdb.org/graphql",

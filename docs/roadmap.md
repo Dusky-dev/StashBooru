@@ -26,11 +26,6 @@ place and move finished ones to **Done**; the progress ledger keeps the detail.
 6. **Finite-loop GIF → animated JPEG XL** fails the worker's loop-count check
    (source kept) with cjxl 0.7. Reproduce on libjxl 0.11 before changing.
 
-7a. **Owner said yes (2026-12-08), one small PR each:** add All to custom
-   navbar menus saved before it existed; refresh lists when a scan ends;
-   show a Tag button (count 0) when an item has only profile-implied Tags
-   (Codex P2 on #383).
-
 ## Plan first (propose to the owner)
 
 7. **Navbar width.** Controls overflow 120–220px at 1200–1366px —
@@ -63,6 +58,10 @@ libraries. Work here is limited to labels, errors and empty states found
 through code or fixtures.
 
 ## Done
+
+- Owner yes (2026-12-08), 1.30.0: All added once to custom navbar menus
+  saved before it existed; lists refresh when a scan finishes; count-0 Tag
+  button for profile-implied Tags.
 
 - Native app for Android, Linux and Windows in `app/` (owner request,
   2026-11-20, 1.5.0). Read-only v1. Follow-ups to propose: editing,

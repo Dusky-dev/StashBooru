@@ -50,7 +50,13 @@ const ImageCardPopovers = PatchComponent(
   (props: IImageCardProps) => {
     const organizedEnabled = useOrganizedEnabled();
     function maybeRenderTagPopoverButton() {
-      if (props.image.tags.length <= 0) return;
+      // Profiles (Characters, Artist, Copyrights) can imply Tags with no
+      // direct ones, so the button can show 0 and list them.
+      const hasProfiles =
+        props.image.performers.length > 0 ||
+        !!props.image.studio ||
+        (props.image.copyrights ?? []).length > 0;
+      if (props.image.tags.length <= 0 && !hasProfiles) return;
 
       const popoverContent = [
         ...props.image.tags.map((tag) => (

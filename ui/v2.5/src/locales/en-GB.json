@@ -2278,7 +2278,8 @@
     "picture_loaded": "Loaded the {site} profile picture. Save to keep it."
   },
   "media_card": {
-    "implied": "Implied"
+    "implied": "Implied",
+    "no_implied_tags": "No Tags, direct or implied."
   },
   "media_conversion": {
     "auto_effort": "Auto",

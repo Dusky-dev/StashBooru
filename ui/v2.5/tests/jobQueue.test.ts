@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   JobNotice,
+  isFinishedScan,
   jobKey,
   jobQueueReducer,
   readJobNotices,
@@ -142,4 +143,12 @@ test("malformed stored notices are ignored and only failures are persisted", () 
   const value = JSON.parse(serialized);
   value.failures.push(null, { ...job("3", "FAILED"), error: {} }, job("4"));
   assert.equal(readJobNotices(JSON.stringify(value)).entries.length, 1);
+});
+
+test("only a finished library scan refreshes lists", () => {
+  const scan = { ...job("1", "FINISHED"), description: "Scanning..." };
+  assert.equal(isFinishedScan(scan), true);
+  assert.equal(isFinishedScan({ ...scan, status: "RUNNING" }), false);
+  assert.equal(isFinishedScan({ ...scan, status: "FAILED" }), false);
+  assert.equal(isFinishedScan(job("2", "FINISHED")), false);
 });

@@ -1,3 +1,20 @@
+## StashBooru 1.30.0: owner-approved navbar, scan refresh, Tag button — 2026-12-08
+
+- Baseline: `develop` `92a1be7` (1.29.3). Owner said yes to roadmap 10, 11
+  and 14.
+- All: `SetInitialConfig` runs `addAllToSavedMenu` once (flag
+  `menu_items_all_added`): a saved non-empty menu without `media` gains it;
+  empty menus and later removals stay. Not written until the next config
+  save, so it reapplies in memory until then.
+- Scan refresh: `JobQueueProvider` evicts Scene/Image/Gallery (and Media)
+  list queries once per finished "Scanning..." job.
+- Cards: Tag button shows 0 when there are no direct Tags but Characters, an
+  Artist or Copyrights; the popover says when nothing is implied.
+- Checks: `go test ./internal/manager/config` (table test), `go build`;
+  `pnpm run validate` (150).
+- Not verified: scan refresh and the card button against a real server.
+- Follow-up to propose: Copyrights cannot be hidden while Tags is shown.
+
 ## StashBooru 1.29.3: Processing settings on native rows — 2026-12-08
 
 - Baseline: `develop` `4e51cb0` (1.29.2). Owner picked roadmap row 1, then
