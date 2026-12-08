@@ -92,6 +92,7 @@ with sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri() + '?mode=ro', uri=True) 
     assert bool(db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='character_dedup_exclusions'").fetchall()) == (int(sys.argv[2]) >= 103)
     assert any(col[1] == 'ignored' for col in db.execute('PRAGMA table_info(copyrights)')) == (int(sys.argv[2]) >= 104)
     assert any(col[1] == 'missing_since' for col in db.execute('PRAGMA table_info(files)')) == (int(sys.argv[2]) >= 105)
+    assert any(col[1] == 'fingerprints_pending' for col in db.execute('PRAGMA table_info(scene_stash_ids)')) == (int(sys.argv[2]) >= 106)
 `,
     file,
     String(version),
@@ -224,7 +225,7 @@ async function check(viewport, label) {
   assert.deepEqual(await status(page, url), {
     status: "NEEDS_MIGRATION",
     databaseSchema: 99,
-    appSchema: 105,
+    appSchema: 106,
   });
   await page.goto(url, { waitUntil: "networkidle" });
   await page
@@ -266,8 +267,8 @@ async function check(viewport, label) {
   }
   assert.deepEqual(await status(page, url), {
     status: "OK",
-    databaseSchema: 105,
-    appSchema: 105,
+    databaseSchema: 106,
+    appSchema: 106,
   });
   await page.waitForURL(
     (location) =>
@@ -277,7 +278,7 @@ async function check(viewport, label) {
     .getByRole("heading", { name: "Migration required", exact: true })
     .waitFor({ state: "detached" });
   assert.deepEqual(await call(page, url, snapshotQuery, ids), before);
-  schema(join(directory, "library.sqlite"), 105, true);
+  schema(join(directory, "library.sqlite"), 106, true);
   schema(selected, 99, false);
   assert.equal(
     await readFile(blocked, "utf8"),
@@ -325,8 +326,8 @@ async function check(viewport, label) {
   track();
   assert.deepEqual(await status(page, url), {
     status: "OK",
-    databaseSchema: 105,
-    appSchema: 105,
+    databaseSchema: 106,
+    appSchema: 106,
   });
   assert.deepEqual(await call(page, url, snapshotQuery, ids), before);
   await page.close();
@@ -334,7 +335,7 @@ async function check(viewport, label) {
   assert.deepEqual(errors, []);
   console.log(
     label +
-      ": actual 99→105 upgrade, failed backup/draft, custom-path retry, old-schema backup/old-app restore, metadata/aliases/blob bytes, refresh and restart passed."
+      ": actual 99→106 upgrade, failed backup/draft, custom-path retry, old-schema backup/old-app restore, metadata/aliases/blob bytes, refresh and restart passed."
   );
 }
 try {
