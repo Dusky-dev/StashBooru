@@ -728,9 +728,41 @@ async function check(viewport, label) {
       title
     );
     await checkProfileAll(page, url, imageID, label);
+    // An open list shows what a finished scan added, without a reload.
+    await page.goto(`${url}/images`, { waitUntil: "networkidle" });
+    const imageCards = page.locator(".image-card");
+    await imageCards.first().waitFor();
+    assert.equal(await imageCards.count(), 1);
+    await page.evaluate(() => {
+      window.__beforeScanRefresh = true;
+    });
+    // Same picture, different bytes, so it is a new Image rather than a copy.
+    await writeFile(
+      join(media, "sample-2.png"),
+      Buffer.concat([Buffer.from(png, "base64"), Buffer.from("refresh")])
+    );
+    await page.evaluate(async () => {
+      await fetch("graphql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: "mutation { metadataScan(input: {}) }",
+        }),
+      });
+    });
+    await page.waitForFunction(
+      () => document.querySelectorAll(".image-card").length === 2,
+      undefined,
+      { timeout: 30000 }
+    );
+    assert.equal(
+      await page.evaluate(() => window.__beforeScanRefresh),
+      true,
+      "the list refreshed in place, not by reloading the page"
+    );
     assert.deepEqual(errors, []);
     console.log(
-      `${label}: setup, scan, Image title, All navigation, and Videos scroll/stack selection passed`
+      `${label}: setup, scan, Image title, All navigation, Videos scroll/stack selection and list refresh after a scan passed`
     );
   } catch (error) {
     await page

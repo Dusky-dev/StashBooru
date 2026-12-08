@@ -40,7 +40,15 @@ export const ImpliedLinks: React.FC<{
   const copyrights = (effective?.copyrights ?? []).filter(
     (copyright) => !direct.has(copyright.id)
   );
-  if ((kind === "tags" ? tags : copyrights).length === 0) return null;
+  if ((kind === "tags" ? tags : copyrights).length === 0) {
+    // A count-0 button (profile Tags only) must not open an empty popover.
+    const loaded = (type === "image" ? image : scene).data !== undefined;
+    return kind === "tags" && directIDs.length === 0 && loaded ? (
+      <div className="implied-links text-muted small">
+        <FormattedMessage id="media_card.no_implied_tags" />
+      </div>
+    ) : null;
+  }
   return (
     <div className="implied-links">
       <div className="implied-links-heading text-muted small">

@@ -186,7 +186,13 @@ const SceneCardPopovers = React.memo(
     }, [props.fromGroupId, props.scene.groups]);
 
     function maybeRenderTagPopoverButton() {
-      if (props.scene.tags.length <= 0) return;
+      // Profiles (Characters, Artist, Copyrights) can imply Tags with no
+      // direct ones, so the button can show 0 and list them.
+      const hasProfiles =
+        props.scene.performers.length > 0 ||
+        !!props.scene.studio ||
+        (props.scene.copyrights ?? []).length > 0;
+      if (props.scene.tags.length <= 0 && !hasProfiles) return;
 
       const popoverContent = [
         ...props.scene.tags.map((tag) => <TagLink key={tag.id} tag={tag} />),
