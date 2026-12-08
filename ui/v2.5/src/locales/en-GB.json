@@ -1198,6 +1198,26 @@
         "conversion_help": "Default formats, quality and savings rules. Start conversions from selected media.",
         "upscaling": "Upscaling",
         "upscaling_help": "Default models and scale for upscaling Images."
+      },
+      "worker": {
+        "get_worker": "Get the remote worker",
+        "download_zip": "Download remote worker ZIP (development)",
+        "stable_releases": "Version-matched stable releases",
+        "setup_guide": "Setup and capability guide",
+        "enabled": "Enable remote worker",
+        "enabled_desc": "Turning it off keeps its URL and token.",
+        "fallback_local": "Fall back to local processing when the remote worker is unavailable",
+        "fallback_local_desc": "Needs the matching models and codecs installed on this StashBooru server. If off, remote failures stay visible instead of silently switching workers.",
+        "url": "Worker URL",
+        "token": "Bearer token",
+        "token_placeholder": "Optional bearer token",
+        "token_saved_placeholder": "Bearer token saved — leave blank to keep it",
+        "token_help": "Leave blank to keep a saved token; use Clear token to remove it.",
+        "clear_token": "Clear token",
+        "reload": "Reload saved worker",
+        "save": "Save worker",
+        "saving": "Saving...",
+        "saved": "Saved inference worker settings."
       }
     }
   },
