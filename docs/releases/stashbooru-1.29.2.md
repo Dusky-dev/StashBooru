@@ -2,7 +2,7 @@
 
 Web UI and server: brings in the latest upstream Stash changes.
 The native app is unchanged apart from its version number. The database is
-upgraded to schema 106 on first start; a backup is made first as usual.
+upgraded to schema 106 on first start.
 
 ## Changed
 
