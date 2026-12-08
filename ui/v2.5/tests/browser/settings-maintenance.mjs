@@ -72,6 +72,31 @@ async function chooseSection(page, tab) {
       .locator(`#settings-menu-container a[href*="tab=${tab}"]`)
       .click();
 }
+// Screenshot a Processing group with its inner details open, then restore them.
+async function shootProcessingGroup(page, group, path) {
+  const box = page.locator(`#processing-group-${group}`);
+  const opened = await box.evaluate((root) => {
+    const closed = [...root.querySelectorAll("details:not([open])")];
+    for (const d of closed) {
+      d.dataset.shotOpen = "1";
+      d.open = true;
+    }
+    return closed.length;
+  });
+  await page.waitForTimeout(100);
+  const height = Math.round(
+    await box.evaluate((root) => root.getBoundingClientRect().height)
+  );
+  await box.screenshot({ path });
+  if (opened)
+    await box.evaluate((root) => {
+      for (const d of root.querySelectorAll("details[data-shot-open]")) {
+        d.open = false;
+        delete d.dataset.shotOpen;
+      }
+    });
+  console.log(`processing ${group} ${path.split("/").pop()}: ${height}px`);
+}
 // Settings groups start closed; open each in the active pane as a user would.
 async function openSettingsGroups(page) {
   const closed = page.locator(
@@ -878,6 +903,13 @@ try {
       .waitFor();
     await page.locator("#inference-worker-url:enabled").waitFor();
     await page.locator("#upscaling-default-scale").waitFor();
+    if (shots)
+      for (const group of ["worker", "similarity", "conversion", "upscaling"])
+        await shootProcessingGroup(
+          page,
+          group,
+          `${shots}/processing-${group}-${name}.png`
+        );
     assert.equal(
       await active(page)
         .getByRole("button", { name: "Save tagging defaults", exact: true })
@@ -1065,6 +1097,12 @@ try {
     await page.getByLabel("Scale", { exact: true }).selectOption("2");
     releaseConverterConfig();
     await converter.locator("#converter-default-backend:enabled").waitFor();
+    if (shots)
+      await shootProcessingGroup(
+        page,
+        "conversion",
+        `${shots}/processing-conversion-loaded-${name}.png`
+      );
     assert.equal(
       await converter.getByLabel("Run on", { exact: true }).inputValue(),
       "local"
