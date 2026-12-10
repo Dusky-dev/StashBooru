@@ -41,8 +41,10 @@ place and move finished ones to **Done**; the progress ledger keeps the detail.
     Following moved to Experimental, off by default (owner, 2026-11-27).
     Media uploads left Experimental for Settings › Library, still off by
     default (owner, 2026-12-04); default-on is the owner's call.
-    Candidates to propose next: Twitter / X and Pixiv sources, duplicate
-    Character detection in tagging, upscaling/restoration.
+    Candidates to propose next: Pixiv source, duplicate Character
+    detection in tagging, upscaling/restoration. Twitter / X stays (owner,
+    2026-12-10): single posts work without a token; accounts and searches
+    need X API credits.
 13. Usability pass on the owner's real library (E11/E12).
 15. Animated JPEG XL plays choppily in Firefox; the file and a WebP copy play
     fine. AVIF and video inputs lost their frame timing (every frame 33 ms);

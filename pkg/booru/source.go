@@ -207,8 +207,8 @@ func (s Source) Public() PublicSource {
 		help = "Pixiv tag/title search; user:123 for an artist, id:123 for one work. Account restrictions apply."
 		auth = "Pixiv OAuth access token required in API key. Expired tokens must be replaced; this browser does not perform account login."
 	case "twitter":
-		help = "@handle or user:123 for an account's posts with images or videos, id:123 for one post, or words for a recent search (X only searches the last 7 days). Retweets and replies are left out."
-		auth = "Your own X API bearer token is required in API key. X API access is paid or credit-based; this browser does not sign in to X."
+		help = "@handle or user:123 for an account's posts with images or videos, id:123 or a pasted post link for one post, or words for a recent search (X only searches the last 7 days). Retweets and replies are left out."
+		auth = "Single posts (id:123 or a pasted link) work without a token. Accounts and searches need your own X API bearer token in API key; X charges for those reads with credits. This browser does not sign in to X."
 	case "pawchive":
 		help = "Search Pawchive posts with at least three characters using native q= search, or * for recent posts; Find an artist browses a creator. Append keywords after creator:service:id to search that creator's posts only. Pawchive may rate limit API access and some deployments may ignore q filters. StashBooru caches repeated global searches briefly and links to the site when an API request fails."
 		auth = "Public API; site access restrictions apply. Optional file-host session cookie value in API key."

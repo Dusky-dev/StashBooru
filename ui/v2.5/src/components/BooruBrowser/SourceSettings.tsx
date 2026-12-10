@@ -409,7 +409,7 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
                           {draft.engine === "pixiv"
                             ? "Pixiv OAuth access token"
                             : draft.engine === "twitter"
-                              ? "X API bearer token"
+                              ? "X API bearer token (optional for single posts)"
                               : draft.engine === "pawchive"
                                 ? "File-host session cookie value (optional)"
                                 : "API key"}

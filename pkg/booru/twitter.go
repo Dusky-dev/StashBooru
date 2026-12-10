@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"path"
@@ -22,13 +23,21 @@ import (
 //
 //	@handle      that account's posts with media (resolved to user:<id>)
 //	user:<id>    the same, by the stable numeric account ID
-//	id:<id>      one post
+//	id:<id>      one post (a pasted x.com or twitter.com post link too)
 //	other text   recent search (X limits it to the last 7 days)
+//
+// Without a token only id: works, through the public data X's embedded-post
+// widget reads (cdn.syndication.twimg.com); it needs no account or credits.
 //
 // X pages with cursors; the browser's page numbers map to cursors remembered
 // per query. Retweets and replies are left out of account timelines.
 
 var twitterHandle = regexp.MustCompile(`^@?([A-Za-z0-9_]{1,15})$`)
+
+// twitterPostLink matches a pasted post link on x.com or twitter.com.
+var twitterPostLink = regexp.MustCompile(`^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(?:[A-Za-z0-9_]{1,15}|i/web|i)/status(?:es)?/([0-9]{1,19})(?:[/?#].*)?$`)
+
+const twitterSyndicationURL = "https://cdn.syndication.twimg.com/tweet-result"
 
 const (
 	twitterMaxWalk   = 5
@@ -229,12 +238,21 @@ func (c *Client) searchTwitter(ctx context.Context, s Source, query string, page
 	if !options.Validate() || options.Rating != "" || (options.Sort != "" && options.Sort != "newest") {
 		return result, &Error{Code: "unsupported-filter", Message: "X lists newest posts first and has no rating filter. Clear sort/rating controls."}
 	}
-	if s.APIKey == "" {
-		return result, &Error{Code: "authentication", Message: "X requires your own API bearer token. Add it in this source's API key setting."}
+	query = strings.TrimSpace(query)
+	if match := twitterPostLink.FindStringSubmatch(query); match != nil {
+		query = "id:" + match[1]
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	query = strings.TrimSpace(query)
+	if s.APIKey == "" {
+		if strings.HasPrefix(query, "id:") && page <= 1 {
+			return c.twitterSyndicatedPost(ctx, s, strings.TrimPrefix(query, "id:"), result)
+		}
+		if strings.HasPrefix(query, "id:") {
+			return result, nil
+		}
+		return result, &Error{Code: "authentication", Message: "Without an X API bearer token only single posts work: search id:123 or paste the post's link. @handle, user:123 and word searches need a token with X API credits, added in this source's API key setting."}
+	}
 	params := url.Values{"expansions": {"attachments.media_keys,author_id"}, "media.fields": {"media_key,type,url,preview_image_url,variants,width,height"}, "user.fields": {"username,name"}}
 	if strings.HasPrefix(query, "id:") {
 		id := strings.TrimPrefix(query, "id:")
@@ -360,6 +378,177 @@ func (c *Client) searchTwitter(ctx context.Context, s Source, query string, page
 		}
 		token = next
 	}
+}
+
+// twitterSyndicationToken is the token X's embedded-post widget sends:
+// (id / 1e15 * pi) in base 36, without zeros or the point.
+func twitterSyndicationToken(id string) string {
+	n, err := strconv.ParseFloat(id, 64)
+	if err != nil {
+		return ""
+	}
+	return strings.NewReplacer("0", "", ".", "").Replace(jsBase36(n / 1e15 * math.Pi))
+}
+
+// jsBase36 formats a positive float like JavaScript's toString(36): the
+// shortest fraction digits that still identify the value.
+func jsBase36(value float64) string {
+	const digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+	integer := math.Floor(value)
+	fraction := value - integer
+	delta := max(0.5*(math.Nextafter(value, math.Inf(1))-value), math.Nextafter(0, 1))
+	var frac []byte
+	if fraction >= delta {
+		for {
+			fraction *= 36
+			delta *= 36
+			digit := int(fraction)
+			frac = append(frac, digits[digit])
+			fraction -= float64(digit)
+			if fraction > 0.5 || (fraction == 0.5 && digit&1 == 1) {
+				if fraction+delta > 1 {
+					// Round up, carrying into earlier digits or the integer.
+					for {
+						if len(frac) == 0 {
+							integer++
+							break
+						}
+						last := strings.IndexByte(digits, frac[len(frac)-1])
+						frac = frac[:len(frac)-1]
+						if last+1 < 36 {
+							frac = append(frac, digits[last+1])
+							break
+						}
+					}
+					break
+				}
+			}
+			if fraction < delta {
+				break
+			}
+		}
+	}
+	whole := strconv.FormatInt(int64(integer), 36)
+	if len(frac) == 0 {
+		return whole
+	}
+	return whole + "." + string(frac)
+}
+
+// twitterSyndicatedPost reads one public post without a token. The answer is
+// reshaped into the API v2 form so photos, videos, tags and media host
+// checks follow the same rules as token searches.
+func (c *Client) twitterSyndicatedPost(ctx context.Context, s Source, id string, result Result) (Result, error) {
+	if !postID.MatchString(id) {
+		return result, &Error{Code: "invalid-query", Message: "Use id:123 alone for one X post."}
+	}
+	params := url.Values{"id": {id}, "lang": {"en"}, "token": {twitterSyndicationToken(id)}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, twitterSyndicationURL+"?"+params.Encode(), nil)
+	if err != nil {
+		return result, fmt.Errorf("invalid provider request")
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "StashBooru/1.0 (https://github.com/Dusky-dev/StashBooru)")
+	data, err := c.fetchJSON(ctx, s, req, responseLimit)
+	var failure *Error
+	if errors.As(err, &failure) && failure.status == http.StatusNotFound {
+		return result, &Error{Code: "invalid-query", Message: "X shows no public post with this ID. It may be deleted, or need a signed-in account."}
+	}
+	if err != nil {
+		return result, err
+	}
+	var post struct {
+		Type      string `json:"__typename"`
+		ID        string `json:"id_str"`
+		Text      string `json:"text"`
+		CreatedAt string `json:"created_at"`
+		Likes     int64  `json:"favorite_count"`
+		Sensitive bool   `json:"possibly_sensitive"`
+		User      struct {
+			ID         string `json:"id_str"`
+			Name       string `json:"name"`
+			ScreenName string `json:"screen_name"`
+		} `json:"user"`
+		Entities struct {
+			Hashtags []struct {
+				Text string `json:"text"`
+			} `json:"hashtags"`
+		} `json:"entities"`
+		Media []struct {
+			Type     string `json:"type"`
+			URL      string `json:"media_url_https"`
+			Original struct {
+				Width  int64 `json:"width"`
+				Height int64 `json:"height"`
+			} `json:"original_info"`
+			Video struct {
+				Variants []struct {
+					ContentType string `json:"content_type"`
+					Bitrate     int64  `json:"bitrate"`
+					URL         string `json:"url"`
+				} `json:"variants"`
+			} `json:"video_info"`
+		} `json:"mediaDetails"`
+	}
+	if json.Unmarshal(data, &post) != nil {
+		return result, extendedParseError()
+	}
+	if post.Type != "Tweet" || post.ID != id {
+		return result, &Error{Code: "invalid-query", Message: "X does not show this post without signing in. It may be deleted, protected or age-restricted."}
+	}
+	if len(post.Media) > 20 {
+		return result, extendedParseError()
+	}
+	hashtags := make([]map[string]string, 0, len(post.Entities.Hashtags))
+	for _, tag := range post.Entities.Hashtags {
+		hashtags = append(hashtags, map[string]string{"tag": tag.Text})
+	}
+	keys := make([]string, 0, len(post.Media))
+	media := map[string]object{}
+	for i, item := range post.Media {
+		key := "s_" + strconv.Itoa(i)
+		variants := make([]map[string]any, 0, len(item.Video.Variants))
+		for _, variant := range item.Video.Variants {
+			variants = append(variants, map[string]any{"content_type": variant.ContentType, "bit_rate": variant.Bitrate, "url": variant.URL})
+		}
+		shaped := map[string]any{"media_key": key, "type": item.Type, "width": item.Original.Width, "height": item.Original.Height, "variants": variants}
+		if item.Type == "photo" {
+			shaped["url"] = item.URL
+		} else {
+			shaped["preview_image_url"] = item.URL
+		}
+		var asObject object
+		if encoded, err := json.Marshal(shaped); err != nil || json.Unmarshal(encoded, &asObject) != nil {
+			return result, extendedParseError()
+		}
+		keys = append(keys, key)
+		media[key] = asObject
+	}
+	raw, err := json.Marshal(map[string]any{
+		"id": post.ID, "text": post.Text, "author_id": post.User.ID, "created_at": post.CreatedAt,
+		"possibly_sensitive": post.Sensitive, "public_metrics": map[string]int64{"like_count": post.Likes},
+		"entities": map[string]any{"hashtags": hashtags}, "attachments": map[string]any{"media_keys": keys},
+	})
+	var row object
+	if err != nil || json.Unmarshal(raw, &row) != nil {
+		return result, extendedParseError()
+	}
+	var user object
+	userJSON, err := json.Marshal(map[string]string{"id": post.User.ID, "name": post.User.Name, "username": post.User.ScreenName})
+	if err != nil || json.Unmarshal(userJSON, &user) != nil {
+		return result, extendedParseError()
+	}
+	parsed, ok, err := parseTwitterPost(s, row, media, map[string]object{post.User.ID: user})
+	if err != nil {
+		return result, extendedParseError()
+	}
+	if !ok {
+		result.SearchNotice = "This X post has no images or videos."
+		return result, nil
+	}
+	result.Posts = []Post{parsed}
+	result.SearchNotice = "Read without a token from X's public post data."
+	return result, nil
 }
 
 func (c *Client) twitterUserID(ctx context.Context, s Source, handle string) (string, error) {
