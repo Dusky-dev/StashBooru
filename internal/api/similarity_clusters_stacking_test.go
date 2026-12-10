@@ -30,7 +30,7 @@ func TestAnnotateStackingClusters(t *testing.T) {
 		stackingTestCluster(&mid, 3, 4),     // stack 7 plus a new member
 		stackingTestCluster(&high, 5, 6, 9), // two different stacks
 		stackingTestCluster(&low, 10, 11),   // no stacks
-	}, stacks, true)
+	}, stacks, true, nil)
 
 	if len(result) != 3 {
 		t.Fatalf("expected 3 groups, got %d", len(result))
@@ -54,9 +54,77 @@ func TestAnnotateStackingClusters(t *testing.T) {
 	// Without scores (pHash) the order is kept.
 	kept := annotateStackingClusters([]similarityClusterReview{
 		stackingTestCluster(nil, 10, 11), stackingTestCluster(nil, 5, 9),
-	}, stacks, false)
+	}, stacks, false, nil)
 	if kept[0].IDs[0] != 10 || kept[1].IDs[0] != 5 {
 		t.Fatalf("pHash order changed: %v %v", kept[0].IDs, kept[1].IDs)
+	}
+}
+
+func TestStackingShowsClosestMemberOfEachStack(t *testing.T) {
+	stacks := map[int]sqlite.ImageVisualStack{
+		1: {ImageID: 1, StackID: 7, MemberCount: 3},
+		2: {ImageID: 2, StackID: 7, MemberCount: 3},
+		3: {ImageID: 3, StackID: 7, MemberCount: 3},
+		5: {ImageID: 5, StackID: 8, MemberCount: 2},
+		6: {ImageID: 6, StackID: 8, MemberCount: 2},
+	}
+	// Image 2 of stack 7 and Image 6 of stack 8 are closest to Image 4.
+	closeness := map[[2]int]float64{{2, 4}: 0.99, {1, 4}: 0.95, {3, 4}: 0.94, {6, 4}: 0.97, {5, 4}: 0.93}
+	result := annotateStackingClusters([]similarityClusterReview{
+		stackingTestCluster(nil, 1, 2, 3, 4, 5, 6),
+	}, stacks, false, func(a, b int) float64 {
+		if a > b {
+			a, b = b, a
+		}
+		if a == 4 || b == 4 {
+			other := a + b - 4
+			return closeness[[2]int{other, 4}]
+		}
+		return 0.5
+	})
+	if len(result) != 1 {
+		t.Fatalf("expected one group, got %d", len(result))
+	}
+	group := result[0]
+	if got := group.IDs; len(got) != 3 || got[0] != 2 || got[1] != 4 || got[2] != 6 {
+		t.Fatalf("expected Images 2, 4 and 6, got %v", got)
+	}
+	if len(group.Members) != 3 || len(group.Stacks) != 2 {
+		t.Fatalf("members %+v stacks %+v", group.Members, group.Stacks)
+	}
+	if group.PreferredID != 2 || !group.Members[0].Preferred {
+		t.Fatalf("preferred moved to a shown member: %d %+v", group.PreferredID, group.Members)
+	}
+}
+
+func TestStackingClosestMemberIgnoresOtherStacksWhenUnstackedExist(t *testing.T) {
+	stacks := map[int]sqlite.ImageVisualStack{
+		1: {ImageID: 1, StackID: 7, MemberCount: 2},
+		2: {ImageID: 2, StackID: 7, MemberCount: 2},
+		5: {ImageID: 5, StackID: 8, MemberCount: 1},
+	}
+	// Image 1 is nearly identical to stack 8's Image 5, but Image 2 is the
+	// closer match for the unstacked Image 4.
+	scores := map[[2]int]float64{{1, 5}: 0.999, {1, 4}: 0.90, {2, 4}: 0.95, {4, 5}: 0.9, {2, 5}: 0.5, {1, 2}: 0.9}
+	closeness := func(a, b int) float64 {
+		if a > b {
+			a, b = b, a
+		}
+		return scores[[2]int{a, b}]
+	}
+	result := annotateStackingClusters([]similarityClusterReview{
+		stackingTestCluster(nil, 1, 2, 4, 5),
+	}, stacks, false, closeness)
+	if got := result[0].IDs; len(got) != 3 || got[0] != 2 || got[1] != 4 || got[2] != 5 {
+		t.Fatalf("expected Images 2, 4 and 5, got %v", got)
+	}
+
+	// With no unstacked Image, stacks are compared with each other.
+	result = annotateStackingClusters([]similarityClusterReview{
+		stackingTestCluster(nil, 1, 2, 5),
+	}, stacks, false, closeness)
+	if got := result[0].IDs; len(got) != 2 || got[0] != 1 || got[1] != 5 {
+		t.Fatalf("expected Images 1 and 5, got %v", got)
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"sort"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // ImagePHashClusters groups Images with Hamming distance at or below
@@ -70,4 +72,34 @@ ORDER BY i.id`
 		return clusters[i][0] < clusters[j][0]
 	})
 	return clusters, count, nil
+}
+
+// ImagePHashes returns the primary-file pHash of each given Image that has
+// one, read the same way as ImagePHashClusters.
+func ImagePHashes(ctx context.Context, ids []int) (map[int]uint64, error) {
+	ret := make(map[int]uint64, len(ids))
+	err := batchExec(ids, 500, func(batch []int) error {
+		query, args, err := sqlx.In(`SELECT i.id AS id, MIN(fp.fingerprint) AS phash
+FROM images AS i
+JOIN images_files AS image_file
+  ON image_file.image_id = i.id AND image_file."primary" = 1
+JOIN files_fingerprints AS fp
+  ON fp.file_id = image_file.file_id AND fp.type = 'phash'
+WHERE fp.fingerprint IS NOT NULL AND i.id IN (?)
+GROUP BY i.id`, batch)
+		if err != nil {
+			return err
+		}
+		var rows []pHashSimilarityCandidate
+		if err := dbWrapper.Select(ctx, &rows, query, args...); err != nil {
+			return fmt.Errorf("loading image pHashes: %w", err)
+		}
+		for _, row := range rows {
+			if row.PHash.Valid {
+				ret[row.ID] = uint64(row.PHash.Int64)
+			}
+		}
+		return nil
+	})
+	return ret, err
 }

@@ -584,6 +584,7 @@ export default function ImageDuplicates() {
             onStacked={(ids) =>
               setStackedIDs((current) => [...current, ...ids])
             }
+            onDeleted={(id) => setStackedIDs((current) => [...current, id])}
           />
         ))}
       {!loading &&

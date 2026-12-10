@@ -44,6 +44,10 @@ INSERT INTO files_fingerprints VALUES
 		require.Equal(t, tt.groups, clusters)
 	}
 
+	hashes, err := ImagePHashes(ctx, []int{1, 3, 5, 6, 7, 8, 999})
+	require.NoError(t, err)
+	require.Equal(t, map[int]uint64{1: 0, 3: 1, 5: 65535}, hashes, "primary-file pHashes of existing Images only")
+
 	_, _, err = ImagePHashClusters(ctx, -1)
 	require.ErrorContains(t, err, "between 0 and")
 	_, _, err = ImagePHashClusters(ctx, 9)
