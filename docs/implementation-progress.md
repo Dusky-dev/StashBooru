@@ -14,7 +14,8 @@
   closing the dialog).
 - Checks: identity integration tests (new grouping/search/pages test);
   `pnpm run validate`; `identities` suite rewritten (groups, reject, Create,
-  Connect, busy cleared, phone dialog and multi-select) and
+  Connect, busy cleared, next page after the last card, phone dialog and
+  multi-select) and
   `following-context`, desktop+mobile. Timing: 20k Characters + 20k names,
   one page 0.33 s, search 0.17 s (test DB).
 - Not verified: a real library.
