@@ -170,6 +170,55 @@ try {
           : q.get("kind") === "character"
             ? "Character A"
             : "Waligner";
+      if (endpoint === "groups") {
+        // Same grouping as the server: one name across sites; an account
+        // named only by its ID stays alone.
+        const keyOf = (row) =>
+          row.form === "account" && row.label === row.target
+            ? ""
+            : row.label
+                .toLowerCase()
+                .replace(/_/g, " ")
+                .replace(/\s*\(artist\)$/, "")
+                .trim();
+        const byKey = new Map();
+        for (const row of rows) {
+          if (row.kind !== q.get("kind") || row.entityID) continue;
+          const key = keyOf(row);
+          const group = byKey.get(key || `#${row.id}`) ?? {
+            key,
+            name: "",
+            rows: [],
+            more: 0,
+            matches: [],
+            rejectedMatches: 0,
+          };
+          if (!group.name || row.form === "account")
+            group.name = row.label
+              .replace(/_/g, " ")
+              .replace(/\s*\(artist\)$/i, "");
+          group.rows.push(row);
+          byKey.set(key || `#${row.id}`, group);
+        }
+        const groups = [...byKey.values()].map((group) =>
+          group.key !== canonical.toLowerCase()
+            ? group
+            : rejected
+              ? { ...group, rejectedMatches: 1 }
+              : {
+                  ...group,
+                  matches: [
+                    { id: 7, name: canonical, disambiguation: "", rejected },
+                  ],
+                }
+        );
+        return reply(route, {
+          groups,
+          next: "",
+          total: groups.length,
+          truncated: false,
+        });
+      }
       if (endpoint === "split")
         return reply(route, {
           items:
@@ -264,7 +313,80 @@ try {
       }
       return reply(route, { error: "Unexpected fixture endpoint" }, 500);
     });
+    const phone = viewport.width < 500;
+    const more = async (item) => {
+      await page.getByRole("button", { name: "More", exact: true }).click();
+      await page
+        .locator(".dropdown-menu.show")
+        .getByText(item, { exact: true })
+        .click();
+    };
+    // To connect: the three sites' spellings form one group with the
+    // existing Artist as its suggestion. Nothing links until Connect.
     await page.goto(`${origin}${prefix}/identities?kind=artist`);
+    const group = page.locator(".identity-group");
+    await group
+      .getByRole("heading", { name: "Waligner", exact: true })
+      .waitFor();
+    assert.equal(await group.count(), 1, "one group across sites");
+    assert.equal(await group.locator(".identity-site-link").count(), 3);
+    await page
+      .getByRole("button", { name: "To connect (1)", exact: true })
+      .waitFor();
+    await group
+      .getByText("Matches the existing Artist", { exact: false })
+      .waitFor();
+    assert.equal(mutations.length, 0, "nothing links by itself");
+    if (process.env.STASH_BROWSER_SCREENSHOTS) {
+      fs.mkdirSync(process.env.STASH_BROWSER_SCREENSHOTS, { recursive: true });
+      await page.screenshot({
+        path: path.join(
+          process.env.STASH_BROWSER_SCREENSHOTS,
+          `identities-to-connect-${viewport.width}.png`
+        ),
+        fullPage: true,
+      });
+    }
+    await group.getByRole("button", { name: "Not this", exact: true }).click();
+    await group
+      .getByText("You turned down the existing Artist", { exact: false })
+      .waitFor();
+    assert.equal(mutations.at(-1).action, "reject");
+    assert.equal(mutations.at(-1).changes.length, 3);
+    assert.equal(mutations.at(-1).changes[0].entityID, 7);
+    // The rows' new versions are kept, so the next decision succeeds.
+    await group.getByRole("button", { name: "Choose or create…" }).click();
+    const decision = phone
+      ? page.getByRole("dialog")
+      : page.getByRole("complementary");
+    await decision
+      .getByRole("heading", { name: "Connect 3 site names to an Artist" })
+      .waitFor();
+    if (phone)
+      assert.equal(
+        await page.getByRole("complementary").count(),
+        0,
+        "phones show the decision as a dialog, not beside the list"
+      );
+    await decision.getByRole("button", { name: "Close", exact: true }).click();
+    rejected = false;
+    await page.reload();
+    await group.getByRole("button", { name: "Connect", exact: true }).click();
+    await page
+      .getByText("Connected 3 site names to Waligner.", { exact: true })
+      .waitFor();
+    assert.equal(mutations.at(-1).action, "link");
+    assert.equal(mutations.at(-1).changes.length, 3);
+    assert.equal(await group.count(), 0, "a connected group leaves the list");
+    await page
+      .getByText("Every Artist site name is connected.", { exact: false })
+      .waitFor();
+    for (const row of rows) {
+      row.entityID = 0;
+      row.entityName = "";
+    }
+    // All site names: one row per site, for changes and deep links.
+    await page.goto(`${origin}${prefix}/identities?kind=artist&view=all`);
     // Each row is headed by its own site name, with one action and no
     // duplicate "Select" switch; the empty panel says what to do.
     await page
@@ -281,17 +403,21 @@ try {
       3
     );
     assert.equal(await page.locator(".identity-row .custom-switch").count(), 0);
-    await page
-      .getByText("Choose Connect on a site name", { exact: false })
-      .waitFor();
+    if (!phone)
+      await page
+        .getByText("Choose Connect on a site name", { exact: false })
+        .waitFor();
     // Ticking a second row, then unticking it, must not crash the page.
-    await page.locator(".identity-row input[type=checkbox]").nth(0).check();
-    await page.locator(".identity-row input[type=checkbox]").nth(1).check();
-    await page.locator(".identity-row input[type=checkbox]").nth(1).uncheck();
-    await page
-      .getByRole("heading", { name: "Connect 1 site name to an Artist" })
-      .waitFor();
-    await page.getByRole("button", { name: "Clear selection" }).click();
+    // Phones open the decision as a dialog on the first tick.
+    if (!phone) {
+      await page.locator(".identity-row input[type=checkbox]").nth(0).check();
+      await page.locator(".identity-row input[type=checkbox]").nth(1).check();
+      await page.locator(".identity-row input[type=checkbox]").nth(1).uncheck();
+      await page
+        .getByRole("heading", { name: "Connect 1 site name to an Artist" })
+        .waitFor();
+      await page.getByRole("button", { name: "Clear selection" }).click();
+    }
     await page
       .getByRole("button", { name: /^(Connect|Change)$/ })
       .first()
@@ -302,13 +428,11 @@ try {
     await page
       .getByRole("heading", { name: "Connect 3 site names to an Artist" })
       .waitFor();
-    if (viewport.width < 500) {
-      const box = await page.getByRole("complementary").boundingBox();
+    if (phone)
       assert.ok(
-        box.y < viewport.height,
-        "Review scrolls mobile resolution into view"
+        await page.getByRole("dialog").isVisible(),
+        "phones show the decision as a dialog"
       );
-    }
     await page
       .getByRole("button", { name: "Connect to Waligner", exact: true })
       .click();
@@ -548,12 +672,18 @@ try {
       .getByRole("button", { name: "Not this Artist", exact: true })
       .click();
     await page.getByText("Decision saved.", { exact: true }).waitFor();
-    await page.getByRole("button", { name: /^(Connect|Change)$/ }).click();
     await page.getByText("No matching records.", { exact: false }).waitFor();
-    await page.getByText("Show rejected matches", { exact: true }).click();
+    // Rejected matches are shown from the page's More menu.
+    if (phone)
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Clear selection", exact: true })
+        .click();
+    await more("Show rejected matches");
+    if (phone)
+      await page.getByRole("button", { name: /^(Connect|Change)$/ }).click();
     await page.getByRole("button", { name: "Allow suggestion again" }).click();
     await page.getByText("Decision saved.", { exact: true }).waitFor();
-    await page.getByRole("button", { name: /^(Connect|Change)$/ }).click();
     await page.getByText("Create a new Artist", { exact: true }).click();
     await page
       .getByLabel("Display name", { exact: true })
@@ -590,16 +720,10 @@ try {
     await page
       .getByRole("link", { name: "Connected to Curated display", exact: true })
       .waitFor();
-    await page
-      .getByRole("button", { name: "Scan saved downloads", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "Cancel scan", exact: true })
-      .click();
+    await more("Scan saved downloads");
+    await more("Cancel scan");
     await page.getByText(/Scan cancelled after/).waitFor();
-    await page
-      .getByRole("button", { name: "Scan saved downloads", exact: true })
-      .click();
+    await more("Scan saved downloads");
     scan = {
       ...scan,
       status: "completed",
@@ -642,6 +766,11 @@ try {
         fullPage: true,
       });
     }
+    if (phone)
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Clear selection", exact: true })
+        .click();
     await page.getByRole("link", { name: "Browse fixture" }).click();
     await page.goBack();
     await page
