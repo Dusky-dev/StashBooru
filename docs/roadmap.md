@@ -61,6 +61,10 @@ through code or fixtures.
 
 ## Done
 
+- Owner requests (2026-12-10): Image Tagging as a Generate switch (1.31.0);
+  X single posts without a token and tag categories without lists (1.32.0);
+  Identities one click per name, grouped across sites (1.33.0).
+
 - Owner yes (2026-12-08), 1.30.0: All added once to custom navbar menus
   saved before it existed; lists refresh when a scan finishes; count-0 Tag
   button for profile-implied Tags.

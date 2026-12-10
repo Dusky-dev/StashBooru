@@ -50,7 +50,7 @@ Following changes are later work.
 
 ## Using identities
 
-1. Browse provider posts, or choose **Identities → Scan saved downloads**. Pawchive/Kemono
+1. Browse provider posts, or choose **Identities → More → Scan saved downloads**. Pawchive/Kemono
    posts carry only `creator:service:id`; their display names come from the
    Artist directory search, when loaded, or the creator's profile, fetched in
    the background (at most 8 per page) and shown on the next load. A name is
@@ -71,16 +71,34 @@ Following changes are later work.
    not re-categorise connected tags.
 3. Choose an existing native record, or expand **Create a new…**. Character
    creation supports native disambiguation. A matching name never links itself.
-4. On the Identities page each row is one site name, with its site and its
-   connection state (**Connected to …** or **Not connected**). Choose
-   **Connect** (or **Change** on a connected row) to open the decision panel.
-   Tick several rows, or use **Also select other sites with this name**, to
-   connect them together; that button only selects, so review the selection
-   before connecting. **Not this …** remembers a rejected match for one site
-   name. **Show rejected matches** lets you allow it again. **Clear selection**
-   leaves names unconnected. **Remove connection** reverses a binding.
-   **Clear unconnected … names** empties the list of names you have not
-   connected; browsing or scanning brings them back.
+4. The Identities page opens on **To connect**: the unconnected site names,
+   grouped by name across sites (underscores as spaces, case ignored, an
+   Artist's `(artist)` suffix dropped). An account known only by its ID is
+   never grouped. Each card lists its sites (and, for Characters, the
+   Copyrights each site saw it with) and its suggestion:
+   - one existing record with exactly that name, alias or connection on
+     another site: **Connect** links every site in the card to it, **Not
+     this** remembers the rejection for those sites, **Other…** opens the
+     full decision;
+   - several such records: a **Connect** beside each;
+   - none: **Create …** makes the record with the card's name and connects
+     it. After a rejection the card offers only **Choose or create…**.
+   Nothing links by itself. Search keeps whole cards and matches a name as
+   shown or as spelled on a site. Grouping reads the oldest 50,000
+   unconnected names per kind; with 20,000 Characters and 20,000 names a
+   page took about 0.3 s in a test database. It was not run against a real
+   library.
+   **All site names** lists one row per site name with its connection state
+   (**Connected to …** or **Not connected**); links to one name or record open
+   there. Choose **Connect** (or **Change**) to open the decision. Tick
+   several rows, or use **Also select other sites with this name**, to connect
+   them together. **Not this …** remembers a rejected match for one site name.
+   **Remove connection** reverses a binding.
+   The **More** menu holds **Scan saved downloads**, **Show rejected matches**
+   (to allow a rejected match again) and **Clear unconnected … names**, which
+   empties the list of names you have not connected; browsing or scanning
+   brings them back. On phones the decision opens as a dialog; in All site
+   names, tick rows first, then choose **Connect … selected site names**.
 5. Native profiles expose **Identities → Manage connections** in a dialog,
    without leaving the profile. **Add source name** takes an enabled site and
    its exact tag or creator expression, then shows a separate **Connect to…**
@@ -161,6 +179,10 @@ no-store responses.
 
 - `GET /identities/list`: category, unresolved/linked state, text, native entity
   or exact identity filters; stable keyset pages of 50.
+- `GET /identities/groups`: unconnected names of one kind grouped by name
+  across sites, 25 groups per page (`after` resumes from the last key), up to
+  100 rows each, with exact-name suggestions and a rejected-match count.
+  Search (`q`) keeps whole groups.
 - `GET /identities/candidates`: bounded native names/aliases/connected identifiers,
   with Character disambiguation and explicit optional rejected matches.
 - `POST /identities/update`: observe, link, unlink, create, reject, restore or discard.
