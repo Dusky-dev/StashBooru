@@ -183,6 +183,10 @@ func (s Source) request(ctx context.Context, query string, page, limit int, opti
 		}
 	case "moebooru":
 		path = "/post.json"
+		// API v2 adds a name-to-type map for the page's tags, so posts
+		// arrive categorised without a tag list or extra requests.
+		values.Set("api_version", "2")
+		values.Set("include_tags", "1")
 	case "philomena":
 		path = "/api/v1/json/search/images"
 		values = url.Values{"q": {query}, "page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(limit)}, "sf": {"id"}, "sd": {"desc"}}

@@ -45,6 +45,7 @@ func child(value json.RawMessage) object {
 func parse(source Source, data []byte, page, limit int) (Result, error) {
 	result := Result{SourceID: source.ID, Page: page, Limit: limit, Posts: []Post{}}
 	var records []object
+	var moebooruTypes map[string]string
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
 		// Gelbooru 0.2 DAPI (Rule34, Safebooru) answers a search with no
@@ -73,7 +74,7 @@ func parse(source Source, data []byte, page, limit int) (Result, error) {
 		}
 		key := "post"
 		switch source.Engine {
-		case "e621":
+		case "e621", "moebooru":
 			key = "posts"
 		case "philomena":
 			key = "images"
@@ -88,6 +89,9 @@ func parse(source Source, data []byte, page, limit int) (Result, error) {
 		}
 		if err := json.Unmarshal(raw, &records); err != nil {
 			return result, err
+		}
+		if source.Engine == "moebooru" {
+			moebooruTypes = moebooruTagTypes(envelope["tags"])
 		}
 		if source.Engine == "philomena" && envelope["total"] != nil && !bytes.Equal(bytes.TrimSpace(envelope["total"]), []byte("null")) {
 			total, err := strconv.ParseInt(text(envelope["total"]), 10, 64)
@@ -106,6 +110,7 @@ func parse(source Source, data []byte, page, limit int) (Result, error) {
 		if err != nil {
 			return result, err
 		}
+		applyMoebooruTagTypes(moebooruTypes, &post)
 		if !seen[post.ID] {
 			result.Posts = append(result.Posts, post)
 			seen[post.ID] = true
@@ -224,6 +229,40 @@ func parsePost(source Source, raw object) (Post, error) {
 	}
 	applyTagInfo(raw["tag_info"], &post)
 	return post, nil
+}
+
+// moebooruTagTypes reads the name-to-type map that Moebooru's API v2 sends
+// beside the posts (include_tags=1). Unknown types are dropped.
+func moebooruTagTypes(value json.RawMessage) map[string]string {
+	if len(value) == 0 || string(value) == "null" {
+		return nil
+	}
+	var raw map[string]string
+	if json.Unmarshal(value, &raw) != nil || len(raw) > 20000 {
+		return nil
+	}
+	types := make(map[string]string, len(raw))
+	for name, rawType := range raw {
+		if category := suggestionCategory("moebooru", strings.ToLower(strings.TrimSpace(rawType)), name); category != "unknown" {
+			types[strings.ToLower(name)] = category
+		}
+	}
+	return types
+}
+
+// applyMoebooruTagTypes fills only tags still "unknown".
+func applyMoebooruTagTypes(types map[string]string, post *Post) {
+	if len(types) == 0 {
+		return
+	}
+	for i := range post.Tags {
+		if post.Tags[i].Category != "unknown" {
+			continue
+		}
+		if category := types[strings.ToLower(post.Tags[i].Name)]; category != "" {
+			post.Tags[i].Category = category
+		}
+	}
 }
 
 // applyTagInfo types a post's flat tags from Rule34's documented
