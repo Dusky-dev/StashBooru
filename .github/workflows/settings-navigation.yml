@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/settings-navigation.yml'
       - 'ui/v2.5/src/components/Settings/**'
+      - 'ui/v2.5/src/components/Dialogs/GenerateDialog.tsx'
+      - 'ui/v2.5/src/components/Tagging/**'
       - 'ui/v2.5/src/components/Shared/ProfileLibraryReview.tsx'
       - 'ui/v2.5/src/components/Shared/styles.scss'
       - 'ui/v2.5/src/components/Performers/PerformerDetails/PerformerDetailsPanel.tsx'

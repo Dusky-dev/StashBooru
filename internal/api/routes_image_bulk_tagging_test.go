@@ -167,6 +167,20 @@ func TestBulkFilenameOnlyJobPathNeedsNoWorkers(t *testing.T) {
 	if unmatched := run("/library/holiday.png"); len(unmatched) != 0 {
 		t.Fatalf("a non-matching filename must apply nothing, got %+v", unmatched)
 	}
+
+	// Generate's switch may send one Image: it validates and resolves to a
+	// one-item job the same way.
+	request.ImageIDs = []int{1}
+	if _, err := validateBulkImageTagRequest(&request, config, 0); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := resolveCamieBulkImageIDs(context.Background(), nil, camieBulkSelection{ImageIDs: request.ImageIDs})
+	if err != nil || len(ids) != 1 || ids[0] != 1 {
+		t.Fatalf("one-Image job IDs %v %v", ids, err)
+	}
+	if single := run("/library/[artist_a](series_b).hero_(series_b)_0123456789abcdef0123456789abcdef.png"); len(single) != len(matched) {
+		t.Fatalf("one-Image job tags %+v", single)
+	}
 }
 
 func TestBulkSkipsAmbiguousCharacters(t *testing.T) {

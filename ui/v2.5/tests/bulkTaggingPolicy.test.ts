@@ -10,6 +10,7 @@ import {
   defaultBulkTaggingSources,
   generateTaggingImageIDs,
   initialBulkTaggingSources,
+  usableLookupSiteCount,
   taggingActionKind,
 } from "../src/components/Tagging/bulkTaggingPolicy.ts";
 
@@ -249,7 +250,8 @@ test("Generate's tagging switch runs every source the settings turn on", () => {
   assert.deepEqual(
     defaultBulkTaggingSources(
       { bulkTaggingEnabled: false, filenameEnabled: true },
-      all
+      all,
+      2
     ),
     {
       useFilename: true,
@@ -268,7 +270,8 @@ test("Generate's tagging switch runs every source the settings turn on", () => {
         filenameEnabled: false,
         booruLookupSources: [],
       },
-      { pixai: true, camie: true, eva02: false }
+      { pixai: true, camie: true, eva02: false },
+      0
     ),
     {
       useFilename: false,
@@ -286,7 +289,8 @@ test("Generate's tagging switch runs every source the settings turn on", () => {
         booruLookupSources: [],
         pixaiEnabled: true,
       },
-      none
+      none,
+      0
     ),
     {
       useFilename: false,
@@ -305,4 +309,40 @@ test("Generate tags any explicit Image selection, even one Image", () => {
   assert.equal(generateTaggingImageIDs(["0"]), undefined);
   assert.equal(generateTaggingImageIDs(["1", "x"]), undefined);
   assert.equal(generateTaggingImageIDs(["99999999999999999999"]), undefined);
+});
+
+test("MD5 lookup needs a chosen site the server can ask", () => {
+  const source = (id: string, engine: string, url: string, key = false) => ({
+    id,
+    name: id,
+    engine,
+    url,
+    credentialsConfigured: key,
+  });
+  const sources = [
+    source("danbooru", "danbooru", "https://danbooru.donmai.us"),
+    source("r34", "gelbooru", "https://api.rule34.xxx"),
+    source("paheal", "shimmie", "https://rule34.paheal.net"),
+  ];
+  // null means the default sites; only those listed (enabled) count.
+  assert.equal(usableLookupSiteCount(null, sources), 1);
+  assert.equal(usableLookupSiteCount(["r34", "paheal"], sources), 0);
+  assert.equal(
+    usableLookupSiteCount(
+      ["r34"],
+      [source("r34", "gelbooru", "https://api.rule34.xxx", true)]
+    ),
+    1
+  );
+  assert.equal(usableLookupSiteCount(["gone"], sources), 0);
+  // No usable site: the Generate switch leaves MD5 lookup off rather than
+  // sending a request the server refuses.
+  assert.equal(
+    defaultBulkTaggingSources(
+      { bulkTaggingEnabled: false, filenameEnabled: true },
+      { pixai: false, camie: false, eva02: false },
+      0
+    ).useBooru,
+    false
+  );
 });

@@ -4,38 +4,12 @@ import { Button, Form } from "react-bootstrap";
 import { faArrowDown, faArrowUp } from "@fortawesome/free-solid-svg-icons";
 import { Icon } from "src/components/Shared/Icon";
 import { useIntl } from "react-intl";
-
-interface PublicBooruSource {
-  id: string;
-  name: string;
-  engine: string;
-  url: string;
-  credentialsConfigured: boolean;
-}
-
-// Keep in step with booruEngineSupportsMD5 and defaultBooruLookupSources
-// on the server.
-const md5Engines = new Set(["danbooru", "gelbooru", "moebooru", "e621"]);
-export const defaultBooruLookupSources = [
-  "danbooru",
-  "gelbooru",
-  "yandere",
-  "konachan",
-  "safebooru",
-];
-
-function needsKey(source: PublicBooruSource) {
-  try {
-    const host = new URL(source.url).hostname;
-    return (
-      source.engine === "gelbooru" &&
-      (host === "rule34.xxx" || host.endsWith(".rule34.xxx")) &&
-      !source.credentialsConfigured
-    );
-  } catch {
-    return false;
-  }
-}
+import {
+  defaultBooruLookupSources,
+  md5Engines,
+  needsKey,
+  type PublicBooruSource,
+} from "../Tagging/bulkTaggingPolicy";
 
 /** Choose which Booru browser sources tagging's MD5 lookup asks. */
 export function BooruLookupSites({

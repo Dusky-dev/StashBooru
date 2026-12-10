@@ -3,6 +3,7 @@ import { useIntl } from "react-intl";
 import { Link } from "react-router-dom";
 import { BooleanSetting } from "src/components/Settings/Inputs";
 import {
+  availableBulkTaggingSources,
   type BulkTaggingConfig,
   type BulkTaggingJobResponse,
   type BulkTaggingSources,
@@ -10,12 +11,13 @@ import {
   defaultBulkTaggingCategories,
   defaultBulkTaggingSources,
   generateTaggingImageIDs,
+  type PublicBooruSource,
+  usableLookupSiteCount,
 } from "./bulkTaggingPolicy";
 import { usePixaiEnabled } from "./experimentalTagging";
 
 interface ModelStatus {
   installed: boolean;
-  workerOK: boolean;
 }
 
 type TaggingState =
@@ -24,18 +26,22 @@ type TaggingState =
   | { kind: "ready"; config: BulkTaggingConfig; sources: BulkTaggingSources };
 
 async function getJSON<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(`image/visual-similarity/${path}`, { signal });
+  const response = await fetch(path, { signal });
   if (!response.ok) {
     throw new Error((await response.text()) || response.statusText);
   }
   return (await response.json()) as T;
 }
 
-// A model counts only when its worker answers and reports it installed.
+// A model counts only when its worker answers and reports it installed,
+// the same check the job makes before it starts.
 async function installed(path: string, signal: AbortSignal) {
   try {
-    const status = await getJSON<ModelStatus>(path, signal);
-    return status.installed && status.workerOK;
+    const status = await getJSON<ModelStatus>(
+      `image/visual-similarity/${path}`,
+      signal
+    );
+    return status.installed;
   } catch {
     return false;
   }
@@ -44,7 +50,7 @@ async function installed(path: string, signal: AbortSignal) {
 /**
  * Image Tagging as a Generate option: one switch, off each time Generate
  * opens, that tags the selection in one job with the saved tagging settings.
- * Models are checked only when bulk model tagging is on.
+ * MD5 sites and models are checked only when the settings use them.
  */
 export function useGenerateImageTagging(imageIds: string[] | undefined) {
   const pixaiEnabled = usePixaiEnabled();
@@ -62,24 +68,38 @@ export function useGenerateImageTagging(imageIds: string[] | undefined) {
     setState({ kind: "checking" });
     void (async () => {
       try {
-        const config = await getJSON<BulkTaggingConfig>("camie/config", signal);
+        const config = await getJSON<BulkTaggingConfig>(
+          "image/visual-similarity/camie/config",
+          signal
+        );
+        const lookup = availableBulkTaggingSources(config).useBooru
+          ? getJSON<PublicBooruSource[]>("booru-browser/sources", signal).then(
+              (sources) =>
+                usableLookupSiteCount(config.booruLookupSources, sources),
+              () => 0
+            )
+          : Promise.resolve(0);
         const models = config.bulkTaggingEnabled
-          ? await Promise.all([
+          ? Promise.all([
               pixaiEnabled
                 ? installed("pixai/status", signal)
                 : Promise.resolve(false),
               installed("camie/status", signal),
               installed("status", signal),
             ])
-          : [false, false, false];
+          : Promise.resolve([false, false, false]);
+        const [lookupSites, [pixai, camie, eva02]] = await Promise.all([
+          lookup,
+          models,
+        ]);
         if (signal.aborted) return;
-        const [pixai, camie, eva02] = models;
         setState({
           kind: "ready",
           config,
           sources: defaultBulkTaggingSources(
             { ...config, pixaiEnabled },
-            { pixai, camie, eva02 }
+            { pixai, camie, eva02 },
+            lookupSites
           ),
         });
       } catch (error) {
@@ -146,6 +166,11 @@ export const GenerateImageTaggingSetting: React.FC<{
       {message("setup_link")}
     </Link>
   );
+  // Say why no model runs when bulk model tagging is off.
+  const modelsOff =
+    state.kind === "ready" && !state.config.bulkTaggingEnabled ? (
+      <>{message("models_off")} </>
+    ) : null;
   let subHeading: React.ReactNode;
   if (state.kind === "checking") {
     subHeading = message("checking");
@@ -154,7 +179,8 @@ export const GenerateImageTaggingSetting: React.FC<{
   } else if (!tagging.available) {
     subHeading = (
       <>
-        {message("generate_none")} {setupLink}
+        {message("generate_none")} {modelsOff}
+        {setupLink}
       </>
     );
   } else {
@@ -174,6 +200,7 @@ export const GenerateImageTaggingSetting: React.FC<{
           count: tagging.count,
           sources: intl.formatList(sources),
         })}{" "}
+        {modelsOff}
         {setupLink}
       </>
     );

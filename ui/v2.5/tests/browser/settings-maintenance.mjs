@@ -119,6 +119,16 @@ async function checkGenerateTagging(page) {
     limit: 40,
   };
   let installed = { camie: true, eva02: false };
+  // Enabled Booru sources: the default MD5 site Danbooru is usable.
+  let sources = [
+    {
+      id: "danbooru",
+      name: "Danbooru",
+      engine: "danbooru",
+      url: "https://danbooru.donmai.us",
+      credentialsConfigured: false,
+    },
+  ];
   const generated = [];
   const bulk = [];
   const statusReads = [];
@@ -143,6 +153,9 @@ async function checkGenerateTagging(page) {
       json: { installed: installed[model], workerOK: true },
     });
   });
+  await page.route("**/booru-browser/sources", (route) =>
+    route.fulfill({ json: sources })
+  );
   const dialog = page.getByRole("dialog");
   const toggle = page.locator("#image-tagging-task");
   const row = page.locator(".setting").filter({ has: toggle });
@@ -162,6 +175,9 @@ async function checkGenerateTagging(page) {
     .getByText(
       "Tags the selected Image in one job with the saved tagging settings (filename metadata and MD5 lookup), without per-Image review."
     )
+    .waitFor();
+  await row
+    .getByText(/only when bulk model tagging is on in tagging setup/)
     .waitFor();
   assert.equal(await toggle.isChecked(), false, "Off on every open");
   assert.deepEqual(statusReads, [], "Models are not checked while off");
@@ -183,6 +199,22 @@ async function checkGenerateTagging(page) {
   assert.equal(bulk[0].threshold, 0.5);
   assert.equal(bulk[0].limit, 40);
   await page.getByText(/Started Image Tagging for 1 Image/).waitFor();
+
+  // MD5 lookup with no usable chosen site stays off instead of failing the job.
+  sources = [];
+  await open("7");
+  await row
+    .getByText(/the saved tagging settings \(filename metadata\), without/)
+    .waitFor();
+  sources = [
+    {
+      id: "danbooru",
+      name: "Danbooru",
+      engine: "danbooru",
+      url: "https://danbooru.donmai.us",
+      credentialsConfigured: false,
+    },
+  ];
 
   // Models on: only the installed ones run.
   tagging = { ...tagging, bulkTaggingEnabled: true };
@@ -231,6 +263,7 @@ async function checkGenerateTagging(page) {
     });
   await page.unroute("**/graphql");
   await page.unroute("**/image/visual-similarity/**");
+  await page.unroute("**/booru-browser/sources");
 }
 async function checkUploadRecovery(page) {
   // The native metadata selectors use StashService's HTTP client rather than

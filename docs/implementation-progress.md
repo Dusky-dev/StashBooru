@@ -5,15 +5,19 @@
 - Generate (Image selection) shows an **Image Tagging** `BooleanSetting`
   instead of the button that opened the review chooser. Off on each open.
   On Generate it POSTs the existing `bulk-tag` job after the native job:
-  filename when on, MD5 lookup when sites are set, models only with bulk
-  model tagging on and the worker reporting them installed (statuses read
-  only then); all four categories, post links, saved thresholds/limit. The
-  row lists the sources; no source → disabled with the setup link.
+  filename when on, MD5 lookup when a chosen site is usable (same rule as
+  the server, so no 409), models only with bulk model tagging on and the
+  worker reporting them installed; all four categories, post links, saved
+  thresholds/limit. The row lists the sources and says when models are off;
+  no source → disabled with the setup link. Upload's "Use tagging defaults"
+  still runs Camie without the bulk opt-in (owner to decide).
 - Server: `bulk-tag` accepts 1–20000 IDs (was 2); the selection chooser
   still opens only for 2+. `BatchImageMetadataDialog` removed.
-- Checks: `go test ./internal/api -run Bulk`; `pnpm run validate` (152);
-  `settings-maintenance` (new Generate fixture: off/one Image/models/none)
-  and `metadata-review` browser suites, desktop+mobile.
+- Checks: `go test ./internal/api -run Bulk` (one-Image job path);
+  `pnpm run validate` (153); `settings-maintenance` (new Generate fixture:
+  off/one Image/no usable MD5 site/models/none) and `metadata-review`
+  browser suites, desktop+mobile. Settings CI now also runs on Tagging and
+  GenerateDialog changes.
 - Not verified: a real tagging job or model worker.
 
 ## StashBooru 1.30.0: owner-approved navbar, scan refresh, Tag button — 2026-12-08
