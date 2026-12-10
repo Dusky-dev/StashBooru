@@ -7,6 +7,8 @@ import {
   bulkTaggingRequest,
   bulkPixaiThreshold,
   defaultBulkTaggingCategories,
+  defaultBulkTaggingSources,
+  generateTaggingImageIDs,
   initialBulkTaggingSources,
   taggingActionKind,
 } from "../src/components/Tagging/bulkTaggingPolicy.ts";
@@ -238,4 +240,69 @@ test("the tagging action is named after the selected media", () => {
   assert.equal(taggingActionKind([image], "IMAGE"), "image");
   assert.equal(taggingActionKind([video], "IMAGE"), "video");
   assert.equal(taggingActionKind([image, video], "IMAGE"), "mixed");
+});
+
+test("Generate's tagging switch runs every source the settings turn on", () => {
+  const none = { pixai: false, camie: false, eva02: false };
+  const all = { pixai: true, camie: true, eva02: true };
+  // Filename and MD5 lookup need no opt-in; the default sites count as on.
+  assert.deepEqual(
+    defaultBulkTaggingSources(
+      { bulkTaggingEnabled: false, filenameEnabled: true },
+      all
+    ),
+    {
+      useFilename: true,
+      useBooru: true,
+      usePixai: false,
+      useCamie: false,
+      useEva02: false,
+    }
+  );
+  // Models need bulk model tagging and an installed model; PixAI also its
+  // Experimental switch.
+  assert.deepEqual(
+    defaultBulkTaggingSources(
+      {
+        bulkTaggingEnabled: true,
+        filenameEnabled: false,
+        booruLookupSources: [],
+      },
+      { pixai: true, camie: true, eva02: false }
+    ),
+    {
+      useFilename: false,
+      useBooru: false,
+      usePixai: false,
+      useCamie: true,
+      useEva02: false,
+    }
+  );
+  assert.deepEqual(
+    defaultBulkTaggingSources(
+      {
+        bulkTaggingEnabled: true,
+        filenameEnabled: false,
+        booruLookupSources: [],
+        pixaiEnabled: true,
+      },
+      none
+    ),
+    {
+      useFilename: false,
+      useBooru: false,
+      usePixai: false,
+      useCamie: false,
+      useEva02: false,
+    }
+  );
+});
+
+test("Generate tags any explicit Image selection, even one Image", () => {
+  assert.deepEqual(generateTaggingImageIDs(["7"]), [7]);
+  assert.deepEqual(generateTaggingImageIDs(["1", "1200"]), [1, 1200]);
+  assert.equal(generateTaggingImageIDs([]), undefined);
+  assert.equal(generateTaggingImageIDs(["0"]), undefined);
+  assert.equal(generateTaggingImageIDs(["1", "x"]), undefined);
+  assert.equal(generateTaggingImageIDs(["99999999999999999999"]), undefined);
 });

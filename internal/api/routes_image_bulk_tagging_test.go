@@ -109,12 +109,19 @@ func TestBulkRequestFilenameOnlyNeedsNoModelOptIn(t *testing.T) {
 	if _, err := validateBulkImageTagRequest(&noSource, config, 0); err == nil {
 		t.Fatal("a request without any source must be rejected")
 	}
+	// Generate's Image tagging switch may tag a single selected Image.
 	single := base()
 	single.UseFilename = true
 	single.ImageIDs = []int{1}
 	config.FilenameEnabled = true
-	if _, err := validateBulkImageTagRequest(&single, config, 0); err == nil {
-		t.Fatal("a single Image must use individual review")
+	if _, err := validateBulkImageTagRequest(&single, config, 0); err != nil {
+		t.Fatalf("a single explicit Image must be accepted: %v", err)
+	}
+	empty := base()
+	empty.UseFilename = true
+	empty.ImageIDs = nil
+	if _, err := validateBulkImageTagRequest(&empty, config, 0); err == nil {
+		t.Fatal("a request without Image IDs must be rejected")
 	}
 }
 

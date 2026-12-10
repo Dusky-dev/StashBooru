@@ -17,6 +17,10 @@ export interface BulkTaggingConfig {
   booruLookupSources?: string[] | null;
 }
 
+export interface BulkTaggingJobResponse {
+  jobID: number;
+}
+
 export interface BulkTaggingCategories {
   applyCharacters: boolean;
   applyArtist: boolean;
@@ -73,6 +77,43 @@ export function initialBulkTaggingSources(
     useCamie: false,
     useEva02: false,
   };
+}
+
+/** Which inference models answer as installed on their worker. */
+export interface InstalledBulkTaggers {
+  pixai: boolean;
+  camie: boolean;
+  eva02: boolean;
+}
+
+/**
+ * Generate's Image tagging switch runs every source the saved tagging
+ * settings turn on. A model runs only when bulk model tagging is on and its
+ * worker reports it installed, so a missing model never fails the job.
+ */
+export function defaultBulkTaggingSources(
+  config: SourceConfig,
+  installed: InstalledBulkTaggers
+): BulkTaggingSources {
+  const available = availableBulkTaggingSources(config);
+  return {
+    useFilename: available.useFilename,
+    useBooru: available.useBooru,
+    usePixai: available.usePixai && installed.pixai,
+    useCamie: available.useCamie && installed.camie,
+    useEva02: available.useEva02 && installed.eva02,
+  };
+}
+
+/** Generate tags any explicit Image selection, including a single Image. */
+export function generateTaggingImageIDs(
+  ids: readonly string[]
+): number[] | undefined {
+  if (!ids.length || ids.some((id) => !/^[1-9]\d*$/.test(id))) {
+    return undefined;
+  }
+  const parsed = ids.map(Number);
+  return parsed.every(Number.isSafeInteger) ? parsed : undefined;
 }
 
 /** Keep only the sources the settings allow, so a stale choice is never sent. */

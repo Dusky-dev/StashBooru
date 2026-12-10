@@ -15,6 +15,7 @@ import { CopyrightDetailsPanel } from "../../../src/components/Tags/Copyrights";
 import { IntlProvider } from "react-intl";
 import { Settings } from "../../../src/components/Settings/Settings";
 import { MediaUploadDialog } from "../../../src/components/Shared/MediaUploadDialog";
+import { GenerateDialog } from "../../../src/components/Dialogs/GenerateDialog";
 import ImageDuplicates from "../../../src/components/ImageDuplicates/ImageDuplicates";
 import { ConfigurationProvider } from "../../../src/hooks/Config";
 import { ToastProvider } from "../../../src/hooks/Toast";
@@ -242,6 +243,21 @@ function UploadFixture() {
   );
 }
 
+// Generate from an Image selection (?ids=1,2), as the Images list opens it.
+function GenerateFixture() {
+  const ids = new URLSearchParams(useLocation().search).get("ids") ?? "";
+  const [open, setOpen] = useState(true);
+  return open ? (
+    <GenerateDialog
+      type="image"
+      selectedIds={ids.split(",")}
+      onClose={() => setOpen(false)}
+    />
+  ) : (
+    <p>Generate closed</p>
+  );
+}
+
 ReactDOM.render(
   <ApolloProvider client={client}>
     <BrowserRouter
@@ -270,6 +286,9 @@ ReactDOM.render(
                   </Route>
                   <Route exact path="/upload-recovery">
                     <UploadFixture />
+                  </Route>
+                  <Route exact path="/generate-tagging">
+                    <GenerateFixture />
                   </Route>
                   <Route>
                     <Settings />
