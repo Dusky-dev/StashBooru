@@ -18,7 +18,7 @@ import { messages } from "./messages";
 // Mounts the Duplicates page with the Stacking tab on or off (?stacking=).
 // The test answers the clusters route; GraphQL reads made by the stack
 // dialog are recorded here and answered with no Image.
-const requested: { operation: string; id?: string }[] = [];
+const requested: { operation: string; id?: string; ids?: string[] }[] = [];
 Object.assign(window, { stackingFixture: { requested } });
 const client = new ApolloClient({
   cache: new InMemoryCache(),
@@ -28,6 +28,7 @@ const client = new ApolloClient({
         requested.push({
           operation: operation.operationName,
           id: operation.variables.id as string | undefined,
+          ids: operation.variables.ids as string[] | undefined,
         });
         observer.next({ data: { findImage: null, findScene: null } });
         observer.complete();
@@ -36,7 +37,9 @@ const client = new ApolloClient({
 });
 const enabled = new URLSearchParams(location.search).get("stacking") === "on";
 const configuration = {
+  general: {},
   interface: {},
+  defaults: { deleteFile: false, deleteGenerated: true },
   ui: { stackingEnabled: enabled },
 } as unknown as GQL.ConfigDataFragment;
 ReactDOM.render(

@@ -1,3 +1,21 @@
+## StashBooru 1.34.0: Stacking closest member, compare, delete — 2026-12-10
+
+- Baseline: `develop` `3fe09b6` (#457, 1.33.1). Owner: Stacking shows several
+  Images of a stack instead of the closest match; no zoom to compare; add
+  a delete button.
+- Server: `annotateStackingClusters` keeps, per existing stack, the member
+  closest to a member outside it (`stackingCloseness`: pHash Hamming via new
+  `sqlite.ImagePHashes`, or EVA02 cosine from the loaded vectors); IDs and
+  the preferred member follow.
+- UI: Image click / **Compare full size** opens `DuplicateComparison` with a
+  `stacking` variant (Include picks, own title/footer); per-Image **Delete**
+  opens the native `DeleteImagesDialog`, then the Image leaves its group.
+- Checks: `go test ./internal/api -run 'Stacking|SimilarityCluster'`,
+  `./pkg/sqlite -run PHash`; `pnpm run validate`; `stacking` suite
+  (compare, zoom, delete) desktop+mobile. `stacking-flow` (real server,
+  now expects one stack member) runs in CI only.
+- Not verified: a real library with large stacks.
+
 ## StashBooru 1.33.1: Copyrights menu switch, Tasks text — 2026-12-10
 
 - Baseline: `develop` `b63dba3` (1.33.0). Owner: "fix the copyrights hidden

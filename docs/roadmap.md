@@ -58,6 +58,9 @@ through code or fixtures.
 
 ## Done
 
+- 1.34.0 (2026-12-10, owner): Stacking shows each stack by its closest
+  member, compares full size with zoom, and deletes single Images.
+
 - 1.33.1 (2026-12-10): Copyrights has its own Menu items switch (saved
   menus showing Tags keep it once); Settings › Tasks Character merge and
   media backup text moved to `react-intl` (row 2).

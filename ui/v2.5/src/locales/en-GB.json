@@ -2205,7 +2205,7 @@
   "stacking_review": {
     "tab_duplicates": "Duplicates",
     "tab_stacking": "Stacking",
-    "intro": "Group similar Images into stacks. Nothing is deleted here. Images already in a stack are marked, and a group whose Images are all in one stack is not shown.",
+    "intro": "Group similar Images into stacks. Images already in a stack are marked, and each stack is shown by its Image closest to the rest of the group; a group whose Images are all in one stack is not shown. Click an Image to compare it full size. Delete removes one Image after you confirm.",
     "group": "Group {number}",
     "group_size": "{count, plural, one {# similar Image} other {# similar Images}}",
     "score": "{score}% similar",
@@ -2223,11 +2223,18 @@
     "picked": "{count, plural, =0 {No unstacked Images included} one {# unstacked Image included} other {# unstacked Images included}}",
     "too_many": "A stack holds at most {max} Images.",
     "create": "Create stack from included",
+    "compare": "Compare full size",
+    "compare_help": "Compare full-size Images with zoom",
+    "compare_image": "Compare Image {id}",
+    "compare_title": "Compare similar Images",
+    "compare_footer": "Comparing changes nothing. The Include boxes only choose what goes into a stack.",
+    "compare_close": "Back to groups",
+    "delete_image": "Delete Image {id}",
     "experimental": {
       "title": "Stacking",
       "description": "A Stacking tab on the Duplicates page that groups similar Images into stacks, including stacks that already exist. Off by default while experimental.",
       "enable": "Enable the Stacking tab",
-      "enable_help": "Shows a Stacking tab beside Duplicates. It only creates stacks or adds Images to an existing one; it never deletes Images, merges stacks or downloads a model."
+      "enable_help": "Shows a Stacking tab beside Duplicates. It creates stacks or adds Images to an existing one, and can delete a single Image after you confirm; it never merges stacks or downloads a model."
     }
   },
   "navbar_utility": {

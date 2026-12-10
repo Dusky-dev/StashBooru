@@ -128,6 +128,8 @@ async function check(viewport, label) {
   await group.first().waitFor();
   assert.equal(await group.count(), 1);
   assert.equal(await group.locator(".duplicate-review-image").count(), 3);
+  // Each Image has its own Delete (asks first); there is no group removal.
+  assert.equal(await group.locator(".stacking-review-delete").count(), 3);
   assert.equal(await page.locator(".btn-danger").count(), 0);
 
   // Leave the third out and create a stack from the first two.
@@ -143,10 +145,12 @@ async function check(viewport, label) {
     () => document.querySelectorAll(".stacking-review-group").length === 0
   );
 
-  // A new search offers the existing stack to the third Image.
+  // A new search offers the existing stack to the third Image, shown by
+  // its one member closest to the third.
   await page.getByRole("button", { name: "Find similar images" }).click();
   await group.first().waitFor();
-  assert.equal(await group.getByText(/^In stack /).count(), 2);
+  assert.equal(await group.getByText(/^In stack /).count(), 1);
+  assert.equal(await group.locator(".duplicate-review-image").count(), 2);
   await group
     .getByRole("button", { name: "Add included Images to this stack" })
     .click();

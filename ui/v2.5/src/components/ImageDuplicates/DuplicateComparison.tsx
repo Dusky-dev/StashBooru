@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Button, Form, Modal, Spinner } from "react-bootstrap";
+import { FormattedMessage, useIntl } from "react-intl";
 import { Link } from "react-router-dom";
 
 import * as GQL from "src/core/generated-graphql";
@@ -23,6 +24,8 @@ interface IProps {
   keptIDs: number[];
   onToggleKeep: (imageID: number) => void;
   onClose: () => void;
+  /** Stacking: the checkbox includes an Image in the stack, nothing is removed. */
+  stacking?: boolean;
 }
 
 function comparisonImage(image?: ILightboxImage): ILightboxImage | undefined {
@@ -42,7 +45,9 @@ export function DuplicateComparison({
   keptIDs,
   onToggleKeep,
   onClose,
+  stacking = false,
 }: IProps) {
+  const intl = useIntl();
   const initialPair = duplicateComparisonPair(group, initialImageID);
   const [referenceID, setReferenceID] = useState(initialPair.referenceID);
   const [selectedID, setSelectedID] = useState(initialPair.selectedID);
@@ -141,7 +146,13 @@ export function DuplicateComparison({
       dialogClassName="duplicate-review-preview-modal"
     >
       <Modal.Header closeButton>
-        <Modal.Title>Compare duplicates</Modal.Title>
+        <Modal.Title>
+          {stacking ? (
+            <FormattedMessage id="stacking_review.compare_title" />
+          ) : (
+            "Compare duplicates"
+          )}
+        </Modal.Title>
       </Modal.Header>
       <Modal.Body className="duplicate-compare-body">
         <div className="duplicate-compare-toolbar">
@@ -299,9 +310,11 @@ export function DuplicateComparison({
                     type="checkbox"
                     id={"compare-keep-" + index}
                     label={
-                      keptIDs.includes(member.id)
-                        ? "Keep"
-                        : "Marked for removal"
+                      stacking
+                        ? intl.formatMessage({ id: "stacking_review.include" })
+                        : keptIDs.includes(member.id)
+                          ? "Keep"
+                          : "Marked for removal"
                     }
                     checked={keptIDs.includes(member.id)}
                     onChange={() => onToggleKeep(member.id)}
@@ -336,7 +349,12 @@ export function DuplicateComparison({
               />
               <span>
                 #{member.id}
-                {keptIDs.includes(member.id) ? " · Keep" : ""}
+                {keptIDs.includes(member.id)
+                  ? stacking
+                    ? " · " +
+                      intl.formatMessage({ id: "stacking_review.include" })
+                    : " · Keep"
+                  : ""}
               </span>
             </button>
           ))}
@@ -344,10 +362,18 @@ export function DuplicateComparison({
       </Modal.Body>
       <Modal.Footer>
         <span className="text-muted mr-auto">
-          No files are changed by comparing or choosing what to keep.
+          {stacking ? (
+            <FormattedMessage id="stacking_review.compare_footer" />
+          ) : (
+            "No files are changed by comparing or choosing what to keep."
+          )}
         </span>
         <Button variant="secondary" onClick={onClose}>
-          Back to duplicate groups
+          {stacking ? (
+            <FormattedMessage id="stacking_review.compare_close" />
+          ) : (
+            "Back to duplicate groups"
+          )}
         </Button>
       </Modal.Footer>
     </Modal>

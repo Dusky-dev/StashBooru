@@ -248,6 +248,7 @@ func (rs imageRoutes) ImageSimilarityClusters(w http.ResponseWriter, r *http.Req
 	var clusterIDs [][]int
 	var clusterScores []float64
 	var indexedImages int
+	var vectors []sqlite.ImageEmbeddingVector
 	if method == "phash" {
 		// Uses only primary-file pHashes and the existing BK-tree. No EVA02
 		// worker, model or 1024-dimensional embedding is needed.
@@ -262,7 +263,6 @@ func (rs imageRoutes) ImageSimilarityClusters(w http.ResponseWriter, r *http.Req
 	} else {
 		// Snapshot live vectors and release the database during the CPU-bound
 		// approximate candidate search.
-		var vectors []sqlite.ImageEmbeddingVector
 		if err := repository.WithReadTxn(r.Context(), func(ctx context.Context) error {
 			var readErr error
 			vectors, readErr = sqlite.VisualEmbeddings.ImageEmbeddingVectors(ctx)
@@ -355,7 +355,11 @@ func (rs imageRoutes) ImageSimilarityClusters(w http.ResponseWriter, r *http.Req
 			if stackErr != nil {
 				return stackErr
 			}
-			clusters = annotateStackingClusters(clusters, stacks, clusterScores != nil)
+			closeness, closenessErr := stackingCloseness(ctx, method, memberIDs, vectors)
+			if closenessErr != nil {
+				return closenessErr
+			}
+			clusters = annotateStackingClusters(clusters, stacks, clusterScores != nil, closeness)
 		}
 		response.Clusters = clusters
 		return nil

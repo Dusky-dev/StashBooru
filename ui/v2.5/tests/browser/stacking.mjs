@@ -5,7 +5,8 @@ import { createServer } from "vite";
 
 // Duplicates page Stacking tab (experimental): hidden while off, asks for
 // stacks only on its tab, shows existing stacks, passes only the included
-// members to the stack dialog, and has no delete path.
+// members to the stack dialog, compares full size with zoom, and deletes one
+// Image only through the native delete dialog.
 const engines = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const root = path.resolve(import.meta.dirname, "../..");
 const server = await createServer({
@@ -121,12 +122,13 @@ try {
     await first.getByText("Pair").waitFor();
     await first.getByText("In stack 7").waitFor();
     await first.getByText("97% similar").waitFor();
-    // No delete path on this tab.
-    assert.equal(await page.locator(".btn-danger").count(), 0);
+    // No Duplicates removal review here; each Image has its own Delete.
     assert.equal(
       await page.getByRole("button", { name: "Review removal" }).count(),
       0
     );
+    assert.equal(await first.locator(".stacking-review-delete").count(), 3);
+
     if (shots) await page.screenshot({ path: `${shots}/stacking-${name}.png` });
 
     // Leave Image 2 out, then add the rest to the existing stack: the dialog
@@ -162,6 +164,36 @@ try {
       .click();
     assert.equal(await groups.count(), 1);
 
+    // Clicking an Image compares full size with zoom; its Include box is
+    // the card's own pick.
+    await first.getByRole("button", { name: "Compare Image 2" }).click();
+    const compare = page.locator(".modal");
+    await compare.getByText("Compare similar Images").waitFor();
+    await compare.getByRole("button", { name: "Zoom in" }).click();
+    await compare.getByText("150%").waitFor();
+    assert.ok(await compare.getByRole("checkbox").first().isChecked());
+    await compare.getByRole("button", { name: "Back to groups" }).click();
+    await compare.waitFor({ state: "detached" });
+    await page.evaluate(() => {
+      window.stackingFixture.requested.length = 0;
+    });
+    // Delete asks first, then removes only that Image from its group.
+    await first.getByRole("button", { name: "Delete Image 2" }).click();
+    const confirm = page.locator(".modal");
+    await confirm.getByRole("button", { name: "Delete" }).click();
+    await confirm.waitFor({ state: "detached" });
+    const destroyed = await page.evaluate(() =>
+      window.stackingFixture.requested.filter(
+        (r) => r.operation === "ImagesDestroy"
+      )
+    );
+    assert.deepEqual(
+      destroyed.map((r) => r.ids),
+      [["2"]]
+    );
+    assert.equal(await first.getByText("Image 2", { exact: true }).count(), 0);
+    assert.equal(await first.locator(".stacking-review-delete").count(), 2);
+
     // Duplicates tab: its own request, no stacks, its own keep/remove picks.
     await page.click("#duplicate-view-duplicates");
     await page
@@ -174,7 +206,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
-      `${name}: Stacking tab gating, stacks, picks, no delete passed`
+      `${name}: Stacking tab gating, stacks, picks, compare, delete passed`
     );
   }
 } finally {
