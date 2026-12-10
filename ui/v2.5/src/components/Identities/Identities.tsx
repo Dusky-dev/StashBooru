@@ -247,6 +247,18 @@ export default function Identities() {
   }
   function connected(group: IdentityGroup, name: string, entityID: number) {
     setOther(undefined);
+    // The last card of a page is gone but other names remain: show them.
+    if (
+      groups &&
+      groups.total > 1 &&
+      groups.groups.every((item) => item === group)
+    ) {
+      if (groups.next) setEpoch((value) => value + 1);
+      else if (params.has("after"))
+        navigate(
+          params.get("q") ? { kind, q: params.get("q") ?? "" } : { kind }
+        );
+    }
     setGroups((old) =>
       old
         ? {

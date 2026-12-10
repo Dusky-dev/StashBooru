@@ -136,7 +136,9 @@ func (rs booruBrowserRoutes) IdentityGroups(w http.ResponseWriter, r *http.Reque
 			next = groups[len(groups)-1].sortKey
 		}
 		for _, group := range groups {
-			if group.Key == "" {
+			if group.Key == "" || len(group.Key) > 200 {
+				// Unnamed accounts, and keys that lowercasing made longer
+				// than a name may be, get no suggestion.
 				continue
 			}
 			ids := make([]int64, len(group.Rows))

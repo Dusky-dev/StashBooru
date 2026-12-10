@@ -72,6 +72,8 @@ try {
       entityName: "",
       context: "",
     }));
+    // Groups per page in the fixture; one shows paging after a Connect.
+    let groupPage = 25;
     let rejected = false,
       failNext = false,
       mutations = [];
@@ -200,7 +202,14 @@ try {
           group.rows.push(row);
           byKey.set(key || `#${row.id}`, group);
         }
-        const groups = [...byKey.values()].map((group) =>
+        const sortKey = (group) =>
+          group.key ? `0${group.key}` : `1${group.rows[0].id}`;
+        const all = [...byKey.values()]
+          .sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1))
+          .filter(
+            (group) => !q.get("after") || sortKey(group) > q.get("after")
+          );
+        const groups = all.slice(0, groupPage).map((group) =>
           group.key !== canonical.toLowerCase()
             ? group
             : rejected
@@ -214,8 +223,8 @@ try {
         );
         return reply(route, {
           groups,
-          next: "",
-          total: groups.length,
+          next: all.length > groupPage ? sortKey(groups.at(-1)) : "",
+          total: byKey.size,
           truncated: false,
         });
       }
@@ -410,6 +419,39 @@ try {
     await page
       .getByText("Every Artist site name is connected.", { exact: false })
       .waitFor();
+    // Connecting the last card of a page shows the next page's names.
+    groupPage = 1;
+    rows.push(
+      {
+        ...rows[0],
+        id: "6",
+        target: "alpha_one",
+        label: "alpha_one",
+        entityID: 0,
+        entityName: "",
+        version: 1,
+      },
+      {
+        ...rows[0],
+        id: "7",
+        target: "beta_two",
+        label: "beta_two",
+        entityID: 0,
+        entityName: "",
+        version: 1,
+      }
+    );
+    await page.reload();
+    await groups.getByRole("heading", { name: "alpha one" }).waitFor();
+    assert.equal(await groups.count(), 1);
+    await groups.getByRole("button", { name: "Create Artist" }).click();
+    await groups.getByRole("heading", { name: "beta two" }).waitFor();
+    await groups.getByRole("button", { name: "Create Artist" }).click();
+    await page
+      .getByText("Every Artist site name is connected.", { exact: false })
+      .waitFor();
+    rows.splice(-2, 2);
+    groupPage = 25;
     for (const row of rows) {
       row.entityID = 0;
       row.entityName = "";
