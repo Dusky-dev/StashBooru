@@ -17,6 +17,10 @@ export interface BulkTaggingConfig {
   booruLookupSources?: string[] | null;
 }
 
+export interface BulkTaggingJobResponse {
+  jobID: number;
+}
+
 export interface BulkTaggingCategories {
   applyCharacters: boolean;
   applyArtist: boolean;
@@ -73,6 +77,94 @@ export function initialBulkTaggingSources(
     useCamie: false,
     useEva02: false,
   };
+}
+
+/** A Booru browser source as the sources list returns it (enabled only). */
+export interface PublicBooruSource {
+  id: string;
+  name: string;
+  engine: string;
+  url: string;
+  credentialsConfigured: boolean;
+}
+
+// Keep in step with booruEngineSupportsMD5 and defaultBooruLookupSources
+// on the server.
+export const md5Engines = new Set(["danbooru", "gelbooru", "moebooru", "e621"]);
+export const defaultBooruLookupSources = [
+  "danbooru",
+  "gelbooru",
+  "yandere",
+  "konachan",
+  "safebooru",
+];
+
+/** Rule34's MD5 lookup needs its API key and user ID. */
+export function needsKey(source: PublicBooruSource) {
+  try {
+    const host = new URL(source.url).hostname;
+    return (
+      source.engine === "gelbooru" &&
+      (host === "rule34.xxx" || host.endsWith(".rule34.xxx")) &&
+      !source.credentialsConfigured
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * How many chosen MD5 lookup sites the server can ask: enabled, able to
+ * search by MD5 and not missing a needed key. Zero turns lookup off.
+ */
+export function usableLookupSiteCount(
+  chosen: string[] | null | undefined,
+  sources: readonly PublicBooruSource[]
+) {
+  const byID = new Map(sources.map((source) => [source.id, source]));
+  return (chosen ?? defaultBooruLookupSources).filter((id) => {
+    const source = byID.get(id);
+    return source && md5Engines.has(source.engine) && !needsKey(source);
+  }).length;
+}
+
+/** Which inference models answer as installed on their worker. */
+export interface InstalledBulkTaggers {
+  pixai: boolean;
+  camie: boolean;
+  eva02: boolean;
+}
+
+/**
+ * Generate's Image tagging switch runs every source the saved tagging
+ * settings turn on. MD5 lookup runs only when a chosen site is usable, and a
+ * model only when bulk model tagging is on and its worker reports it
+ * installed, so neither fails the whole job.
+ */
+export function defaultBulkTaggingSources(
+  config: SourceConfig,
+  installed: InstalledBulkTaggers,
+  lookupSites: number
+): BulkTaggingSources {
+  const available = availableBulkTaggingSources(config);
+  return {
+    useFilename: available.useFilename,
+    useBooru: available.useBooru && lookupSites > 0,
+    usePixai: available.usePixai && installed.pixai,
+    useCamie: available.useCamie && installed.camie,
+    useEva02: available.useEva02 && installed.eva02,
+  };
+}
+
+/** Generate tags any explicit Image selection, including a single Image. */
+export function generateTaggingImageIDs(
+  ids: readonly string[]
+): number[] | undefined {
+  if (!ids.length || ids.some((id) => !/^[1-9]\d*$/.test(id))) {
+    return undefined;
+  }
+  const parsed = ids.map(Number);
+  return parsed.every(Number.isSafeInteger) ? parsed : undefined;
 }
 
 /** Keep only the sources the settings allow, so a stale choice is never sent. */

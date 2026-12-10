@@ -31,7 +31,11 @@ const server = await createServer({
       configureServer(vite) {
         vite.middlewares.use((req, _res, next) => {
           const pathname = req.url?.split("?")[0];
-          if (pathname === "/settings" || pathname === "/upload-recovery") {
+          if (
+            pathname === "/settings" ||
+            pathname === "/upload-recovery" ||
+            pathname === "/generate-tagging"
+          ) {
             req.url = `/tests/browser/fixtures/settings-maintenance.html${req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : ""}`;
           }
           next();
@@ -103,6 +107,163 @@ async function openSettingsGroups(page) {
     ".tab-pane.active details.settings-disclosure:not([open]) > summary"
   );
   while ((await closed.count()) > 0) await closed.first().click();
+}
+// Generate's Image tagging switch: off on every open, lists the sources the
+// saved tagging settings turn on, and starts one bulk job with them.
+async function checkGenerateTagging(page) {
+  let tagging = {
+    bulkTaggingEnabled: false,
+    filenameEnabled: true,
+    threshold: 0.5,
+    eva02Threshold: 0.35,
+    limit: 40,
+  };
+  let installed = { camie: true, eva02: false };
+  // Enabled Booru sources: the default MD5 site Danbooru is usable.
+  let sources = [
+    {
+      id: "danbooru",
+      name: "Danbooru",
+      engine: "danbooru",
+      url: "https://danbooru.donmai.us",
+      credentialsConfigured: false,
+    },
+  ];
+  const generated = [];
+  const bulk = [];
+  const statusReads = [];
+  await page.route("**/graphql", (route) => {
+    const body = route.request().postDataJSON();
+    if (body?.operationName !== "MetadataGenerate") return route.fallback();
+    generated.push(body.variables.input);
+    return route.fulfill({ json: { data: { metadataGenerate: "31" } } });
+  });
+  await page.route("**/image/visual-similarity/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    const path = pathname.replace(/^.*\/image\/visual-similarity\//, "");
+    if (path === "camie/config") return route.fulfill({ json: tagging });
+    if (path === "bulk-tag") {
+      bulk.push(route.request().postDataJSON());
+      return route.fulfill({ json: { jobID: 32 } });
+    }
+    const model = { "camie/status": "camie", status: "eva02" }[path];
+    assert.ok(model, `Unexpected tagging request ${path}`);
+    statusReads.push(model);
+    return route.fulfill({
+      json: { installed: installed[model], workerOK: true },
+    });
+  });
+  await page.route("**/booru-browser/sources", (route) =>
+    route.fulfill({ json: sources })
+  );
+  const dialog = page.getByRole("dialog");
+  const toggle = page.locator("#image-tagging-task");
+  const row = page.locator(".setting").filter({ has: toggle });
+  async function open(ids) {
+    await page.goto(`${baseURL}/generate-tagging?ids=${ids}`);
+    await dialog.waitFor();
+    await row.getByText(/saved tagging settings/).waitFor();
+  }
+  async function generate() {
+    await dialog.getByRole("button", { name: "Generate", exact: true }).click();
+    await page.getByText("Generate closed", { exact: true }).waitFor();
+  }
+
+  // One Image, models off: filename metadata and MD5 lookup; no model check.
+  await open("7");
+  await row
+    .getByText(
+      "Tags the selected Image in one job with the saved tagging settings (filename metadata and MD5 lookup), without per-Image review."
+    )
+    .waitFor();
+  await row
+    .getByText(/only when bulk model tagging is on in tagging setup/)
+    .waitFor();
+  assert.equal(await toggle.isChecked(), false, "Off on every open");
+  assert.deepEqual(statusReads, [], "Models are not checked while off");
+  await generate();
+  assert.equal(generated.length, 1);
+  assert.deepEqual(generated[0].imageIDs, ["7"]);
+  assert.equal(bulk.length, 0, "Off starts no tagging job");
+
+  await open("7");
+  await toggle.click();
+  assert.equal(await toggle.isChecked(), true);
+  await generate();
+  assert.equal(bulk.length, 1);
+  assert.deepEqual(bulk[0].imageIDs, [7]);
+  assert.equal(bulk[0].useFilename, true);
+  assert.equal(bulk[0].useBooru, true);
+  assert.equal(bulk[0].addPostLinks, true);
+  assert.equal(bulk[0].useCamie, false);
+  assert.equal(bulk[0].threshold, 0.5);
+  assert.equal(bulk[0].limit, 40);
+  await page.getByText(/Started Image Tagging for 1 Image/).waitFor();
+
+  // MD5 lookup with no usable chosen site stays off instead of failing the job.
+  sources = [];
+  await open("7");
+  await row
+    .getByText(/the saved tagging settings \(filename metadata\), without/)
+    .waitFor();
+  sources = [
+    {
+      id: "danbooru",
+      name: "Danbooru",
+      engine: "danbooru",
+      url: "https://danbooru.donmai.us",
+      credentialsConfigured: false,
+    },
+  ];
+
+  // Models on: only the installed ones run.
+  tagging = { ...tagging, bulkTaggingEnabled: true };
+  await open("7,8");
+  await row
+    .getByText(
+      /the 2 selected Images .*\(filename metadata, MD5 lookup and Camie\)/
+    )
+    .waitFor();
+  await toggle.click();
+  await generate();
+  assert.equal(bulk.length, 2);
+  assert.deepEqual(bulk[1].imageIDs, [7, 8]);
+  assert.equal(bulk[1].useCamie, true);
+  assert.equal(bulk[1].useEva02, false);
+  assert.equal(bulk[1].usePixai, false);
+
+  // Nothing on: the switch is disabled and says where to turn a source on.
+  tagging = {
+    ...tagging,
+    bulkTaggingEnabled: false,
+    filenameEnabled: false,
+    booruLookupSources: [],
+  };
+  installed = { camie: false, eva02: false };
+  await page.goto(`${baseURL}/generate-tagging?ids=7`);
+  await row
+    .getByText("No tagging source is on in the saved tagging settings.", {
+      exact: false,
+    })
+    .waitFor();
+  assert.equal(await toggle.isDisabled(), true);
+  assert.equal(
+    await row.getByRole("link", { name: "Tagging setup (new tab)" }).count(),
+    1
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1
+    ),
+    "Generate dialog fits the viewport"
+  );
+  if (shots)
+    await page.screenshot({
+      path: `${shots}/generate-tagging-${page.viewportSize().width}.png`,
+    });
+  await page.unroute("**/graphql");
+  await page.unroute("**/image/visual-similarity/**");
+  await page.unroute("**/booru-browser/sources");
 }
 async function checkUploadRecovery(page) {
   // The native metadata selectors use StashService's HTTP client rather than
@@ -1842,6 +2003,7 @@ try {
       defaultDirectory: "/stash/uploads",
     };
     await checkUploadRecovery(page);
+    await checkGenerateTagging(page);
     await page.close();
     assert.deepEqual(errors, [], errors.join("\n"));
     console.log(

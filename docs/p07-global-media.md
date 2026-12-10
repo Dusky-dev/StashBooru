@@ -583,8 +583,8 @@ Use `PLAYWRIGHT_MODULE` for an isolated Playwright module, `CHROMIUM_EXECUTABLE`
 for a local browser binary and `STASH_BROWSER_SCREENSHOTS` for optional captures.
 The Metadata review CI job supplies these tools and uploads the captures.
 
-The fixture mounts native list operations, Image/Video dialogs and the retained
-Generate shortcut. At 1440 × 1000 and 390 × 844 it checks typed mixed selections,
+The fixture mounts native list operations, Image/Video dialogs and a
+two-Image bulk chooser. At 1440 × 1000 and 390 × 844 it checks typed mixed selections,
 a prop reorder during review, explicit plans, failed and successful saves, Skip,
 Close, retained selection/URL, provider errors and repeated single-item opens.
 HTTP metadata and writes are intercepted; this is not a populated-library,

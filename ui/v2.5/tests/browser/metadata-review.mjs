@@ -280,9 +280,7 @@ try {
       .waitFor();
     // Model bulk tagging is off, but local filename metadata can still tag
     // an Image-only selection in one confirmed job.
-    await page
-      .getByRole("button", { name: "Generate shortcut", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Two Images", exact: true }).click();
     const chooser = page
       .getByRole("dialog")
       .filter({ has: page.locator(".bulk-tagging-chooser") });
@@ -305,9 +303,7 @@ try {
     await chooser.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "detached" });
     assert.equal(bulkRequests.length, 0, "Cancel starts no job");
-    await page
-      .getByRole("button", { name: "Generate shortcut", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Two Images", exact: true }).click();
     await chooser
       .getByRole("button", { name: "Tag 2 Images", exact: true })
       .click();
@@ -317,9 +313,7 @@ try {
     assert.equal(bulkRequests[0].useFilename, true);
     assert.equal(bulkRequests[0].useCamie, false);
     assert.equal(bulkRequests[0].useEva02, false);
-    await page
-      .getByRole("button", { name: "Generate shortcut", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Two Images", exact: true }).click();
     await chooser
       .getByRole("button", { name: "Review individually", exact: true })
       .click();
@@ -574,9 +568,7 @@ try {
     );
     assert.equal(await main().getByText("PixAI threshold").count(), 0);
     await close();
-    await page
-      .getByRole("button", { name: "Generate shortcut", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Two Images", exact: true }).click();
     const noPixai = page
       .getByRole("dialog")
       .filter({ has: page.locator(".bulk-tagging-chooser") });
@@ -591,7 +583,7 @@ try {
     );
     await page.close();
     console.log(
-      `${viewport.width}px metadata: native actions, typed snapshot, review/apply/failure/skip/close, legacy shortcut, provider errors and retained selection/URL passed`
+      `${viewport.width}px metadata: native actions, typed snapshot, review/apply/failure/skip/close, two-Image chooser, provider errors and retained selection/URL passed`
     );
   }
 } finally {

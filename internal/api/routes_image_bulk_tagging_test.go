@@ -109,12 +109,19 @@ func TestBulkRequestFilenameOnlyNeedsNoModelOptIn(t *testing.T) {
 	if _, err := validateBulkImageTagRequest(&noSource, config, 0); err == nil {
 		t.Fatal("a request without any source must be rejected")
 	}
+	// Generate's Image tagging switch may tag a single selected Image.
 	single := base()
 	single.UseFilename = true
 	single.ImageIDs = []int{1}
 	config.FilenameEnabled = true
-	if _, err := validateBulkImageTagRequest(&single, config, 0); err == nil {
-		t.Fatal("a single Image must use individual review")
+	if _, err := validateBulkImageTagRequest(&single, config, 0); err != nil {
+		t.Fatalf("a single explicit Image must be accepted: %v", err)
+	}
+	empty := base()
+	empty.UseFilename = true
+	empty.ImageIDs = nil
+	if _, err := validateBulkImageTagRequest(&empty, config, 0); err == nil {
+		t.Fatal("a request without Image IDs must be rejected")
 	}
 }
 
@@ -159,6 +166,20 @@ func TestBulkFilenameOnlyJobPathNeedsNoWorkers(t *testing.T) {
 	}
 	if unmatched := run("/library/holiday.png"); len(unmatched) != 0 {
 		t.Fatalf("a non-matching filename must apply nothing, got %+v", unmatched)
+	}
+
+	// Generate's switch may send one Image: it validates and resolves to a
+	// one-item job the same way.
+	request.ImageIDs = []int{1}
+	if _, err := validateBulkImageTagRequest(&request, config, 0); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := resolveCamieBulkImageIDs(context.Background(), nil, camieBulkSelection{ImageIDs: request.ImageIDs})
+	if err != nil || len(ids) != 1 || ids[0] != 1 {
+		t.Fatalf("one-Image job IDs %v %v", ids, err)
+	}
+	if single := run("/library/[artist_a](series_b).hero_(series_b)_0123456789abcdef0123456789abcdef.png"); len(single) != len(matched) {
+		t.Fatalf("one-Image job tags %+v", single)
 	}
 }
 

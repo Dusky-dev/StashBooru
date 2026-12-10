@@ -13,7 +13,10 @@ import { GenerateOptions } from "../Settings/Tasks/GenerateOptions";
 import { SettingSection } from "../Settings/SettingSection";
 import { faCogs, faQuestionCircle } from "@fortawesome/free-solid-svg-icons";
 import { SettingsContext } from "../Settings/context";
-import { BatchImageMetadataDialog } from "../Images/ImageDetails/BatchImageMetadataDialog";
+import {
+  GenerateImageTaggingSetting,
+  useGenerateImageTagging,
+} from "../Tagging/GenerateImageTagging";
 
 interface IGenerateDialog {
   selectedIds?: string[];
@@ -51,11 +54,11 @@ export const GenerateDialog: React.FC<IGenerateDialog> = ({
   );
   const [configRead, setConfigRead] = useState(false);
   const [showManual, setShowManual] = useState(false);
-  const [showImageMetadata, setShowImageMetadata] = useState(false);
   const [animation, setAnimation] = useState(true);
 
   const intl = useIntl();
   const Toast = useToast();
+  const tagging = useGenerateImageTagging(imageIDs);
 
   useEffect(() => {
     if (configRead) {
@@ -166,6 +169,21 @@ export const GenerateDialog: React.FC<IGenerateDialog> = ({
       );
     } catch (e) {
       Toast.error(e);
+    }
+    // Image tagging is its own job; report it separately so a failure to
+    // start it never hides the queued Generate job.
+    try {
+      const job = await tagging.start();
+      if (job !== undefined) {
+        Toast.success(
+          intl.formatMessage(
+            { id: "media_tagging.started" },
+            { count: tagging.count, job }
+          )
+        );
+      }
+    } catch (e) {
+      Toast.error(e);
     } finally {
       onClose();
     }
@@ -185,10 +203,6 @@ export const GenerateDialog: React.FC<IGenerateDialog> = ({
         defaultActiveTab="Tasks.md"
       />
     );
-  }
-
-  if (type === "image" && showImageMetadata && imageIDs?.length) {
-    return <BatchImageMetadataDialog imageIds={imageIDs} onHide={onClose} />;
   }
 
   return (
@@ -226,21 +240,8 @@ export const GenerateDialog: React.FC<IGenerateDialog> = ({
               setOptions={setOptions}
               selection
             />
+            <GenerateImageTaggingSetting tagging={tagging} />
           </SettingSection>
-          {type === "image" && imageIDs?.length ? (
-            <SettingSection>
-              <h4>{intl.formatMessage({ id: "media_tagging.title_image" })}</h4>
-              <p className="text-muted">
-                {intl.formatMessage({ id: "media_tagging.generate_hint" })}
-              </p>
-              <Button
-                variant="primary"
-                onClick={() => setShowImageMetadata(true)}
-              >
-                {intl.formatMessage({ id: "media_tagging.action_image" })}
-              </Button>
-            </SettingSection>
-          ) : null}
         </SettingsContext>
       </Form>
     </ModalComponent>

@@ -9,10 +9,12 @@ import { MediaKind } from "../../../src/core/generated-graphql";
 import { ToastProvider } from "../../../src/hooks/Toast";
 import { ConfigurationContext, type IContext } from "../../../src/hooks/Config";
 import { ListOperations } from "../../../src/components/List/ListOperationButtons";
-import { metadataReviewOperation } from "../../../src/components/Tagging/MetadataReviewDialog";
+import {
+  MetadataReviewDialog,
+  metadataReviewOperation,
+} from "../../../src/components/Tagging/MetadataReviewDialog";
 import { ImageKnowledgeTagDialog } from "../../../src/components/Images/ImageDetails/ImageKnowledgeTagDialog";
 import { VideoTaggingDialog } from "../../../src/components/Scenes/SceneDetails/VideoTaggingDialog";
-import { BatchImageMetadataDialog } from "../../../src/components/Images/ImageDetails/BatchImageMetadataDialog";
 import { BooruTagSidebar } from "../../../src/components/Shared/BooruTagSidebar";
 import "../../../src/index.scss";
 
@@ -27,6 +29,20 @@ const original = [
   { kind: MediaKind.Video, id: "1" },
   { kind: MediaKind.Image, id: "2" },
 ];
+// Two selected Images open the bulk chooser. The fixture's modal clone
+// passes the current selection as items; this wrapper keeps its own two.
+function TwoImagesReview({ onHide }: { onHide: () => void }) {
+  return (
+    <MetadataReviewDialog
+      items={[
+        { kind: MediaKind.Image, id: "1" },
+        { kind: MediaKind.Image, id: "2" },
+      ]}
+      onHide={onHide}
+    />
+  );
+}
+
 function Fixture() {
   const intl = useIntl();
   const [view, setView] = useState("All");
@@ -113,14 +129,8 @@ function Fixture() {
       >
         Single video
       </Button>
-      <Button
-        onClick={() =>
-          setModal(
-            <BatchImageMetadataDialog imageIds={["1", "2"]} onHide={close} />
-          )
-        }
-      >
-        Generate shortcut
+      <Button onClick={() => setModal(<TwoImagesReview onHide={close} />)}>
+        Two Images
       </Button>
       <BooruTagSidebar
         tags={[

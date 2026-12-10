@@ -139,8 +139,11 @@ option is separate from add-only association changes. Calculated Tags are shown
 with origins and remain inherited rather than being written as direct Tags.
 Applying metadata preserves the media's native ID and file bytes.
 
-The **Generate → Image Tagging…** shortcut opens the same workflow for the
-selected Images.
+**Generate** on an Image selection has an **Image Tagging** switch, off each
+time the dialog opens. Turned on, it queues the one-job tagging below for the
+selected Images (one or more) with the saved tagging settings: filename
+metadata when it is on, MD5 lookup when sites are chosen, and the installed
+models when bulk model tagging is on. The row lists the sources it will use.
 
 ### Tagging several Images in one job
 

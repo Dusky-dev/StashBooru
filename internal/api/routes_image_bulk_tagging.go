@@ -287,8 +287,10 @@ func validateBulkImageTagRequest(request *bulkImageTagRequest, config camieConfi
 	if !request.Confirmed {
 		return http.StatusBadRequest, fmt.Errorf("confirm this bulk tagging selection before starting")
 	}
-	if request.All || len(request.ImageIDs) < 2 || len(request.ImageIDs) > 20000 {
-		return http.StatusBadRequest, fmt.Errorf("select between 2 and 20000 explicit Image IDs for bulk tagging")
+	// Selection actions offer the job for two or more Images; Generate's
+	// Image tagging switch also tags a single selected Image.
+	if request.All || len(request.ImageIDs) < 1 || len(request.ImageIDs) > 20000 {
+		return http.StatusBadRequest, fmt.Errorf("select between 1 and 20000 explicit Image IDs for bulk tagging")
 	}
 	useModels := request.UsePixai || request.UseCamie || request.UseEva02
 	if !request.UseFilename && !request.UseBooru && !useModels {

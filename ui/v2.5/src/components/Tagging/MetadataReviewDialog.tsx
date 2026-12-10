@@ -19,15 +19,12 @@ import {
   type BulkTaggingCategories,
   type BulkTaggingConfig,
   type BulkTaggingSources,
+  type BulkTaggingJobResponse,
 } from "./bulkTaggingPolicy";
 
 export interface MetadataReviewItem {
   kind: MediaKind;
   id: string;
-}
-
-interface BulkTaggingJobResponse {
-  jobID: number;
 }
 
 // Snapshot typed identities: a refetch/reorder must not redirect a review or write.
