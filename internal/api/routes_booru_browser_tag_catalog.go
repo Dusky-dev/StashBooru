@@ -129,6 +129,9 @@ func downloadAutoTagCatalog(ctx context.Context, spec autoTagCatalogSpec, path s
 	return index, nil
 }
 
+// fetchAutoTagCatalog is replaced in tests, which never fetch the lists.
+var fetchAutoTagCatalog = downloadAutoTagCatalog
+
 // readyAutoTagCatalog returns the source's list only if it is already loaded,
 // without starting a download.
 func (rs booruBrowserRoutes) readyAutoTagCatalog(source booru.Source) *booru.TagIndex {
@@ -180,7 +183,7 @@ func (rs booruBrowserRoutes) autoTagCatalog(source booru.Source) (*booru.TagInde
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
 			client := &http.Client{Timeout: 2 * time.Minute}
-			if downloaded, fetchErr := downloadAutoTagCatalog(ctx, spec, path, client); fetchErr == nil {
+			if downloaded, fetchErr := fetchAutoTagCatalog(ctx, spec, path, client); fetchErr == nil {
 				index = downloaded
 			}
 		}
