@@ -129,9 +129,15 @@ func TestSafebooruHasNoCommunityList(t *testing.T) {
 	if _, ok := autoTagCatalogFor(source); ok {
 		t.Fatal("list chosen by host prefix")
 	}
-	rs := booruBrowserRoutes{configPath: t.TempDir()}
+	client := &gelbooruCategorySpyClient{}
+	rs := booruBrowserRoutes{configPath: t.TempDir(), client: client}
+	keyed := defaultSource(t, "safebooru")
+	keyed.APIKey, keyed.UserID = "key", "1"
 	posts := []booru.Post{{Tags: []booru.Tag{{Name: "x", Category: "unknown"}}}}
-	if status := rs.categorizeBooruPosts(context.Background(), defaultSource(t, "safebooru"), posts); status != "" {
+	if status := rs.categorizeBooruPosts(context.Background(), keyed, posts); status != "" {
 		t.Fatalf("unexpected list status %q", status)
+	}
+	if client.calls != 0 {
+		t.Fatal("Safebooru.org tag API asked while browsing")
 	}
 }

@@ -35,12 +35,20 @@ func autoTagCatalogFor(source booru.Source) (autoTagCatalogSpec, bool) {
 	if source.IsRule34() {
 		return autoTagCatalogSpec{"rule34-auto.csv", "https://huggingface.co/datasets/deepghs/site_tags/resolve/main/rule34.xxx/tags.csv"}, true
 	}
-	if source.Engine == "gelbooru" {
-		if u, err := url.Parse(source.URL); err == nil && strings.EqualFold(u.Hostname(), "gelbooru.com") {
-			return autoTagCatalogSpec{"gelbooru-auto.csv", "https://huggingface.co/datasets/deepghs/site_tags/resolve/main/gelbooru.com/tags.csv"}, true
-		}
+	if isGelbooruCom(source) {
+		return autoTagCatalogSpec{"gelbooru-auto.csv", "https://huggingface.co/datasets/deepghs/site_tags/resolve/main/gelbooru.com/tags.csv"}, true
 	}
 	return autoTagCatalogSpec{}, false
+}
+
+// isGelbooruCom matches gelbooru.com itself by exact host, not other sites
+// running the same software.
+func isGelbooruCom(source booru.Source) bool {
+	if source.Engine != "gelbooru" {
+		return false
+	}
+	u, err := url.Parse(source.URL)
+	return err == nil && strings.EqualFold(u.Hostname(), "gelbooru.com")
 }
 
 type autoTagCatalogEntry struct {

@@ -190,8 +190,8 @@ its DeepGHS community list (`booru-tags/gelbooru-auto.csv`, about 0.7 MB,
 about 20,000 of the most used tags) in the same way as Rule34. On a
 sampled page the list knew about 90% of tags but few artists, so the live
 lookup spends its 100 names on tags the list and any installed CSV lack.
-The live Gelbooru path is covered by fixtures only; it was not run
-against gelbooru.com without a key. **Safebooru.org** stays uncategorised:
+The extra request makes a keyed Gelbooru page about a second slower.
+**Safebooru.org** stays uncategorised:
 its tag API ignores name lists and DeepGHS has no list for it.
 
 The inspector groups and colors tags by category. Click a tag for **Add to search**

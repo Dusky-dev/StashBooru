@@ -186,11 +186,12 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 
 func (rs booruBrowserRoutes) categorizeBooruPosts(ctx context.Context, source booru.Source, posts []booru.Post) string {
 	// Other Gelbooru-family APIs expose the same category data through a
-	// bulk tag DAPI, despite returning flat/unknown post tags. Ask it while
-	// browsing when the source has its API key saved (gelbooru.com refuses
-	// anonymous API use), and for every source during opt-in native imports.
+	// bulk tag DAPI, despite returning flat/unknown post tags. Ask it during
+	// opt-in native imports, and while browsing gelbooru.com with its API key
+	// saved (it refuses anonymous API use). Other sites, such as
+	// Safebooru.org, ignore the name list, so browsing them never pays for it.
 	prefs, err := rs.downloadSettings()
-	enrich := (err == nil && prefs.ImportTags) || (source.APIKey != "" && source.UserID != "")
+	enrich := (err == nil && prefs.ImportTags) || (isGelbooruCom(source) && source.APIKey != "" && source.UserID != "")
 	return rs.categorizeBooruPostsWith(ctx, source, posts, enrich)
 }
 

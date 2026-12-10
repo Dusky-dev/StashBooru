@@ -395,7 +395,7 @@ export function BrowserToolsSettings() {
       <p className="text-muted">
         <FormattedMessage
           id="booru_browser.tag_lists_optional"
-          defaultMessage="Most sources need no list. Danbooru, e621, Yande.re and Konachan send tag categories with each post. Rule34 and Gelbooru download a public community list automatically the first time you search them, and Gelbooru also asks its tag API once its API key is saved. Install a CSV here only for other sites or for offline autocomplete."
+          defaultMessage="Most sources need no list. Danbooru, e621, Yande.re and Konachan send tag categories with each post. Rule34 and Gelbooru download a public community list automatically the first time you search them, and Gelbooru also asks its tag API once its API key and user ID are saved. Install a CSV here only for other sites or for offline autocomplete."
         />
       </p>
       <Form.Group controlId="booru-tag-source">
