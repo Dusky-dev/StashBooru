@@ -8,9 +8,10 @@ import (
 	"time"
 )
 
-// Gelbooru-family post APIs commonly return one flat tag string. When tag
-// import is enabled, resolve unknown categories with one bounded, exact-name
-// tag-DAPI request; this must never make searching depend on tag API uptime.
+// Gelbooru-family post APIs commonly return one flat tag string. While
+// browsing with a saved API key, or when tag import is enabled, resolve
+// unknown categories with one bounded, exact-name tag-DAPI request; this
+// must never make searching depend on tag API uptime.
 // Rule34 has its own classifier because that site does not support this bulk
 // "names" query reliably.
 func (c *Client) CategorizeGelbooruTagsPrioritized(ctx context.Context, source Source, posts []Post, missingFromCSV func(string) bool) {

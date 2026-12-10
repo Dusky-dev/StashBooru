@@ -75,6 +75,11 @@ type Error struct {
 	Code       string `json:"code"`
 	Message    string `json:"error"`
 	RetryAfter int    `json:"retryAfter,omitempty"`
+	// status, problem and detail keep an X API failure's HTTP status, RFC
+	// 7807 problem type and explanation for twitterError; never serialized.
+	status  int
+	problem string
+	detail  string
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -178,6 +183,10 @@ func (s Source) request(ctx context.Context, query string, page, limit int, opti
 		}
 	case "moebooru":
 		path = "/post.json"
+		// API v2 adds a name-to-type map for the page's tags, so posts
+		// arrive categorised without a tag list or extra requests.
+		values.Set("api_version", "2")
+		values.Set("include_tags", "1")
 	case "philomena":
 		path = "/api/v1/json/search/images"
 		values = url.Values{"q": {query}, "page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(limit)}, "sf": {"id"}, "sd": {"desc"}}
@@ -342,6 +351,17 @@ func (c *Client) fetchProviderBody(ctx context.Context, source Source, req *http
 				failure.RetryAfter = 60
 			}
 			gate.retryUntil = time.Now().Add(time.Duration(failure.RetryAfter) * time.Second)
+		}
+		if source.Engine == "twitter" {
+			// X explains refusals (credits, enrolment, IP allowlist) only in
+			// its problem body; keep that for the source's error message.
+			failure.status = response.StatusCode
+			body, _ := io.ReadAll(io.LimitReader(response.Body, 16<<10))
+			failure.problem, failure.detail = twitterProblem(body)
+			if response.StatusCode == http.StatusTooManyRequests && failure.RetryAfter == 0 {
+				failure.RetryAfter = twitterResetDelay(response.Header.Get("x-rate-limit-reset"), time.Now())
+				gate.retryUntil = time.Now().Add(time.Duration(failure.RetryAfter) * time.Second)
+			}
 		}
 		return nil, failure
 	}

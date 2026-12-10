@@ -1,3 +1,26 @@
+## StashBooru 1.32.0: X without a token, tag categories without lists — 2026-12-10
+
+- Baseline: `develop` `4aaf8a6` (1.31.0). Owner: make Twitter/X work (chose free
+  single posts without a token) and use online mode for tag lists (chose
+  auto-download and live lookups).
+- X: problem-JSON reason in every refusal (402 credits, client-forbidden,
+  protected, 404/tombstone), 429 honours `x-rate-limit-reset`, handle→ID
+  cache. No token: `id:`/pasted status links read `cdn.syndication.twimg.com`
+  (token = V8 base-36 port, vector-tested); other queries say a token with
+  credits is needed.
+- Tags: Moebooru `api_version=2&include_tags=1` types posts inline (array
+  responses still parse). gelbooru.com (exact host) asks the tag DAPI while
+  browsing with key+user ID (5 s, names no CSV/list knows first) and gets
+  the DeepGHS list (`gelbooru-auto.csv`; textual `metadata`/`deprecated`
+  accepted for Gelbooru CSVs). Rule34 catalog code generalised; loading
+  notice and settings copy via react-intl. `internal/api` tests stub the
+  list download (`TestMain`); a gelbooru.com search test had started it.
+- Checks: `go test ./pkg/booru`, `./internal/api` (known library-download
+  panic skipped); `pnpm run validate`. Live 2026-12-10: X photo/video posts
+  without token, yande.re/Konachan categories, DeepGHS Gelbooru list parses
+  (19,986 tags; ~90% of a page's tags, ~3% of artists).
+- Not verified: X API with a token, Gelbooru tag DAPI with a key.
+
 ## StashBooru 1.31.0: Image Tagging as a Generate switch — 2026-12-10
 
 - Baseline: `develop` `d9fe2df` (1.30.0). Owner: Generate's Image Tagging

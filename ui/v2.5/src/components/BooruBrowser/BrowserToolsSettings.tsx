@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form } from "react-bootstrap";
 import { Link } from "react-router-dom";
+import { FormattedMessage } from "react-intl";
 import { type BooruSource, readBooruResponse } from "./browser";
 import { FolderPicker } from "./FolderPicker";
 import { invalidateDownloadPreferences } from "./downloadPreferences";
@@ -391,6 +392,12 @@ export function BrowserToolsSettings() {
       </Button>
       <hr />
       <h5>Autocomplete database</h5>
+      <p className="text-muted">
+        <FormattedMessage
+          id="booru_browser.tag_lists_optional"
+          defaultMessage="Most sources need no list. Danbooru, e621, Yande.re and Konachan send tag categories with each post. Rule34 and Gelbooru download a public community list automatically the first time you search them, and Gelbooru also asks its tag API once its API key and user ID are saved. Install a CSV here only for other sites or for offline autocomplete."
+        />
+      </p>
       <Form.Group controlId="booru-tag-source">
         <Form.Label>Tag database source</Form.Label>
         <Form.Control

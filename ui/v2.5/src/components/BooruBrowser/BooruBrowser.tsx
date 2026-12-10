@@ -1718,11 +1718,13 @@ function SourceResults({
           {result.searchNotice && (
             <Alert variant="info">{result.searchNotice}</Alert>
           )}
-          {source.id === "rule34" && result.categoryStatus === "loading" && (
+          {result.categoryStatus === "loading" && (
             <Alert variant="info">
-              Rule34 tag categories are being installed automatically from a
-              public catalog. Run the search again after the catalog is ready;
-              no CSV upload is needed.
+              <FormattedMessage
+                id="booru_browser.category_list_loading"
+                defaultMessage="Tag categories for {site} are being downloaded automatically from a public community list. Search again in a moment to see them; no CSV upload is needed."
+                values={{ site: source.name }}
+              />
             </Alert>
           )}
           {result.posts.length === 0 && (

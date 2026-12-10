@@ -20,13 +20,15 @@ func (fn rule34CatalogTransport) RoundTrip(req *http.Request) (*http.Response, e
 	return fn(req)
 }
 
+var rule34Spec, _ = autoTagCatalogFor(booru.Defaults()[4])
+
 func TestRule34CatalogRedirectHostRestrictions(t *testing.T) {
 	for _, raw := range []string{
 		"https://huggingface.co/data",
 		"https://cdn-lfs.hf.co/object",
 		"https://cas-bridge.xethub.hf.co/object?token=redacted",
 	} {
-		if !rule34CatalogRedirectAllowed(raw) {
+		if !autoTagCatalogRedirectAllowed(raw) {
 			t.Fatal("trusted catalog host rejected", raw)
 		}
 	}
@@ -38,7 +40,7 @@ func TestRule34CatalogRedirectHostRestrictions(t *testing.T) {
 		"https://untrusted.cas-bridge.xethub.hf.co/file",
 		"https://127.0.0.1/file",
 	} {
-		if rule34CatalogRedirectAllowed(raw) {
+		if autoTagCatalogRedirectAllowed(raw) {
 			t.Fatal("unsafe catalog redirect approved", raw)
 		}
 	}
@@ -50,12 +52,12 @@ func TestRule34CatalogDownloadAndAtomicValidation(t *testing.T) {
 	calls := 0
 	client := &http.Client{Transport: rule34CatalogTransport(func(req *http.Request) (*http.Response, error) {
 		calls++
-		if req.URL.String() != rule34AutoCatalogURL || req.URL.Query().Get("api_key") != "" {
+		if req.URL.String() != rule34Spec.url || req.URL.Query().Get("api_key") != "" {
 			t.Errorf("catalog request included a provider query or token: %s", req.URL)
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), ContentLength: int64(len(body)), Header: http.Header{}}, nil
 	})}
-	index, err := downloadRule34AutoCatalog(context.Background(), path, client)
+	index, err := downloadAutoTagCatalog(context.Background(), rule34Spec, path, client)
 	if err != nil || calls != 1 || index == nil {
 		t.Fatalf("catalog failed download and parse: %v calls=%d", err, calls)
 	}
@@ -74,7 +76,7 @@ func TestRule34CatalogDownloadAndAtomicValidation(t *testing.T) {
 	invalidClient := &http.Client{Transport: rule34CatalogTransport(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("invalid")), ContentLength: 7, Header: http.Header{}}, nil
 	})}
-	if _, err := downloadRule34AutoCatalog(context.Background(), path, invalidClient); err == nil {
+	if _, err := downloadAutoTagCatalog(context.Background(), rule34Spec, path, invalidClient); err == nil {
 		t.Fatal("invalid replacement catalog accepted")
 	}
 	data, err = os.ReadFile(path)
@@ -86,9 +88,9 @@ func TestRule34CatalogDownloadAndAtomicValidation(t *testing.T) {
 func TestRule34CatalogRejectsOversizedResponse(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tags.csv")
 	client := &http.Client{Transport: rule34CatalogTransport(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("x")), ContentLength: rule34AutoCatalogLimit + 1, Header: http.Header{}}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("x")), ContentLength: autoTagCatalogLimit + 1, Header: http.Header{}}, nil
 	})}
-	if _, err := downloadRule34AutoCatalog(context.Background(), path, client); err == nil {
+	if _, err := downloadAutoTagCatalog(context.Background(), rule34Spec, path, client); err == nil {
 		t.Fatal("oversized response accepted")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -111,14 +113,14 @@ func TestRule34CatalogLoadsPersistedTaxonomyWithoutNetwork(t *testing.T) {
 	if source.ID != "rule34" {
 		t.Fatal("fixture source changed")
 	}
-	if _, status := rs.rule34Catalog(source); status != "loading" {
+	if _, status := rs.autoTagCatalog(source); status != "loading" {
 		t.Fatalf("expected initial cache load, got %s", status)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	var index *booru.TagIndex
 	var status string
 	for time.Now().Before(deadline) {
-		index, status = rs.rule34Catalog(source)
+		index, status = rs.autoTagCatalog(source)
 		if status == "ready" {
 			break
 		}
@@ -142,7 +144,7 @@ func TestRule34CatalogLoadsPersistedTaxonomyWithoutNetwork(t *testing.T) {
 		posts[0].Tags[4].Category != "copyright" {
 		t.Fatalf("offline categories incorrect: %s %+v", state, posts)
 	}
-	if _, status := rs.rule34Catalog(booru.Defaults()[0]); status != "" {
+	if _, status := rs.autoTagCatalog(booru.Defaults()[0]); status != "" {
 		t.Fatal("Rule34 taxonomy leaked into other sources")
 	}
 }
@@ -152,13 +154,13 @@ func TestRule34CatalogFailureDoesNotBreakSearch(t *testing.T) {
 	rs := booruBrowserRoutes{configPath: dir}
 	source := booru.Defaults()[4]
 	key := filepath.Join(dir, "booru-tags", "rule34-auto.csv")
-	rule34AutoCatalogs.Lock()
-	rule34AutoCatalogs.entries[key] = &rule34AutoCatalogEntry{state: "failed", tried: time.Now()}
-	rule34AutoCatalogs.Unlock()
+	autoTagCatalogs.Lock()
+	autoTagCatalogs.entries[key] = &autoTagCatalogEntry{state: "failed", tried: time.Now()}
+	autoTagCatalogs.Unlock()
 	defer func() {
-		rule34AutoCatalogs.Lock()
-		delete(rule34AutoCatalogs.entries, key)
-		rule34AutoCatalogs.Unlock()
+		autoTagCatalogs.Lock()
+		delete(autoTagCatalogs.entries, key)
+		autoTagCatalogs.Unlock()
 	}()
 	posts := []booru.Post{{Tags: []booru.Tag{{Name: "unresolved", Category: "unknown"}}}}
 	if got := rs.categorizeBooruPosts(context.Background(), source, posts); got != "failed" ||

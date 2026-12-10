@@ -79,8 +79,10 @@ func ReadTagCSVForEngine(input io.Reader, engine string) (*TagIndex, error) {
 	numeric := map[string]string{"0": "general", "1": "artist", "3": "copyright", "4": "character", "5": "meta"}
 	if engine == "gelbooru" {
 		// Gelbooru/Rule34's type 2 marks deprecated tags. Keep them in
-		// the index without misclassifying them as copyright.
+		// the index without misclassifying them as copyright. Gelbooru's
+		// own lists spell types out, including "metadata" and "deprecated".
 		numeric["2"] = "unknown"
+		numeric["metadata"], numeric["deprecated"] = "meta", "unknown"
 	}
 	if engine == "e621" {
 		numeric = map[string]string{"0": "general", "1": "artist", "2": "contributor", "3": "copyright", "4": "character", "5": "species", "6": "invalid", "7": "meta", "8": "lore"}

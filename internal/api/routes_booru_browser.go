@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/stashapp/stash/internal/manager"
 	"github.com/stashapp/stash/pkg/booru"
@@ -185,30 +186,40 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 
 func (rs booruBrowserRoutes) categorizeBooruPosts(ctx context.Context, source booru.Source, posts []booru.Post) string {
 	// Other Gelbooru-family APIs expose the same category data through a
-	// bulk tag DAPI, despite returning flat/unknown post tags. Do this only
-	// for opt-in native imports so ordinary browsing remains fast.
+	// bulk tag DAPI, despite returning flat/unknown post tags. Ask it during
+	// opt-in native imports, and while browsing gelbooru.com with its API key
+	// saved (it refuses anonymous API use). Other sites, such as
+	// Safebooru.org, ignore the name list, so browsing them never pays for it.
 	prefs, err := rs.downloadSettings()
-	return rs.categorizeBooruPostsWith(ctx, source, posts, err == nil && prefs.ImportTags)
+	enrich := (err == nil && prefs.ImportTags) || (isGelbooruCom(source) && source.APIKey != "" && source.UserID != "")
+	return rs.categorizeBooruPostsWith(ctx, source, posts, enrich)
 }
+
+// gelbooruTagLookupBudget bounds the extra tag request so a slow tag API
+// never holds a page of results back for long.
+const gelbooruTagLookupBudget = 5 * time.Second
 
 // categorizeBooruPostsWith types provider tags: live Rule34 lookups (and,
 // with enrichGelbooru, other Gelbooru-family tag lookups), then the installed
-// tag CSV, then the Rule34 auto-catalog. The MD5 lookup uses it too.
+// tag CSV, then the site's automatic community list. The MD5 lookup uses it too.
 func (rs booruBrowserRoutes) categorizeBooruPostsWith(ctx context.Context, source booru.Source, posts []booru.Post, enrichGelbooru bool) string {
 	// Load the CSV for lookup prioritization, but DO NOT apply its types
 	// until after live Rule34 classification. Older CSV-known tags must
 	// not starve CSV-missing tags in the live 100-name lookup budget.
 	db, dbErr := rs.tagDatabase(source)
+	csvKnows := func(name string) bool {
+		if dbErr != nil || db.index == nil {
+			return false
+		}
+		category := db.index.Category(name)
+		return category != "" && category != "unknown"
+	}
 	if source.IsRule34() {
 		if categorizer, ok := rs.client.(interface {
 			CategorizeRule34TagsPrioritized(context.Context, booru.Source, []booru.Post, func(string) bool)
 		}); ok {
 			categorizer.CategorizeRule34TagsPrioritized(ctx, source, posts, func(name string) bool {
-				if dbErr != nil || db.index == nil {
-					return true
-				}
-				category := db.index.Category(name)
-				return category == "" || category == "unknown"
+				return !csvKnows(name)
 			})
 		} else if categorizer, ok := rs.client.(interface {
 			CategorizeRule34Tags(context.Context, booru.Source, []booru.Post)
@@ -221,13 +232,21 @@ func (rs booruBrowserRoutes) categorizeBooruPostsWith(ctx context.Context, sourc
 		if categorizer, ok := rs.client.(interface {
 			CategorizeGelbooruTagsPrioritized(context.Context, booru.Source, []booru.Post, func(string) bool)
 		}); ok {
-			categorizer.CategorizeGelbooruTagsPrioritized(ctx, source, posts, func(name string) bool {
-				if dbErr != nil || db.index == nil {
-					return true
+			// Spend the 100-name lookup on names neither the CSV nor an
+			// already loaded community list can type.
+			catalog := rs.readyAutoTagCatalog(source)
+			lookupCtx, cancel := context.WithTimeout(ctx, gelbooruTagLookupBudget)
+			categorizer.CategorizeGelbooruTagsPrioritized(lookupCtx, source, posts, func(name string) bool {
+				if csvKnows(name) {
+					return false
 				}
-				category := db.index.Category(name)
-				return category == "" || category == "unknown"
+				if catalog != nil {
+					category := catalog.Category(name)
+					return category == "" || category == "unknown"
+				}
+				return true
 			})
+			cancel()
 		}
 	}
 
@@ -236,7 +255,7 @@ func (rs booruBrowserRoutes) categorizeBooruPostsWith(ctx context.Context, sourc
 	if dbErr == nil {
 		applyBooruTagCSV(db, posts)
 	}
-	if !source.IsRule34() {
+	if _, ok := autoTagCatalogFor(source); !ok {
 		return ""
 	}
 	unknown := false
@@ -251,9 +270,9 @@ func (rs booruBrowserRoutes) categorizeBooruPostsWith(ctx context.Context, sourc
 	if !unknown || ctx.Err() != nil {
 		return ""
 	}
-	// A historical auto-catalog remains the last resort, never a reason
-	// to suppress live Rule34 lookups or invalidate an installed CSV.
-	index, status := rs.rule34Catalog(source)
+	// The community list remains the last resort, never a reason to
+	// suppress live lookups or invalidate an installed CSV.
+	index, status := rs.autoTagCatalog(source)
 	if index != nil {
 		for i := range posts {
 			for j, tag := range posts[i].Tags {

@@ -399,3 +399,31 @@ func TestRule34TagInfoTypesPostTags(t *testing.T) {
 		t.Fatalf("typed tags triggered %d extra request(s)", calls-1)
 	}
 }
+
+func TestMoebooruIncludesTagTypes(t *testing.T) {
+	client := testClient(func(r *http.Request) (*http.Response, error) {
+		if q := r.URL.Query(); q.Get("api_version") != "2" || q.Get("include_tags") != "1" {
+			t.Errorf("tag types not requested: %s", r.URL)
+		}
+		return response(200, `{"posts":[{"id":7,"tags":"hatsune_miku vocaloid scottie blue_hair odd_style","preview_url":"/p.jpg"}],
+			"tags":{"hatsune_miku":"character","vocaloid":"copyright","scottie":"artist","blue_hair":"general","odd_style":"style"},"pools":[],"votes":{}}`), nil
+	})
+	got, err := client.Search(context.Background(), testSource("moebooru"), "hatsune_miku", 1, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"hatsune_miku": "character", "vocaloid": "copyright", "scottie": "artist", "blue_hair": "general", "odd_style": "unknown"}
+	if len(got.Posts) != 1 || len(got.Posts[0].Tags) != len(want) {
+		t.Fatalf("bad result: %#v", got)
+	}
+	for _, tag := range got.Posts[0].Tags {
+		if want[tag.Name] != tag.Category {
+			t.Errorf("%s = %s, want %s", tag.Name, tag.Category, want[tag.Name])
+		}
+	}
+	// Instances that ignore api_version still answer with a bare array.
+	legacy, err := parse(testSource("moebooru"), []byte(`[{"id":8,"tags":"landscape"}]`), 1, 50)
+	if err != nil || len(legacy.Posts) != 1 || legacy.Posts[0].Tags[0].Category != "unknown" {
+		t.Fatalf("legacy array: %#v %v", legacy, err)
+	}
+}
