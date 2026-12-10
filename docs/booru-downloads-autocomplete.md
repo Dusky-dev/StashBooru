@@ -191,7 +191,9 @@ added together, and malformed duplicate rows still reject the replacement.
 A ready-made [Gelbooru CSV snapshot](https://github.com/DraconicDragon/dbr-e621-lists-archive/blob/main/tag-lists/gelbooru/gelbooru_2026-06-10_pt20.csv)
 is available from DraconicDragon. It is dated June 2026, uses a post threshold of
 20 and has no aliases. Select Gelbooru before installing it. This is a community
-snapshot, not an automatically refreshed official database.
+snapshot, not an automatically refreshed official database. Gelbooru already
+downloads a smaller DeepGHS list (about 20,000 tags) automatically for tag
+categories; install this snapshot for wider coverage or offline autocomplete.
 
 For **Rule34.xxx tag categories**, a community
 [Rule34 tag CSV snapshot](https://huggingface.co/datasets/deepghs/site_tags/blob/main/rule34.xxx/tags.csv)

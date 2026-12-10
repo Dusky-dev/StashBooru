@@ -245,3 +245,30 @@ func TestTagCategoryRequiresExactCanonicalName(t *testing.T) {
 		}
 	}
 }
+
+// Gelbooru's published tag list spells its types out (name,count,type,...).
+func TestGelbooruCSVTextualTypes(t *testing.T) {
+	csv := "name,count,type,is_ambiguous\n" +
+		"artist_a,10,artist,False\n" +
+		"hero_a,9,character,False\n" +
+		"series_a,8,copyright,False\n" +
+		"ordinary,7,general,False\n" +
+		"highres,6,metadata,False\n" +
+		"old_tag,5,deprecated,False\n"
+	index, err := ReadTagCSVForEngine(strings.NewReader(csv), "gelbooru")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"artist_a": "artist", "hero_a": "character", "series_a": "copyright",
+		"ordinary": "general", "highres": "meta", "old_tag": "unknown",
+	} {
+		if got := index.Category(name); got != want {
+			t.Errorf("%s: got category %q, expected %q", name, got, want)
+		}
+	}
+	// Other engines keep rejecting names they do not use.
+	if _, err := ReadTagCSVForEngine(strings.NewReader(csv), "danbooru"); err == nil {
+		t.Fatal("danbooru list accepted Gelbooru's deprecated type")
+	}
+}

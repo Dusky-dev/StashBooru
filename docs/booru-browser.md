@@ -179,6 +179,21 @@ Remove the cached `rule34-auto.csv` and restart the server to fetch a
 replacement snapshot. Your installed source-specific CSV is never
 overwritten.
 
+Other sites need no list either. **Yande.re and Konachan** send each
+page's tag types beside the posts (Moebooru `api_version=2&include_tags=1`),
+so their tags arrive categorised with no extra request. Konachan's `style`
+type has no StashBooru category and stays uncategorised. **Gelbooru.com**
+refuses anonymous API use; once its API key and user ID are saved it asks
+the tag API while browsing (one request per page for at most 100 names,
+5-second limit, cached), not only for tag imports. Gelbooru also installs
+its DeepGHS community list (`booru-tags/gelbooru-auto.csv`, about 0.7 MB,
+about 20,000 of the most used tags) in the same way as Rule34. On a
+sampled page the list knew about 90% of tags but few artists, so the live
+lookup spends its 100 names on tags the list and any installed CSV lack.
+The live Gelbooru path is covered by fixtures only; it was not run
+against gelbooru.com without a key. **Safebooru.org** stays uncategorised:
+its tag API ignores name lists and DeepGHS has no list for it.
+
 The inspector groups and colors tags by category. Click a tag for **Add to search**
 or **Replace search**; these update and submit the query and close the preview.
 With immediate search disabled, they only update the draft and close the preview.
