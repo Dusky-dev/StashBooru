@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/stashapp/stash/internal/manager/config"
@@ -177,6 +178,18 @@ func (s *Manager) RestoreTrashEntry(ctx context.Context, id string, progress *jo
 			}
 		}
 	}
+	// Never apply the snapshot to an Image that exists now: a kept file that
+	// another Image still uses would have its metadata replaced.
+	if err := s.Repository.WithReadTxn(ctx, func(ctx context.Context) error {
+		for _, f := range e.Files {
+			if err := refuseLiveImageFile(ctx, s.Repository, f.Original); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
 	paths := make([]string, 0, len(e.Files))
 	for i := range e.Files {
 		f := &e.Files[i]
@@ -223,6 +236,17 @@ func (s *Manager) RestoreTrashEntry(ctx context.Context, id string, progress *jo
 			}
 			if len(images) > 0 {
 				result.ImageID = images[0].ID
+				// The scan may attach the file to an existing Image with the
+				// same fingerprint; only a new Image holding just these files
+				// may receive the snapshot.
+				if err := images[0].LoadFiles(ctx, r.Image); err != nil {
+					return err
+				}
+				for _, other := range images[0].Files.List() {
+					if !slices.Contains(paths, other.Base().Path) {
+						return fmt.Errorf("the file was added to existing Image %d, so its saved metadata was not applied", images[0].ID)
+					}
+				}
 				break
 			}
 		}
@@ -239,6 +263,21 @@ func (s *Manager) RestoreTrashEntry(ctx context.Context, id string, progress *jo
 		logger.Warnf("Removing restored trash entry %s: %v", e.ID, err)
 	}
 	return result, nil
+}
+
+func refuseLiveImageFile(ctx context.Context, r models.Repository, path string) error {
+	f, err := r.File.FindByPath(ctx, path, true)
+	if err != nil || f == nil {
+		return err
+	}
+	images, err := r.Image.FindByFileID(ctx, f.Base().ID)
+	if err != nil {
+		return err
+	}
+	if len(images) > 0 {
+		return fmt.Errorf("%s belongs to Image %d now; restoring would replace its metadata", path, images[0].ID)
+	}
+	return nil
 }
 
 var _ image.Trasher = (*ImageTrash)(nil)
