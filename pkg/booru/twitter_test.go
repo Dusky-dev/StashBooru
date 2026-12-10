@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func twitterSource() Source {
@@ -85,6 +87,88 @@ func TestTwitterTimelineAndCursors(t *testing.T) {
 	}
 }
 
+func TestTwitterHandleLookupIsCached(t *testing.T) {
+	lookups := 0
+	client := testClient(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/2/users/by/username/artist_42" {
+			lookups++
+			return response(200, `{"data":{"id":"42","username":"artist_42"}}`), nil
+		}
+		return response(200, twitterPage), nil
+	})
+	s := twitterSource()
+	for _, query := range []string{"@artist_42", "@Artist_42", "@artist_42"} {
+		if _, err := client.Search(context.Background(), s, query, 1, 20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if lookups != 1 {
+		t.Fatalf("X bills each user lookup; want 1, got %d", lookups)
+	}
+}
+
+func TestTwitterExplainsXRefusals(t *testing.T) {
+	cases := []struct {
+		status int
+		body   string
+		header string
+		want   []string
+	}{
+		{401, `{"title":"Unauthorized","type":"about:blank","status":401,"detail":"Unauthorized"}`, "", []string{"Bearer Token", "X said: Unauthorized"}},
+		{402, `{"title":"CreditsDepleted","detail":"Your enrolled account does not have any credits.","type":"https://api.x.com/2/problems/credits-depleted"}`, "", []string{"credits are used up", "does not have any credits"}},
+		{403, `{"title":"Client Forbidden","reason":"client-not-enrolled","detail":"This app is not attached to a Project.","type":"https://api.twitter.com/2/problems/client-forbidden"}`, "", []string{"developer app", "not attached to a Project"}},
+		{403, `{"title":"Forbidden","detail":"client IP not allowed: 203.0.113.9","type":"https://api.x.com/2/problems/not-authorized-for-resource"}`, "", []string{"IP allowlist", "203.0.113.9"}},
+		{429, `{"title":"Too Many Requests","detail":"Rate limit exceeded.","type":"https://api.x.com/2/problems/rate-limit-exceeded"}`, "reset", []string{"rate limit", "Rate limit exceeded."}},
+		{500, `not json`, "", []string{"HTTP 500"}},
+	}
+	for _, tc := range cases {
+		client := testClient(func(r *http.Request) (*http.Response, error) {
+			resp := response(tc.status, tc.body)
+			if tc.header != "" {
+				resp.Header.Set("x-rate-limit-reset", strconv.FormatInt(time.Now().Add(90*time.Second).Unix(), 10))
+			}
+			return resp, nil
+		})
+		_, err := client.Search(context.Background(), twitterSource(), "user:42", 1, 20)
+		for _, want := range tc.want {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("HTTP %d: want %q in %v", tc.status, want, err)
+			}
+		}
+		var failure *Error
+		if tc.status == 429 && (!errors.As(err, &failure) || failure.RetryAfter < 60 || failure.Code != "rate-limited") {
+			t.Fatalf("429 waits for x-rate-limit-reset: %+v", failure)
+		}
+	}
+}
+
+func TestTwitterProtectedTimelineSaysWhy(t *testing.T) {
+	client := testClient(func(r *http.Request) (*http.Response, error) {
+		return response(200, `{"errors":[{"resource_id":"42","title":"Authorization Error","detail":"Sorry, you are not authorized to see the user with id: [42].","type":"https://api.x.com/2/problems/not-authorized-for-resource"}],"meta":{"result_count":0}}`), nil
+	})
+	_, err := client.Search(context.Background(), twitterSource(), "user:42", 1, 20)
+	if err == nil || !strings.Contains(err.Error(), "not authorized to see the user") {
+		t.Fatalf("protected timeline: %v", err)
+	}
+	// An empty page without errors is just no posts.
+	client = testClient(func(r *http.Request) (*http.Response, error) {
+		return response(200, `{"meta":{"result_count":0}}`), nil
+	})
+	if result, err := client.Search(context.Background(), twitterSource(), "user:42", 1, 20); err != nil || len(result.Posts) != 0 {
+		t.Fatalf("empty timeline %+v %v", result, err)
+	}
+}
+
+func TestTwitterMissingPostSaysWhy(t *testing.T) {
+	client := testClient(func(r *http.Request) (*http.Response, error) {
+		return response(200, `{"errors":[{"resource_id":"1800000000000000009","title":"Not Found Error","detail":"Could not find tweet with id: [1800000000000000009].","type":"https://api.x.com/2/problems/resource-not-found"}]}`), nil
+	})
+	_, err := client.Search(context.Background(), twitterSource(), "id:1800000000000000009", 1, 20)
+	if err == nil || !strings.Contains(err.Error(), "X could not show this post. X said: Could not find tweet") {
+		t.Fatalf("missing post: %v", err)
+	}
+}
+
 func TestTwitterSearchAndErrors(t *testing.T) {
 	var fieldNames []string
 	client := testClient(func(r *http.Request) (*http.Response, error) {
@@ -124,8 +208,8 @@ func TestTwitterSearchAndErrors(t *testing.T) {
 	if result, err = client.Search(ctx, s, "id:1800000000000000001", 1, 20); err != nil || len(result.Posts) != 0 || fieldNames[0] != "tweet.fields" {
 		t.Fatalf("media off X's hosts is dropped and the accepted name is kept: %+v %v %v", result, err, fieldNames)
 	}
-	if _, err = client.Search(ctx, s, "user:99", 1, 20); err == nil || !strings.Contains(err.Error(), "paid access") {
-		t.Fatalf("402 explains X API access: %v", err)
+	if _, err = client.Search(ctx, s, "user:99", 1, 20); err == nil || !strings.Contains(err.Error(), "credits") {
+		t.Fatalf("402 explains X API credits: %v", err)
 	}
 	for _, query := range []string{"", "*", "user:abc", "id:x", "@bad-handle!"} {
 		if _, err := client.Search(ctx, s, query, 1, 20); err == nil {

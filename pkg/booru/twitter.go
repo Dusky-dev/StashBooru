@@ -38,6 +38,9 @@ const (
 type twitterCursors struct {
 	mu     sync.Mutex
 	tokens map[string]string
+	// users remembers handle → account ID per source: X bills every user
+	// lookup, and each page of an @handle search would otherwise repeat it.
+	users map[string]string
 	// fields is the post-fields parameter name the API accepted: the current
 	// docs name it post.fields, older deployments tweet.fields.
 	fields string
@@ -57,6 +60,22 @@ func (t *twitterCursors) set(key, token string) {
 		t.tokens = map[string]string{}
 	}
 	t.tokens[key] = token
+}
+
+func (t *twitterCursors) user(key string) (string, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	id, ok := t.users[key]
+	return id, ok
+}
+
+func (t *twitterCursors) setUser(key, id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.users == nil || len(t.users) >= twitterMaxCursor {
+		t.users = map[string]string{}
+	}
+	t.users[key] = id
 }
 
 func (t *twitterCursors) fieldsName() string {
@@ -101,7 +120,8 @@ func (c *Client) twitterRequest(ctx context.Context, s Source, endpoint string, 
 	with := cloneValues(params)
 	with.Set(name, "created_at,possibly_sensitive,entities,public_metrics,attachments,author_id")
 	data, err := do(with)
-	if err != nil && strings.Contains(err.Error(), "HTTP 400") {
+	var failure *Error
+	if errors.As(err, &failure) && failure.status == http.StatusBadRequest {
 		retry := cloneValues(params)
 		retry.Set(c.twitter.swapFieldsName(name), with.Get(name))
 		data, err = do(retry)
@@ -117,18 +137,89 @@ func cloneValues(values url.Values) url.Values {
 	return out
 }
 
+// twitterProblem reads X's RFC 7807 problem body: the last segment of its
+// type (such as credits-depleted) and a one-line explanation.
+func twitterProblem(body []byte) (string, string) {
+	var problem struct {
+		Type   string `json:"type"`
+		Title  string `json:"title"`
+		Detail string `json:"detail"`
+		Reason string `json:"reason"`
+		Errors []struct {
+			Detail  string `json:"detail"`
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if json.Unmarshal(body, &problem) != nil {
+		return "", ""
+	}
+	kind := ""
+	if problem.Type != "" && problem.Type != "about:blank" {
+		kind = path.Base(problem.Type)
+	}
+	if problem.Reason != "" {
+		kind = problem.Reason
+	}
+	detail := problem.Detail
+	for _, item := range problem.Errors {
+		if detail != "" {
+			break
+		}
+		detail = item.Detail
+		if detail == "" {
+			detail = item.Message
+		}
+	}
+	if detail == "" {
+		detail = problem.Title
+	}
+	detail = strings.Join(strings.Fields(detail), " ")
+	if r := []rune(detail); len(r) > 300 {
+		detail = string(r[:300]) + "…"
+	}
+	return kind, detail
+}
+
+// twitterResetDelay is the wait until X's x-rate-limit-reset (Unix seconds)
+// when a 429 has no retry-after header.
+func twitterResetDelay(raw string, now time.Time) int {
+	reset, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return max(0, min(int(reset-now.Unix())+1, 3600))
+}
+
 func twitterError(data []byte, err error) ([]byte, error) {
-	var providerErr *Error
+	var failure *Error
 	if err == nil {
 		return data, nil
 	}
-	if errors.As(err, &providerErr) {
-		switch {
-		case providerErr.Code == "authentication":
-			return nil, &Error{Code: "authentication", Message: "X rejected the bearer token, or your X API access does not include this endpoint. Check the token in this source's API key setting."}
-		case strings.Contains(providerErr.Message, "HTTP 402"):
-			return nil, &Error{Code: "authentication", Message: "X API requires paid access or credits for this request. Check your X developer account."}
-		}
+	if !errors.As(err, &failure) {
+		return nil, err
+	}
+	said := ""
+	if failure.detail != "" {
+		said = " X said: " + failure.detail
+	}
+	explain := func(code, message string) ([]byte, error) {
+		return nil, &Error{Code: code, Message: message + said, RetryAfter: failure.RetryAfter}
+	}
+	switch {
+	case failure.status == http.StatusUnauthorized:
+		return explain("authentication", "X rejected the bearer token. In this source's API key, paste your X app's Bearer Token from console.x.com, not its API key, secret or access token.")
+	case failure.status == http.StatusPaymentRequired || failure.problem == "credits-depleted":
+		return explain("authentication", "Your X API credits are used up. X charges for each post and account it returns; add credits at console.x.com.")
+	case failure.problem == "usage-capped":
+		return explain("rate-limited", "Your X API monthly usage cap is reached.")
+	case failure.problem == "client-forbidden" || failure.problem == "client-not-enrolled" || failure.problem == "unsupported-authentication":
+		return explain("authentication", "Your X developer app cannot read this with a bearer token. Check the app's access in console.x.com.")
+	case failure.status == http.StatusForbidden:
+		return explain("authentication", "X refused this request: the account may be protected, or your developer account's IP allowlist does not include this server.")
+	case failure.status == http.StatusTooManyRequests:
+		return explain("rate-limited", "X rate limit reached. Wait before retrying.")
+	case said != "":
+		return explain(failure.Code, failure.Message)
 	}
 	return nil, err
 }
@@ -161,8 +252,16 @@ func (c *Client) searchTwitter(ctx context.Context, s Source, query string, page
 			Data     object `json:"data"`
 			Includes object `json:"includes"`
 		}
-		if json.Unmarshal(data, &single) != nil || single.Data == nil {
+		if json.Unmarshal(data, &single) != nil {
 			return result, extendedParseError()
+		}
+		if single.Data == nil {
+			// A deleted, protected or missing post is a 200 with only errors.
+			message := "X could not show this post."
+			if _, detail := twitterProblem(data); detail != "" {
+				message += " X said: " + detail
+			}
+			return result, &Error{Code: "invalid-query", Message: message}
 		}
 		posts, err := parseTwitterPosts(s, []object{single.Data}, single.Includes)
 		if err != nil {
@@ -237,6 +336,12 @@ func (c *Client) searchTwitter(ctx context.Context, s Source, query string, page
 		if json.Unmarshal(data, &envelope) != nil || len(envelope.Data) > 100 || len(envelope.Meta.NextToken) > 512 {
 			return result, extendedParseError()
 		}
+		if len(envelope.Data) == 0 {
+			// A protected or suspended account is a 200 with only errors.
+			if _, detail := twitterProblem(data); detail != "" {
+				return result, &Error{Code: "invalid-query", Message: "X could not show these posts. X said: " + detail}
+			}
+		}
 		next := envelope.Meta.NextToken
 		if next != "" {
 			c.twitter.set(twitterCursorKey(s, endpoint, query, size, p+1), next)
@@ -258,6 +363,10 @@ func (c *Client) searchTwitter(ctx context.Context, s Source, query string, page
 }
 
 func (c *Client) twitterUserID(ctx context.Context, s Source, handle string) (string, error) {
+	key := s.Instance() + "\n" + strings.ToLower(handle)
+	if id, ok := c.twitter.user(key); ok {
+		return id, nil
+	}
 	data, err := c.twitterRequest(ctx, s, "/2/users/by/username/"+url.PathEscape(handle), url.Values{}, false)
 	if err != nil {
 		return "", err
@@ -270,6 +379,7 @@ func (c *Client) twitterUserID(ctx context.Context, s Source, handle string) (st
 	if json.Unmarshal(data, &user) != nil || !postID.MatchString(user.Data.ID) {
 		return "", &Error{Code: "invalid-query", Message: "X has no account @" + handle + "."}
 	}
+	c.twitter.setUser(key, user.Data.ID)
 	return user.Data.ID, nil
 }
 
