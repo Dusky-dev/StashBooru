@@ -59,6 +59,7 @@ const allMenuItems = [
   { id: "galleries", headingID: "galleries" },
   { id: "performers", headingID: "performers" },
   { id: "studios", headingID: "studios" },
+  { id: "copyrights", headingID: "copyrights" },
   { id: "tags", headingID: "tags" },
 ];
 

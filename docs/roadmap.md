@@ -12,9 +12,6 @@ place and move finished ones to **Done**; the progress ledger keeps the detail.
    (label/help left, control right, stacked on phones) and switch rows;
    drafts and per-section Save unchanged. Row 1 is done unless the owner
    names another panel.
-2. **Settings → Tasks English text.** `CharacterDedupTask.tsx`,
-   `MediaBackupTask.tsx` — move to `react-intl`; `make validate-ui`, search
-   `tests` and `builtin-source` for matching selectors.
 3. **Expected request errors.** Processing converter 503 with no converter;
    Video `thumbs.vtt` 404 before generation — page sweep with no failed requests.
 4. **Back during slow loads elsewhere.** Images, All and Booru (Booru has its
@@ -60,6 +57,10 @@ libraries. Work here is limited to labels, errors and empty states found
 through code or fixtures.
 
 ## Done
+
+- 1.33.1 (2026-12-10): Copyrights has its own Menu items switch (saved
+  menus showing Tags keep it once); Settings › Tasks Character merge and
+  media backup text moved to `react-intl` (row 2).
 
 - Owner requests (2026-12-10): Image Tagging as a Generate switch (1.31.0);
   X single posts without a token and tag categories without lists (1.32.0);

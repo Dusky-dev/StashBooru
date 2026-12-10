@@ -1,3 +1,18 @@
+## StashBooru 1.33.1: Copyrights menu switch, Tasks text — 2026-12-10
+
+- Baseline: `develop` `b63dba3` (1.33.0). Owner: "fix the copyrights hidden
+  while tags shown bug next", then roadmap row 2.
+- Settings › Interface › Menu items lists Copyrights; the navbar no longer
+  forces it on with Tags. `addCopyrightsToSavedMenu` (startup, once, flag
+  `menu_items_copyrights_added`) appends it to saved menus that show Tags,
+  as `addAllToSavedMenu` did for All. The desktop tray lists it too.
+- Character merge and media backup Tasks (and the task help link) use
+  `react-intl`; English unchanged except a missing space after "separate".
+- Checks: `go test ./internal/manager/config` (once-only, startup path with
+  All); `pnpm run validate`; `settings-maintenance` (new switch assertion),
+  `character-dedup`, `tasks-navigation`.
+- Not verified: the navbar and tray with a real saved config.
+
 ## StashBooru 1.33.0: Identities one click per name — 2026-12-10
 
 - Baseline: `develop` `4cab383` (1.32.0). Owner: "overhaul the entire

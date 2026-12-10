@@ -1,4 +1,5 @@
 import React from "react";
+import { FormattedMessage } from "react-intl";
 import { faQuestionCircle } from "@fortawesome/free-solid-svg-icons";
 import { ManualLink } from "src/components/Help/context";
 import { Icon } from "src/components/Shared/Icon";
@@ -12,7 +13,9 @@ export const TaskHelpHeading: React.FC<{ id?: string; title: string }> = ({
     {title}{" "}
     <ManualLink tab="Tasks">
       <Icon icon={faQuestionCircle} size="xs" aria-hidden="true" />
-      <span className="sr-only">Help with {title}</span>
+      <span className="sr-only">
+        <FormattedMessage id="config.tasks.help_with" values={{ title }} />
+      </span>
     </ManualLink>
   </h3>
 );
