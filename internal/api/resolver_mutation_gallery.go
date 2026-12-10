@@ -356,6 +356,8 @@ func (r *mutationResolver) GalleryDestroy(ctx context.Context, input models.Gall
 		Deleter: file.NewDeleterWithTrash(trashPath),
 		Paths:   manager.GetInstance().Paths,
 	}
+	imageTrash := manager.NewImageTrash(manager.GetInstance().Config)
+	imageTrash.Attach(fileDeleter)
 
 	deleteGenerated := utils.IsTrue(input.DeleteGenerated)
 	deleteFile := utils.IsTrue(input.DeleteFile)
@@ -389,11 +391,13 @@ func (r *mutationResolver) GalleryDestroy(ctx context.Context, input models.Gall
 		return nil
 	}); err != nil {
 		fileDeleter.Rollback()
+		imageTrash.Finish(false)
 		return false, err
 	}
 
 	// perform the post-commit actions
 	fileDeleter.Commit()
+	imageTrash.Finish(true)
 
 	for _, gallery := range galleries {
 		// don't delete stash library paths

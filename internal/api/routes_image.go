@@ -67,6 +67,8 @@ func (rs imageRoutes) Routes() chi.Router {
 	r.Post("/storage-consumer-audit", rs.StorageConsumerAuditStart)
 	r.Get("/media-backup", rs.MediaBackupStatus)
 	r.Post("/media-backup", rs.MediaBackupAction)
+	r.Get("/trash", handleTrashGet)
+	r.Post("/trash", handleTrashPost)
 	r.Get("/converter", handleMediaConversionGet)
 	r.Post("/converter", handleMediaConversionPost)
 	r.Get("/restoration", handleImageRestorationGet)

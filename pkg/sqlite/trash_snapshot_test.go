@@ -1,0 +1,117 @@
+//go:build integration
+// +build integration
+
+package sqlite_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/stashapp/stash/pkg/models"
+	"github.com/stashapp/stash/pkg/sqlite"
+	"github.com/stretchr/testify/require"
+)
+
+func TestImageTrashSnapshotRoundTrip(t *testing.T) {
+	require.NoError(t, withRollbackTxn(func(ctx context.Context) error {
+		exec := func(query string, args ...any) {
+			require.NoError(t, sqlite.ExecForTest(ctx, query, args...), query)
+		}
+		newImage := func(title string) int {
+			img := &models.Image{Title: title}
+			require.NoError(t, db.Image.Create(ctx, &models.CreateImageInput{Image: img}))
+			return img.ID
+		}
+
+		date, err := models.ParseDate("2024-05-06")
+		require.NoError(t, err)
+		rating := 80
+		studioID := studioIDs[studioIdxWithImage]
+		original := &models.Image{
+			Title: "trash original", Code: "T-1", Details: "details", Photographer: "someone",
+			Rating: &rating, Organized: true, OCounter: 3, Date: &date, StudioID: &studioID,
+			CreatedAt: time.Date(2023, 1, 2, 3, 4, 5, 0, time.UTC),
+			UpdatedAt: time.Date(2023, 2, 3, 4, 5, 6, 0, time.UTC),
+		}
+		require.NoError(t, db.Image.Create(ctx, &models.CreateImageInput{Image: original}))
+		id := original.ID
+		other := newImage("stack cover")
+
+		now := time.Now()
+		exec("INSERT INTO copyrights (name, created_at, updated_at) VALUES ('Trash Copyright', ?, ?)", now, now)
+		var copyrightID int
+		require.NoError(t, sqlite.GetForTest(ctx, &copyrightID, "SELECT id FROM copyrights WHERE name = 'Trash Copyright'"))
+		exec("INSERT INTO visual_stacks (title, version) VALUES ('Trash stack', 1)")
+		var stackID int
+		require.NoError(t, sqlite.GetForTest(ctx, &stackID, "SELECT id FROM visual_stacks WHERE title = 'Trash stack'"))
+
+		exec("INSERT INTO image_urls (image_id, position, url) VALUES (?, 0, 'https://a.example/1'), (?, 1, 'https://b.example/2')", id, id)
+		exec("INSERT INTO images_tags (image_id, tag_id) VALUES (?, ?), (?, ?)", id, tagIDs[0], id, tagIDs[1])
+		exec("INSERT INTO performers_images (performer_id, image_id) VALUES (?, ?)", performerIDs[0], id)
+		exec("INSERT INTO images_artists (image_id, studio_id, position) VALUES (?, ?, 0)", id, studioIDs[1])
+		exec("INSERT INTO images_copyrights (image_id, copyright_id) VALUES (?, ?)", id, copyrightID)
+		exec("INSERT INTO image_primary_copyrights (image_id, copyright_id) VALUES (?, ?)", id, copyrightID)
+		exec("INSERT INTO galleries_images (gallery_id, image_id, cover) VALUES (?, ?, 1)", galleryIDs[0], id)
+		exec("INSERT INTO image_custom_fields (image_id, field, value) VALUES (?, 'source', 'camera'), (?, 'count', 7)", id, id)
+		exec("INSERT INTO visual_stack_members (stack_id, image_id, position, label, representative) VALUES (?, ?, 0, '', 1), (?, ?, 1, 'alt', 0)",
+			stackID, other, stackID, id)
+
+		snapshot, err := sqlite.SnapshotImageForTrash(ctx, id)
+		require.NoError(t, err)
+		for _, table := range []string{"image_urls", "images_tags", "performers_images", "images_artists",
+			"images_copyrights", "image_primary_copyrights", "galleries_images", "image_custom_fields", "visual_stack_members"} {
+			require.NotEmpty(t, snapshot.Links[table], table)
+		}
+
+		// Through JSON, as the trash manifest stores it.
+		encoded, err := json.Marshal(snapshot)
+		require.NoError(t, err)
+		var decoded sqlite.ImageTrashSnapshot
+		require.NoError(t, json.Unmarshal(encoded, &decoded))
+
+		require.NoError(t, db.Image.Destroy(ctx, id))
+		restored := newImage("scanned default")
+		exec("INSERT INTO images_tags (image_id, tag_id) VALUES (?, ?)", restored, tagIDs[2]) // scan default, replaced
+
+		skipped, err := sqlite.RestoreImageFromTrash(ctx, restored, &decoded)
+		require.NoError(t, err)
+		require.Empty(t, skipped)
+
+		again, err := sqlite.SnapshotImageForTrash(ctx, restored)
+		require.NoError(t, err)
+		require.Equal(t, snapshot, again)
+
+		got, err := db.Image.Find(ctx, restored)
+		require.NoError(t, err)
+		require.Equal(t, "trash original", got.Title)
+		require.Equal(t, "2024-05-06", got.Date.String())
+		require.Equal(t, original.CreatedAt.Unix(), got.CreatedAt.Unix())
+
+		unclassified, err := sqlite.UnclassifiedImageTrashTables(ctx)
+		require.NoError(t, err)
+		require.Empty(t, unclassified, "tables with image_id must be snapshotted or listed as recomputed")
+		return nil
+	}))
+}
+
+func TestImageTrashRestoreSkipsDeletedReferences(t *testing.T) {
+	require.NoError(t, withRollbackTxn(func(ctx context.Context) error {
+		img := &models.Image{Title: "skip refs"}
+		require.NoError(t, db.Image.Create(ctx, &models.CreateImageInput{Image: img}))
+		require.NoError(t, sqlite.ExecForTest(ctx, "INSERT INTO images_tags (image_id, tag_id) VALUES (?, ?)", img.ID, tagIDs[0]))
+		snapshot, err := sqlite.SnapshotImageForTrash(ctx, img.ID)
+		require.NoError(t, err)
+		require.NoError(t, db.Image.Destroy(ctx, img.ID))
+
+		missingTag := int64(987654)
+		snapshot.Links["images_tags"][0]["tag_id"] = sqlite.TrashValue{Int: &missingTag}
+		restored := &models.Image{Title: "restored"}
+		require.NoError(t, db.Image.Create(ctx, &models.CreateImageInput{Image: restored}))
+		skipped, err := sqlite.RestoreImageFromTrash(ctx, restored.ID, snapshot)
+		require.NoError(t, err)
+		require.Equal(t, []string{"tag 987654"}, skipped)
+		return nil
+	}))
+}
