@@ -85,7 +85,7 @@ type ProviderIdentityReaderWriter interface {
 	SplitRecords(context.Context, string, int) ([]IdentityCandidate, error)
 	DiscardUnresolved(context.Context, string) (int64, error)
 	// Unresolved lists a kind's unconnected identities for grouping by name.
-	Unresolved(ctx context.Context, kind, query string, limit int) ([]ProviderIdentity, error)
+	Unresolved(ctx context.Context, kind string, limit int) ([]ProviderIdentity, error)
 	// ExactMatches suggests native records named exactly name.
 	ExactMatches(ctx context.Context, kind, name string, identityIDs []int64, limit int) ([]IdentityCandidate, error)
 }

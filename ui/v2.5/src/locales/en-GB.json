@@ -2267,7 +2267,7 @@
         "loading": "Loading site names to connect…",
         "empty": "Every {kind} site name is connected. New names appear as you browse posts in the Booru browser, or scan saved downloads from the More menu.",
         "empty_filtered": "No unconnected site names match this search.",
-        "truncated": "Only the first 50,000 unconnected site names are grouped. Search by name to narrow the list.",
+        "truncated": "Only the oldest 50,000 unconnected site names are grouped here. Connect or clear some of them to see the rest.",
         "placeholder": "Each name lists the sites that use it. Connect links all of them to the suggested {kind}; Other… lets you search for or create a different one.",
         "unnamed": "Unnamed account",
         "unnamed_help": "This account has no name on its site, so no {kind} is suggested.",
@@ -2300,7 +2300,8 @@
         "placeholder": "Choose Connect on a site name to pick or create the {kind} it belongs to. Tick several names first to connect them all to the same {kind}.",
         "clear_selection": "Clear selection",
         "select_same": "Also select other sites with this name",
-        "close": "Close"
+        "close": "Close",
+        "open_selected": "Connect {count, plural, one {# selected site name} other {# selected site names}}"
       },
       "saved": "Decision saved."
     },

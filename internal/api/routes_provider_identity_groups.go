@@ -50,6 +50,27 @@ func identityGroupName(row models.ProviderIdentity) (key, name string) {
 	return key, name
 }
 
+// identityGroupMatchesQuery reports whether a search finds the group by its
+// name, or any of its sites' labels or targets, with underscores as spaces.
+func identityGroupMatchesQuery(group *identityGroup, query string) bool {
+	needle := strings.ToLower(strings.TrimSpace(strings.ReplaceAll(query, "_", " ")))
+	if needle == "" {
+		return true
+	}
+	spaced := func(value string) string {
+		return strings.ToLower(strings.ReplaceAll(value, "_", " "))
+	}
+	if strings.Contains(group.Key, needle) || strings.Contains(spaced(group.Name), needle) {
+		return true
+	}
+	for _, row := range group.Rows {
+		if strings.Contains(spaced(row.Label), needle) || strings.Contains(spaced(row.Target), needle) {
+			return true
+		}
+	}
+	return false
+}
+
 // IdentityGroups lists a kind's unconnected source names grouped by name
 // across sites, each with its exact-name suggestions. Nothing is linked
 // here; the page sends a Connect through /identities/update.
@@ -65,7 +86,7 @@ func (rs booruBrowserRoutes) IdentityGroups(w http.ResponseWriter, r *http.Reque
 	total, truncated := 0, false
 	next := ""
 	err := rs.repository.WithReadTxn(r.Context(), func(ctx context.Context) error {
-		rows, err := rs.repository.ProviderIdentity.Unresolved(ctx, kind, query, identityGroupScanLimit+1)
+		rows, err := rs.repository.ProviderIdentity.Unresolved(ctx, kind, identityGroupScanLimit+1)
 		if err != nil {
 			return err
 		}
@@ -94,6 +115,17 @@ func (rs booruBrowserRoutes) IdentityGroups(w http.ResponseWriter, r *http.Reque
 			} else {
 				group.More++
 			}
+		}
+		if query != "" {
+			// Filter whole groups, so Connect never links only some of a
+			// name's sites, and accept the name as shown or as spelled.
+			kept := all[:0]
+			for _, group := range all {
+				if identityGroupMatchesQuery(group, query) {
+					kept = append(kept, group)
+				}
+			}
+			all = kept
 		}
 		sort.Slice(all, func(i, j int) bool { return all[i].sortKey < all[j].sortKey })
 		total = len(all)

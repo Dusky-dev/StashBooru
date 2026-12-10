@@ -74,6 +74,14 @@ func TestProviderIdentityGroupsByNameWithExactSuggestions(t *testing.T) {
 	page = identityTestGroups(t, rs, url.Values{"kind": {"artist"}, "q": {"zed"}})
 	require.Len(t, page.Groups, 1)
 	require.Equal(t, "zed", page.Groups[0].Key)
+	// Search keeps whole groups and reads underscores as spaces either way.
+	page = identityTestGroups(t, rs, url.Values{"kind": {"artist"}, "q": {"waligner_(artist)"}})
+	require.Len(t, page.Groups, 1)
+	require.Len(t, page.Groups[0].Rows, 2, "every site of the group, not only the spelling searched")
+	identityTestObserve(t, rs, dan, "artist", "jane_doe")
+	page = identityTestGroups(t, rs, url.Values{"kind": {"artist"}, "q": {"Jane Doe"}})
+	require.Len(t, page.Groups, 1)
+	require.Equal(t, "jane doe", page.Groups[0].Key)
 
 	// Pages hold 25 groups and resume after the last key.
 	for i := 0; i < 30; i++ {

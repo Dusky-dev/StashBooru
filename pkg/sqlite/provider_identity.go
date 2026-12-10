@@ -326,21 +326,13 @@ func (qb *queryBuilder) parseIdentityQueryString(kind, query string) {
 }
 
 // Unresolved lists a kind's unconnected identities, oldest first, for
-// grouping by name. query filters as in List. At most limit rows.
-func (s *ProviderIdentityStore) Unresolved(ctx context.Context, kind, query string, limit int) ([]models.ProviderIdentity, error) {
-	if !models.IdentityKind(kind) || len(query) > 200 || limit < 1 {
+// grouping by name. At most limit rows.
+func (s *ProviderIdentityStore) Unresolved(ctx context.Context, kind string, limit int) ([]models.ProviderIdentity, error) {
+	if !models.IdentityKind(kind) || limit < 1 {
 		return nil, models.ErrIdentityInvalid
 	}
-	where := "p.kind=? AND COALESCE(p.studio_id,p.performer_id,p.copyright_id,0)=0"
-	args := []any{kind}
-	if query != "" {
-		where += " AND (p.target LIKE ? ESCAPE '!' OR p.label LIKE ? ESCAPE '!')"
-		q := identityLike(query)
-		args = append(args, q, q)
-	}
-	args = append(args, limit)
 	rows := []models.ProviderIdentity{}
-	err := dbWrapper.Select(ctx, &rows, identitySelect+" WHERE "+where+" ORDER BY p.id LIMIT ?", args...)
+	err := dbWrapper.Select(ctx, &rows, identitySelect+" WHERE p.kind=? AND COALESCE(p.studio_id,p.performer_id,p.copyright_id,0)=0 ORDER BY p.id LIMIT ?", kind, limit)
 	return rows, err
 }
 
@@ -386,6 +378,8 @@ func (s *ProviderIdentityStore) ExactMatches(ctx context.Context, kind, name str
 			args = append(args, id)
 		}
 	}
+	// Three single-table scans, one per kind of evidence, rather than
+	// per-record subqueries: a page asks this for up to 25 names.
 	nameMatch, nameArgs := match(fullName)
 	aliasMatch, aliasArgs := match("a.alias")
 	labelMatch, labelArgs := match("p.label")
@@ -397,9 +391,10 @@ func (s *ProviderIdentityStore) ExactMatches(ctx context.Context, kind, name str
 	args = append(args, limit)
 	rows := []models.IdentityCandidate{}
 	err := dbWrapper.Select(ctx, &rows, fmt.Sprintf(`SELECT n.id,COALESCE(n.name,'') AS name,%s AS disambiguation,%s AS rejected
- FROM %s n WHERE %s
- OR EXISTS(SELECT 1 FROM %s a WHERE a.%s=n.id AND %s)
- OR EXISTS(SELECT 1 FROM provider_identities p WHERE p.%s=n.id AND (%s OR %s))
- ORDER BY n.name COLLATE NOCASE,n.id LIMIT ?`, disambiguation, rejected, table, nameMatch, aliases, aliasColumn, aliasMatch, column, labelMatch, targetMatch), args...)
+ FROM %s n WHERE n.id IN (
+ SELECT n.id FROM %s n WHERE %s
+ UNION SELECT a.%s FROM %s a WHERE %s
+ UNION SELECT p.%s FROM provider_identities p WHERE p.%s IS NOT NULL AND (%s OR %s))
+ ORDER BY n.name COLLATE NOCASE,n.id LIMIT ?`, disambiguation, rejected, table, table, nameMatch, aliasColumn, aliases, aliasMatch, column, column, labelMatch, targetMatch), args...)
 	return rows, err
 }

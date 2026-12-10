@@ -96,6 +96,10 @@ export function IdentityGroupCard({
         }
       );
       if (controller.signal.aborted) return;
+      // Clear busy first: a Connect removes this card, and an unmounted
+      // card could not clear the page's busy state afterwards.
+      setLocalBusy(false);
+      onBusyChange(false);
       if (action === "reject" && match) {
         // Each decision bumps the rows' versions: keep the returned ones.
         onChanged({
@@ -113,14 +117,11 @@ export function IdentityGroupCard({
       }
     } catch (e) {
       if (controller.signal.aborted) return;
+      setLocalBusy(false);
+      onBusyChange(false);
       if (e instanceof IdentityRequestError && e.status === 409)
         onConflict(e.message);
       else setError(String(e));
-    } finally {
-      if (!controller.signal.aborted) {
-        setLocalBusy(false);
-        onBusyChange(false);
-      }
     }
   }
 

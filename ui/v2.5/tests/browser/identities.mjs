@@ -323,15 +323,23 @@ try {
     };
     // To connect: the three sites' spellings form one group with the
     // existing Artist as its suggestion. Nothing links until Connect.
+    // A second name with no existing Artist offers Create instead.
+    rows.push({
+      ...rows[0],
+      id: "6",
+      target: "new_artist",
+      label: "new_artist",
+    });
     await page.goto(`${origin}${prefix}/identities?kind=artist`);
-    const group = page.locator(".identity-group");
+    const groups = page.locator(".identity-group");
+    const group = groups.filter({ hasText: "Waligner" });
     await group
       .getByRole("heading", { name: "Waligner", exact: true })
       .waitFor();
-    assert.equal(await group.count(), 1, "one group across sites");
+    assert.equal(await groups.count(), 2, "one group per name across sites");
     assert.equal(await group.locator(".identity-site-link").count(), 3);
     await page
-      .getByRole("button", { name: "To connect (1)", exact: true })
+      .getByRole("button", { name: "To connect (2)", exact: true })
       .waitFor();
     await group
       .getByText("Matches the existing Artist", { exact: false })
@@ -369,6 +377,27 @@ try {
         "phones show the decision as a dialog, not beside the list"
       );
     await decision.getByRole("button", { name: "Close", exact: true }).click();
+    const fresh = groups.filter({ hasText: "new artist" });
+    await fresh
+      .getByText("No Artist is named “new artist” yet.", { exact: true })
+      .waitFor();
+    await fresh
+      .getByRole("button", { name: "Create Artist", exact: true })
+      .click();
+    await page
+      .getByText("Connected 1 site name to new artist.", { exact: true })
+      .waitFor();
+    assert.equal(mutations.at(-1).action, "create");
+    assert.equal(mutations.at(-1).name, "new artist");
+    assert.equal(await groups.count(), 1, "the created group leaves the list");
+    assert.ok(
+      await page.getByRole("button", { name: "More", exact: true }).isEnabled(),
+      "a decision that removes its card does not leave the page busy"
+    );
+    rows.splice(
+      rows.findIndex((row) => row.id === "6"),
+      1
+    );
     rejected = false;
     await page.reload();
     await group.getByRole("button", { name: "Connect", exact: true }).click();
@@ -377,7 +406,7 @@ try {
       .waitFor();
     assert.equal(mutations.at(-1).action, "link");
     assert.equal(mutations.at(-1).changes.length, 3);
-    assert.equal(await group.count(), 0, "a connected group leaves the list");
+    assert.equal(await groups.count(), 0, "a connected group leaves the list");
     await page
       .getByText("Every Artist site name is connected.", { exact: false })
       .waitFor();
@@ -408,16 +437,18 @@ try {
         .getByText("Choose Connect on a site name", { exact: false })
         .waitFor();
     // Ticking a second row, then unticking it, must not crash the page.
-    // Phones open the decision as a dialog on the first tick.
-    if (!phone) {
-      await page.locator(".identity-row input[type=checkbox]").nth(0).check();
-      await page.locator(".identity-row input[type=checkbox]").nth(1).check();
-      await page.locator(".identity-row input[type=checkbox]").nth(1).uncheck();
+    // Phones tick rows first, then open the decision as a dialog.
+    await page.locator(".identity-row input[type=checkbox]").nth(0).check();
+    await page.locator(".identity-row input[type=checkbox]").nth(1).check();
+    await page.locator(".identity-row input[type=checkbox]").nth(1).uncheck();
+    if (phone)
       await page
-        .getByRole("heading", { name: "Connect 1 site name to an Artist" })
-        .waitFor();
-      await page.getByRole("button", { name: "Clear selection" }).click();
-    }
+        .getByRole("button", { name: "Connect 1 selected site name" })
+        .click();
+    await page
+      .getByRole("heading", { name: "Connect 1 site name to an Artist" })
+      .waitFor();
+    await page.getByRole("button", { name: "Clear selection" }).click();
     await page
       .getByRole("button", { name: /^(Connect|Change)$/ })
       .first()

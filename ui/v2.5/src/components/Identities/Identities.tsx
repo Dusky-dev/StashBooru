@@ -68,6 +68,10 @@ export default function Identities() {
   const [epoch, setEpoch] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
   const [other, setOther] = useState<IdentityGroup>();
+  // Phones show the decision as a dialog, opened by a button rather than
+  // by ticking a row, so several rows can still be ticked first.
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const panelChanged = useRef(false);
   const [busy, setBusy] = useState(false);
   const [showRejected, setShowRejected] = useState(false);
   const [scan, setScan] = useState<ScanState>();
@@ -101,6 +105,7 @@ export default function Identities() {
     setGroups(undefined);
     setSelected([]);
     setOther(undefined);
+    setDialogOpen(false);
     // An explicit refresh after a decision must reload even with unchanged URL.
     void epoch;
     const p = new URLSearchParams(search);
@@ -134,6 +139,7 @@ export default function Identities() {
         if (row && autoSelected.current !== search) {
           autoSelected.current = search;
           setSelected([row.id]);
+          setDialogOpen(true);
         }
       })
       .catch((e: unknown) => {
@@ -181,15 +187,22 @@ export default function Identities() {
       })
     );
   }
-  function review(row: ProviderIdentity, scroll = true) {
+  function review(row: ProviderIdentity, open = true) {
     setNotice("");
     setError("");
     setSelected([row.id]);
-    if (scroll) scrollToPanel();
+    if (open) {
+      setDialogOpen(true);
+      scrollToPanel();
+    }
   }
   function closePanel() {
     setSelected([]);
     setOther(undefined);
+    setDialogOpen(false);
+    // A "Not this" inside Other… changes the group's suggestion.
+    if (panelChanged.current && view === "connect") setEpoch((v) => v + 1);
+    panelChanged.current = false;
   }
   async function scanAction(action: string) {
     const controller = new AbortController();
@@ -267,6 +280,7 @@ export default function Identities() {
         showRejected={showRejected}
         onBusyChange={setBusy}
         onChanged={(rows) => {
+          panelChanged.current = true;
           // Keep the new versions after the panel closes.
           const fresh = (row: ProviderIdentity) =>
             rows.find((item) => item.id === row.id) ?? row;
@@ -286,6 +300,7 @@ export default function Identities() {
         onSaved={() => {
           setBusy(false);
           setNotice(m("saved"));
+          panelChanged.current = false;
           closePanel();
           setEpoch((value) => value + 1);
         }}
@@ -480,6 +495,11 @@ export default function Identities() {
           </Button>
         )}
       </Form>
+      {phone && view === "all" && selected.length > 0 && !dialogOpen && (
+        <Button className="mb-3" onClick={() => setDialogOpen(true)}>
+          {m("panel.open_selected", { count: selected.length })}
+        </Button>
+      )}
       <div className="identity-layout">
         {view === "connect" ? (
           <section aria-label={m("group.list_label")}>
@@ -664,7 +684,7 @@ export default function Identities() {
       </div>
       {phone && (
         <Modal
-          show={!!anchor}
+          show={!!anchor && (view === "connect" || dialogOpen)}
           onHide={() => {
             if (!busy) closePanel();
           }}
