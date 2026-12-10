@@ -42,10 +42,12 @@ import v1300 from "./1.30.0.md";
 import v1310 from "./1.31.0.md";
 import v1320 from "./1.32.0.md";
 import v1330 from "./1.33.0.md";
+import v1331 from "./1.33.1.md";
 
 // Newest first. Every user-visible change bumps
 // internal/build/stashbooru-version.txt and adds an entry here.
 export const stashBooruChangelog: IStashBooruChange[] = [
+  { version: "1.33.1", date: "2026-12-10", content: v1331 },
   { version: "1.33.0", date: "2026-12-10", content: v1330 },
   { version: "1.32.0", date: "2026-12-10", content: v1320 },
   { version: "1.31.0", date: "2026-12-10", content: v1310 },

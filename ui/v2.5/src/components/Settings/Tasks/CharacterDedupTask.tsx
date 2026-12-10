@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Table } from "react-bootstrap";
+import { FormattedMessage, useIntl } from "react-intl";
 import { Link } from "react-router-dom";
 import { TaskHelpHeading } from "./TaskHelpHeading";
 
@@ -28,6 +29,7 @@ interface MergePlan {
 const pageSize = 25;
 
 export const CharacterDedupTask: React.FC = () => {
+  const intl = useIntl();
   const [plan, setPlan] = useState<MergePlan>();
   const [selected, setSelected] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
@@ -101,17 +103,23 @@ export const CharacterDedupTask: React.FC = () => {
           disabled={busy || current === 0}
           onClick={() => change(current - 1)}
         >
-          Previous
+          <FormattedMessage id="pagination.previous" />
         </Button>
         <span className="mx-2">
-          Page {current + 1} of {Math.ceil(total / pageSize)}
+          <FormattedMessage
+            id="config.tasks.character_dedup.page"
+            values={{
+              page: current + 1,
+              pages: Math.ceil(total / pageSize),
+            }}
+          />
         </span>
         <Button
           variant="secondary"
           disabled={busy || (current + 1) * pageSize >= total}
           onClick={() => change(current + 1)}
         >
-          Next
+          <FormattedMessage id="pagination.next" />
         </Button>
       </div>
     );
@@ -134,14 +142,22 @@ export const CharacterDedupTask: React.FC = () => {
     >
       <TaskHelpHeading
         id="character-dedup-heading"
-        title="Merge duplicate Characters"
+        title={intl.formatMessage({
+          id: "config.tasks.character_dedup.title",
+        })}
       />
       <Button
         variant="secondary"
         disabled={busy}
         onClick={() => void perform("preview")}
       >
-        {busy ? "Working…" : "Preview Character merges"}
+        <FormattedMessage
+          id={
+            busy
+              ? "config.tasks.character_dedup.working"
+              : "config.tasks.character_dedup.preview"
+          }
+        />
       </Button>
       {plan && plan.groups.length > 0 && (
         <div className="d-flex flex-wrap align-items-center mt-3 mb-2">
@@ -149,7 +165,10 @@ export const CharacterDedupTask: React.FC = () => {
             id="character-merges-select-all"
             type="checkbox"
             className="mr-3"
-            label={`Select all ${plan.groups.length}`}
+            label={intl.formatMessage(
+              { id: "config.tasks.character_dedup.select_all" },
+              { count: plan.groups.length }
+            )}
             disabled={busy}
             checked={selected.length === plan.groups.length}
             onChange={(event) =>
@@ -166,7 +185,10 @@ export const CharacterDedupTask: React.FC = () => {
             disabled={busy || selected.length === 0}
             onClick={() => void perform("merge")}
           >
-            Merge {selected.length} selected groups
+            <FormattedMessage
+              id="config.tasks.character_dedup.merge_selected"
+              values={{ count: selected.length }}
+            />
           </Button>
           <Button
             variant="outline-secondary"
@@ -174,7 +196,7 @@ export const CharacterDedupTask: React.FC = () => {
             disabled={busy || selected.length === 0}
             onClick={() => void perform("exclude")}
           >
-            Mark selected as not duplicates
+            <FormattedMessage id="config.tasks.character_dedup.mark_selected" />
           </Button>
         </div>
       )}
@@ -185,27 +207,47 @@ export const CharacterDedupTask: React.FC = () => {
       )}
       {queued !== undefined && (
         <Alert variant="info" className="mt-3" role="status">
-          Merge job #{queued} queued. Follow progress or cancel in the job queue
-          above. If the catalogue changed, preview again.
+          <FormattedMessage
+            id="config.tasks.character_dedup.queued"
+            values={{ id: queued }}
+          />
         </Alert>
       )}
       {plan && (
         <>
           <p className="mt-3" role="status">
-            {plan.scanned} Characters checked · {plan.groups.length} eligible
-            groups · {plan.skipped.length} skipped Characters
+            <FormattedMessage
+              id="config.tasks.character_dedup.checked"
+              values={{
+                scanned: plan.scanned,
+                groups: plan.groups.length,
+                skipped: plan.skipped.length,
+              }}
+            />
           </p>
-          {plan.groups.length === 0 && <p>No eligible duplicates found.</p>}
+          {plan.groups.length === 0 && (
+            <p>
+              <FormattedMessage id="config.tasks.character_dedup.none" />
+            </p>
+          )}
           {plan.groups.length > 0 && (
             <Table responsive striped size="sm">
               <thead>
                 <tr>
-                  <th>Select</th>
-                  <th>Keep</th>
-                  <th>Merge into this Character</th>
-                  <th>Copyrights</th>
-                  <th>Match</th>
-                  <th>Decision</th>
+                  {[
+                    "select",
+                    "keep",
+                    "merge_into",
+                    "copyrights",
+                    "match",
+                    "decision",
+                  ].map((column) => (
+                    <th key={column}>
+                      <FormattedMessage
+                        id={`config.tasks.character_dedup.column_${column}`}
+                      />
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -217,7 +259,10 @@ export const CharacterDedupTask: React.FC = () => {
                         <Form.Check
                           type="checkbox"
                           id={`character-merge-${group.destination.id}`}
-                          aria-label={`Select ${group.destination.name} merge group`}
+                          aria-label={intl.formatMessage(
+                            { id: "config.tasks.character_dedup.select_group" },
+                            { name: group.destination.name }
+                          )}
                           checked={selected.includes(group.destination.id)}
                           disabled={busy}
                           onChange={(event) =>
@@ -261,7 +306,7 @@ export const CharacterDedupTask: React.FC = () => {
                             void perform("exclude", [group.destination.id])
                           }
                         >
-                          Not duplicate
+                          <FormattedMessage id="config.tasks.character_dedup.not_duplicate" />
                         </Button>
                       </td>
                     </tr>
@@ -272,13 +317,24 @@ export const CharacterDedupTask: React.FC = () => {
           {pages(page, plan.groups.length, setPage)}
           {plan.ignored.length > 0 && (
             <details>
-              <summary>Not duplicates ({plan.ignored.length})</summary>
+              <summary>
+                <FormattedMessage
+                  id="config.tasks.character_dedup.ignored_heading"
+                  values={{ count: plan.ignored.length }}
+                />
+              </summary>
               <Table responsive size="sm" className="mt-2">
                 <thead>
                   <tr>
-                    <th>Character</th>
-                    <th>Not the same as</th>
-                    <th>Decision</th>
+                    <th>
+                      <FormattedMessage id="config.tasks.character_dedup.ignored_character" />
+                    </th>
+                    <th>
+                      <FormattedMessage id="config.tasks.character_dedup.ignored_other" />
+                    </th>
+                    <th>
+                      <FormattedMessage id="config.tasks.character_dedup.column_decision" />
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -307,7 +363,7 @@ export const CharacterDedupTask: React.FC = () => {
                               )
                             }
                           >
-                            Suggest again
+                            <FormattedMessage id="config.tasks.character_dedup.suggest_again" />
                           </Button>
                         </td>
                       </tr>
@@ -319,7 +375,12 @@ export const CharacterDedupTask: React.FC = () => {
           )}
           {plan.skipped.length > 0 && (
             <details>
-              <summary>Skipped Characters ({plan.skipped.length})</summary>
+              <summary>
+                <FormattedMessage
+                  id="config.tasks.character_dedup.skipped_heading"
+                  values={{ count: plan.skipped.length }}
+                />
+              </summary>
               <ul className="mt-2">
                 {plan.skipped
                   .slice(skipPage * pageSize, (skipPage + 1) * pageSize)

@@ -809,6 +809,13 @@ try {
         .count(),
       1
     );
+    // Copyrights has its own Menu items switch instead of following Tags.
+    assert.deepEqual(
+      await page
+        .locator('#interface-group-general input[id^="menu-items-"]')
+        .evaluateAll((els) => els.map((el) => el.id).slice(-2)),
+      ["menu-items-copyrights", "menu-items-tags"]
+    );
     await page.locator("#interface-group-videos > summary").click();
     // The toggle event (and its save) fires after the click.
     await page.waitForFunction(

@@ -216,6 +216,8 @@ const (
 	MenuItems = "menu_items"
 	// Set once All ("media") has been added to a menu saved before it existed.
 	MenuItemsAllAdded = "menu_items_all_added"
+	// Set once Copyrights has been given its own entry in a saved menu.
+	MenuItemsCopyrightsAdded = "menu_items_copyrights_added"
 
 	SoundOnPreview = "sound_on_preview"
 
@@ -336,7 +338,7 @@ var (
 	defaultVideoExtensions   = []string{"m4v", "mp4", "mov", "wmv", "avi", "mpg", "mpeg", "rmvb", "rm", "flv", "asf", "mkv", "webm", "f4v"}
 	defaultImageExtensions   = []string{"png", "jpg", "jpeg", "gif", "webp", "avif", "jxl"}
 	defaultGalleryExtensions = []string{"zip", "cbz"}
-	defaultMenuItems         = []string{"media", "scenes", "images", "groups", "markers", "galleries", "performers", "studios", "tags"}
+	defaultMenuItems         = []string{"media", "scenes", "images", "groups", "markers", "galleries", "performers", "studios", "copyrights", "tags"}
 )
 
 type MissingConfigError struct {
@@ -2155,6 +2157,7 @@ func (i *Config) SetInitialConfig() error {
 	}
 
 	i.addAllToSavedMenu()
+	i.addCopyrightsToSavedMenu()
 	i.setDefaultValues()
 
 	return nil
@@ -2176,6 +2179,24 @@ func (i *Config) addAllToSavedMenu() {
 		}
 	}
 	i.set(MenuItemsAllAdded, true)
+}
+
+// addCopyrightsToSavedMenu gives Copyrights its own entry in a custom navbar
+// menu saved while Copyrights still followed Tags. It runs once, so a later
+// choice to hide Copyrights is kept.
+func (i *Config) addCopyrightsToSavedMenu() {
+	i.Lock()
+	defer i.Unlock()
+	if i.main.Exists(MenuItemsCopyrightsAdded) {
+		return
+	}
+	if i.main.Exists(MenuItems) {
+		items := i.main.Strings(MenuItems)
+		if slices.Contains(items, "tags") && !slices.Contains(items, "copyrights") {
+			i.set(MenuItems, append(items, "copyrights"))
+		}
+	}
+	i.set(MenuItemsCopyrightsAdded, true)
 }
 
 func (i *Config) FinalizeSetup() {

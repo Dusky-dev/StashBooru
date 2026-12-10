@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Form, Table } from "react-bootstrap";
+import { FormattedMessage, useIntl } from "react-intl";
 
 interface MediaBackupSnapshot {
   snapshot: string;
@@ -15,6 +16,8 @@ interface MediaBackupStatus {
   available: boolean;
 }
 
+const strong = (chunks: React.ReactNode) => <strong>{chunks}</strong>;
+
 interface BackupJob {
   jobID: number;
 }
@@ -27,6 +30,7 @@ async function readResponse<T>(response: Response): Promise<T> {
 }
 
 export const MediaBackupTask: React.FC = () => {
+  const intl = useIntl();
   const [status, setStatus] = useState<MediaBackupStatus>();
   const [destination, setDestination] = useState("");
   const [output, setOutput] = useState("");
@@ -38,24 +42,29 @@ export const MediaBackupTask: React.FC = () => {
   const [message, setMessage] = useState("");
   const [lastJob, setLastJob] = useState<number>();
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    const response = await fetch("image/media-backup", { signal });
-    const value = await readResponse<MediaBackupStatus>(response);
-    if (signal?.aborted) return;
-    if (
-      !value ||
-      typeof value.destination !== "string" ||
-      !Array.isArray(value.roots) ||
-      !Array.isArray(value.snapshots)
-    ) {
-      throw new Error("Media backup API unavailable or incompatible.");
-    }
-    setStatus(value);
-    setDestination((previous) =>
-      previous === "" ? value.destination : previous
-    );
-    setLoading(false);
-  }, []);
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      const response = await fetch("image/media-backup", { signal });
+      const value = await readResponse<MediaBackupStatus>(response);
+      if (signal?.aborted) return;
+      if (
+        !value ||
+        typeof value.destination !== "string" ||
+        !Array.isArray(value.roots) ||
+        !Array.isArray(value.snapshots)
+      ) {
+        throw new Error(
+          intl.formatMessage({ id: "config.tasks.media_backup.incompatible" })
+        );
+      }
+      setStatus(value);
+      setDestination((previous) =>
+        previous === "" ? value.destination : previous
+      );
+      setLoading(false);
+    },
+    [intl]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,12 +97,19 @@ export const MediaBackupTask: React.FC = () => {
       if (action === "config") {
         const result = await readResponse<{ destination: string }>(response);
         setDestination(result.destination);
-        setMessage("Backup destination saved. No files were changed.");
+        setMessage(
+          intl.formatMessage({
+            id: "config.tasks.media_backup.destination_saved",
+          })
+        );
       } else {
         const result = await readResponse<BackupJob>(response);
         setLastJob(result.jobID);
         setMessage(
-          `Queued ${action} as task #${result.jobID}. Follow progress in the job queue above, then refresh snapshots.`
+          intl.formatMessage(
+            { id: "config.tasks.media_backup.queued" },
+            { action, id: result.jobID }
+          )
         );
       }
       await refresh();
@@ -110,21 +126,23 @@ export const MediaBackupTask: React.FC = () => {
 
   return (
     <section id="media-backup-task" aria-labelledby="media-backup-heading">
-      <h2 id="media-backup-heading">Original media backup</h2>
+      <h2 id="media-backup-heading">
+        <FormattedMessage id="config.tasks.media_backup.heading" />
+      </h2>
       <p>
-        Back up the original files from your configured StashBooru media
-        directories, independently of the database and filesystem blobs. Backups
-        reuse unchanged file content, but each run rechecks sources. No original
-        files are deleted or replaced.
+        <FormattedMessage id="config.tasks.media_backup.intro" />
       </p>
       <Alert variant="warning">
-        <strong>Experimental backup workflow.</strong> Save backups on a
-        separate physical device and test a recovery before using experimental
-        image storage. This does not include the database, configuration,
-        generated files, or conversion/upscaling restore caches. Back those up
-        separately. Media backup is not an automatic schedule.
+        <FormattedMessage
+          id="config.tasks.media_backup.experimental"
+          values={{ strong }}
+        />
       </Alert>
-      {loading && <p role="status">Loading media backup settings…</p>}
+      {loading && (
+        <p role="status">
+          <FormattedMessage id="config.tasks.media_backup.loading" />
+        </p>
+      )}
       {error && <Alert variant="danger">{error}</Alert>}
       {message && (
         <Alert variant="info" role="status">
@@ -133,14 +151,12 @@ export const MediaBackupTask: React.FC = () => {
       )}
       {status && !status.available && (
         <Alert variant="warning">
-          Media backup script unavailable on this server. Install
-          scripts/media_library_backup.py alongside the server, or set
-          STASH_MEDIA_BACKUP_SCRIPT to its location.
+          <FormattedMessage id="config.tasks.media_backup.unavailable" />
         </Alert>
       )}
       <Form.Group>
         <Form.Label htmlFor="media-backup-destination">
-          Backup destination (absolute server filesystem path)
+          <FormattedMessage id="config.tasks.media_backup.destination" />
         </Form.Label>
         <Form.Control
           id="media-backup-destination"
@@ -154,8 +170,7 @@ export const MediaBackupTask: React.FC = () => {
           }}
         />
         <Form.Text className="text-muted">
-          Create this directory on the server first. It must not be inside your
-          library directories, or contain them.
+          <FormattedMessage id="config.tasks.media_backup.destination_help" />
         </Form.Text>
       </Form.Group>
       <Button
@@ -163,7 +178,7 @@ export const MediaBackupTask: React.FC = () => {
         disabled={busy || !!status?.busy || !destination.trim()}
         onClick={() => void act("config")}
       >
-        Save backup destination
+        <FormattedMessage id="config.tasks.media_backup.save_destination" />
       </Button>
       <Button
         variant="primary"
@@ -171,7 +186,7 @@ export const MediaBackupTask: React.FC = () => {
         disabled={disabled || !savedDestination || status?.roots?.length === 0}
         onClick={() => void act("backup")}
       >
-        Back up media files
+        <FormattedMessage id="config.tasks.media_backup.back_up" />
       </Button>
       <Button
         variant="secondary"
@@ -184,28 +199,45 @@ export const MediaBackupTask: React.FC = () => {
           );
         }}
       >
-        Refresh
+        <FormattedMessage id="config.tasks.media_backup.refresh" />
       </Button>
       {lastJob !== undefined && (
         <p className="small text-muted mt-2">
-          Last queued job: #{lastJob}. Check the Tasks job queue above for its
-          result. Refresh to list new snapshots.
+          <FormattedMessage
+            id="config.tasks.media_backup.last_job"
+            values={{ id: lastJob }}
+          />
         </p>
       )}
       <p className="small text-muted mt-3">
-        Configured roots: {status?.roots?.length ?? 0}
-        {status?.busy ? " · Backup operation running" : ""}
+        <FormattedMessage
+          id="config.tasks.media_backup.roots"
+          values={{ count: status?.roots?.length ?? 0 }}
+        />
+        {status?.busy
+          ? intl.formatMessage({ id: "config.tasks.media_backup.running" })
+          : ""}
       </p>
       {!!status?.snapshots?.length && (
         <>
-          <h3>Saved media snapshots</h3>
+          <h3>
+            <FormattedMessage id="config.tasks.media_backup.snapshots" />
+          </h3>
           <Table responsive size="sm">
             <thead>
               <tr>
-                <th>Snapshot</th>
-                <th>Files</th>
-                <th>Logical size</th>
-                <th>Actions</th>
+                <th>
+                  <FormattedMessage id="config.tasks.media_backup.column_snapshot" />
+                </th>
+                <th>
+                  <FormattedMessage id="config.tasks.media_backup.column_files" />
+                </th>
+                <th>
+                  <FormattedMessage id="config.tasks.media_backup.column_size" />
+                </th>
+                <th>
+                  <FormattedMessage id="config.tasks.media_backup.column_actions" />
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -213,7 +245,14 @@ export const MediaBackupTask: React.FC = () => {
                 <tr key={snapshot.snapshot}>
                   <td className="text-break">{snapshot.snapshot}</td>
                   <td>{snapshot.files.toLocaleString()}</td>
-                  <td>{(snapshot.logicalBytes / 1024 ** 3).toFixed(2)} GiB</td>
+                  <td>
+                    <FormattedMessage
+                      id="config.tasks.media_backup.size_gib"
+                      values={{
+                        size: (snapshot.logicalBytes / 1024 ** 3).toFixed(2),
+                      }}
+                    />
+                  </td>
                   <td>
                     <Button
                       size="sm"
@@ -221,7 +260,7 @@ export const MediaBackupTask: React.FC = () => {
                       disabled={disabled}
                       onClick={() => void act("verify", snapshot.snapshot)}
                     >
-                      Verify
+                      <FormattedMessage id="config.tasks.media_backup.verify" />
                     </Button>{" "}
                     <Button
                       size="sm"
@@ -234,7 +273,7 @@ export const MediaBackupTask: React.FC = () => {
                         setError("");
                       }}
                     >
-                      Restore to directory…
+                      <FormattedMessage id="config.tasks.media_backup.restore_to" />
                     </Button>
                   </td>
                 </tr>
@@ -246,15 +285,20 @@ export const MediaBackupTask: React.FC = () => {
       {selectedSnapshot && (
         <div className="mt-3">
           <Alert variant="warning">
-            Recovery writes original files to a <strong>separate</strong>
-            directory, never over the live library or existing files. Check that
-            there is enough space. Restore the corresponding database and other
-            app data separately if needed.
+            <FormattedMessage
+              id="config.tasks.media_backup.restore_warning"
+              values={{ strong }}
+            />
           </Alert>
-          <h3>Restore {selectedSnapshot}</h3>
+          <h3>
+            <FormattedMessage
+              id="config.tasks.media_backup.restore_heading"
+              values={{ snapshot: selectedSnapshot }}
+            />
+          </h3>
           <Form.Group>
             <Form.Label htmlFor="media-backup-output">
-              Restore to directory (absolute server path)
+              <FormattedMessage id="config.tasks.media_backup.restore_output" />
             </Form.Label>
             <Form.Control
               id="media-backup-output"
@@ -267,8 +311,7 @@ export const MediaBackupTask: React.FC = () => {
               placeholder="/mnt/recovery/snapshot"
             />
             <Form.Text className="text-muted">
-              The parent directory must already exist on the server. Recovery
-              cannot target any active media root or the backup store.
+              <FormattedMessage id="config.tasks.media_backup.restore_output_help" />
             </Form.Text>
           </Form.Group>
           <Form.Check
@@ -277,21 +320,23 @@ export const MediaBackupTask: React.FC = () => {
             checked={acknowledged}
             disabled={disabled}
             onChange={(event) => setAcknowledged(event.currentTarget.checked)}
-            label="I understand this creates recovered files in a separate directory."
+            label={intl.formatMessage({
+              id: "config.tasks.media_backup.confirm",
+            })}
           />
           <Button
             variant="secondary"
             disabled={disabled || !acknowledged || !output.trim()}
             onClick={() => void act("restore", selectedSnapshot)}
           >
-            Reconstruct snapshot files
+            <FormattedMessage id="config.tasks.media_backup.reconstruct" />
           </Button>{" "}
           <Button
             variant="outline-secondary"
             disabled={disabled}
             onClick={() => setSelectedSnapshot("")}
           >
-            Cancel
+            <FormattedMessage id="actions.cancel" />
           </Button>
         </div>
       )}

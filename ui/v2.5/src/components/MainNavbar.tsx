@@ -260,7 +260,6 @@ export const MainNavbar: React.FC = () => {
   const [expanded, setExpanded] = useState(false);
 
   // Show all menu items by default, unless config says otherwise.
-  // Keep Copyrights enabled with Tags for existing custom navbar configurations.
   const menuItems = useMemo(() => {
     let cfgMenuItems = configuration?.interface.menuItems;
     if (!cfgMenuItems) {
@@ -275,9 +274,6 @@ export const MainNavbar: React.FC = () => {
     });
 
     const enabled = new Set(cfgMenuItems);
-    if (enabled.has("tags")) {
-      enabled.add("copyrights");
-    }
     return allMenuItems.filter((menuItem) => enabled.has(menuItem.name));
   }, [configuration]);
 

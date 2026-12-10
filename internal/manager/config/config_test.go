@@ -54,6 +54,47 @@ func TestConfig_AddAllToSavedMenuOnce(t *testing.T) {
 	})
 }
 
+func TestConfig_AddCopyrightsToSavedMenuOnce(t *testing.T) {
+	cases := []struct {
+		name  string
+		saved []string // nil: never saved
+		want  []string
+	}{
+		{"never saved", nil, defaultMenuItems},
+		{"saved with Tags", []string{"images", "tags"}, []string{"images", "tags", "copyrights"}},
+		{"saved without Tags", []string{"images", "studios"}, []string{"images", "studios"}},
+		{"saved with Copyrights", []string{"tags", "copyrights"}, []string{"tags", "copyrights"}},
+		{"empty stays empty", []string{}, []string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			i := InitializeEmpty()
+			if tc.saved != nil {
+				i.SetInterface(MenuItems, tc.saved)
+			}
+			i.addCopyrightsToSavedMenu()
+			assert.Equal(t, tc.want, i.GetMenuItems())
+			assert.True(t, i.main.Exists(MenuItemsCopyrightsAdded))
+		})
+	}
+
+	t.Run("startup adds All and Copyrights", func(t *testing.T) {
+		i := InitializeEmpty()
+		i.SetInterface(MenuItems, []string{"images", "tags"})
+		require.NoError(t, i.SetInitialConfig())
+		assert.Equal(t, []string{"media", "images", "tags", "copyrights"}, i.GetMenuItems())
+	})
+
+	t.Run("Copyrights hidden later stays hidden", func(t *testing.T) {
+		i := InitializeEmpty()
+		i.SetInterface(MenuItems, []string{"tags"})
+		i.addCopyrightsToSavedMenu()
+		i.SetInterface(MenuItems, []string{"tags"})
+		i.addCopyrightsToSavedMenu()
+		assert.Equal(t, []string{"tags"}, i.GetMenuItems())
+	})
+}
+
 func TestConfig_StashBoxesRoundTrip(t *testing.T) {
 	input := []*StashBoxInput{{
 		Endpoint:             "https://stashdb.org/graphql",
