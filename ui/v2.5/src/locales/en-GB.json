@@ -2216,7 +2216,7 @@
     },
     "open_in_booru": "Search {target} on {source} in the Booru browser",
     "page": {
-      "intro": "Sites often name the same {kinds} differently, for example “jane_doe” on one site and “Jane Doe” on another. Connect each site name to one record in your library so searches, downloads and Following use it. Nothing is connected automatically: matching names are only suggestions.",
+      "intro": "Sites often name the same {kinds} differently, for example “jane_doe” on one site and “Jane Doe” on another. Connect each site name to one record in your library so searches, downloads and Following use it. Names to connect are grouped across sites, each with the record it matches; nothing is connected until you choose Connect.",
       "kinds": "Artist, Character or Copyright",
       "kind_switcher": "Record type",
       "collect": {
@@ -2251,6 +2251,39 @@
       "empty": "No {kind} site names yet. Browse posts in the Booru browser, or scan saved downloads above.",
       "empty_filtered": "No site names match this search.",
       "next_page": "Next page",
+      "view": {
+        "label": "View",
+        "connect": "To connect",
+        "connect_count": "To connect ({count})",
+        "all": "All site names"
+      },
+      "more": {
+        "label": "More",
+        "show_rejected": "Show rejected matches",
+        "hide_rejected": "Hide rejected matches"
+      },
+      "group": {
+        "list_label": "Site names to connect",
+        "loading": "Loading site names to connect…",
+        "empty": "Every {kind} site name is connected. New names appear as you browse posts in the Booru browser, or scan saved downloads from the More menu.",
+        "empty_filtered": "No unconnected site names match this search.",
+        "truncated": "Only the oldest 50,000 unconnected site names are grouped here. Connect or clear some of them to see the rest.",
+        "placeholder": "Each name lists the sites that use it. Connect links all of them to the suggested {kind}; Other… lets you search for or create a different one.",
+        "unnamed": "Unnamed account",
+        "unnamed_help": "This account has no name on its site, so no {kind} is suggested.",
+        "more_rows": "and {count} more",
+        "seen_with": "seen with {names}",
+        "match": "Matches the existing {kind} {name}.",
+        "matches": "Several existing {kinds} have this name. Connect the right one:",
+        "no_match": "No {kind} is named “{name}” yet.",
+        "rejected": "You turned down the existing {kind} with this name.",
+        "connect": "Connect",
+        "not_this": "Not this",
+        "create": "Create {kind}",
+        "other": "Other…",
+        "choose": "Choose or create…",
+        "connected": "Connected {count, plural, one {# site name} other {# site names}} to {name}."
+      },
       "row": {
         "select": "Select {name} on {site}",
         "unnamed_account": "Unnamed artist account",
@@ -2266,7 +2299,9 @@
         "label": "Connect site names",
         "placeholder": "Choose Connect on a site name to pick or create the {kind} it belongs to. Tick several names first to connect them all to the same {kind}.",
         "clear_selection": "Clear selection",
-        "select_same": "Also select other sites with this name"
+        "select_same": "Also select other sites with this name",
+        "close": "Close",
+        "open_selected": "Connect {count, plural, one {# selected site name} other {# selected site names}}"
       },
       "saved": "Decision saved."
     },

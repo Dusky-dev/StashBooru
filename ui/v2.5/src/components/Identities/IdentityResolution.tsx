@@ -21,12 +21,18 @@ export function IdentityResolution({
   entity,
   onSaved,
   onBusyChange,
+  onChanged,
+  showRejected,
 }: {
   selected: ProviderIdentity[];
   kind: IdentityKind;
   entity?: { id: number; name: string };
   onSaved: (rows: ProviderIdentity[]) => void;
   onBusyChange?: (busy: boolean) => void;
+  /** Rows after a decision that keeps the panel open (new versions). */
+  onChanged?: (rows: ProviderIdentity[]) => void;
+  /** Set by a page that offers the rejected-matches switch itself. */
+  showRejected?: boolean;
 }) {
   const intl = useIntl();
   const [chosen, setChosen] = useState(selected);
@@ -43,7 +49,8 @@ export function IdentityResolution({
   const [truncated, setTruncated] = useState(false);
   const [candidateError, setCandidateError] = useState("");
   const [candidateLoading, setCandidateLoading] = useState(false);
-  const [rejected, setRejected] = useState(false);
+  const [rejectedSwitch, setRejected] = useState(false);
+  const rejected = showRejected ?? rejectedSwitch;
   const [busy, setLocalBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -156,6 +163,7 @@ export function IdentityResolution({
       if (!controller.signal.aborted) {
         if (action === "reject" || action === "restore") {
           setChosen(rows);
+          onChanged?.(rows);
           setNotice("Decision saved.");
           setEpoch((value) => value + 1);
         } else {
@@ -258,13 +266,15 @@ export function IdentityResolution({
                 placeholder="Search native names and aliases"
               />
             </Form.Group>
-            <Form.Check
-              type="switch"
-              id="identity-rejected"
-              label="Show rejected matches"
-              checked={rejected}
-              onChange={(event) => setRejected(event.currentTarget.checked)}
-            />
+            {showRejected === undefined && (
+              <Form.Check
+                type="switch"
+                id="identity-rejected"
+                label="Show rejected matches"
+                checked={rejected}
+                onChange={(event) => setRejected(event.currentTarget.checked)}
+              />
+            )}
             {candidateLoading && <p>Loading matches…</p>}
             {candidateError && <Alert variant="danger">{candidateError}</Alert>}
             {!candidateLoading &&

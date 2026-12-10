@@ -26,6 +26,7 @@
   }
 
   .identity-row,
+  .identity-group,
   .identity-resolution,
   .identity-candidate {
     border: 1px solid #5c7080;
@@ -61,6 +62,45 @@
     .form-check {
       padding-left: 1.25rem;
     }
+  }
+
+  // One name to connect: its sites, then the suggestion and its actions.
+  .identity-group {
+    margin-bottom: 0.75rem;
+
+    h5 {
+      margin-bottom: 0.5rem;
+    }
+  }
+
+  .identity-group-sites,
+  .identity-group-matches {
+    list-style: none;
+    margin: 0 0 0.5rem;
+    padding: 0;
+  }
+
+  // Site chips sit inline and wrap; matches keep one per line.
+  .identity-group-sites {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .identity-group-sites,
+  .identity-group-matches {
+    li {
+      align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.25rem;
+    }
+  }
+
+  .identity-more-help {
+    max-width: 20rem;
+    white-space: normal;
   }
 
   .identity-intro {

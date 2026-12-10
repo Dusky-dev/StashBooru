@@ -1,3 +1,25 @@
+## StashBooru 1.33.0: Identities one click per name — 2026-12-10
+
+- Baseline: `develop` `4cab383` (1.32.0). Owner: "overhaul the entire
+  identities feature, it still feels complicated" (chose one-click Connect).
+- Server: `GET /identities/groups` groups a kind's unconnected names in Go
+  with `IdentityNameKey` (ID-only accounts alone), 25 groups/page by key,
+  ≤100 rows each, search over whole groups; `ExactMatches` (name, alias or
+  connection elsewhere, three single-table scans) with rejections counted.
+- UI: To connect (default) shows group cards with Connect / Not this /
+  Other…, Create when no record and nothing rejected; All site names keeps
+  the row list and deep links. Scan, rejected matches and Clear in More;
+  phones get the decision as a dialog opened by a button (multi-select kept).
+  `IdentityResolution` gains `showRejected`/`onChanged` (new versions survive
+  closing the dialog).
+- Checks: identity integration tests (new grouping/search/pages test);
+  `pnpm run validate`; `identities` suite rewritten (groups, reject, Create,
+  Connect, busy cleared, next page after the last card, phone dialog and
+  multi-select) and
+  `following-context`, desktop+mobile. Timing: 20k Characters + 20k names,
+  one page 0.33 s, search 0.17 s (test DB).
+- Not verified: a real library.
+
 ## StashBooru 1.32.0: X without a token, tag categories without lists — 2026-12-10
 
 - Baseline: `develop` `4aaf8a6` (1.31.0). Owner: make Twitter/X work (chose free

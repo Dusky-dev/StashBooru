@@ -324,3 +324,77 @@ func (qb *queryBuilder) parseIdentityQueryString(kind, query string) {
 		}
 	}
 }
+
+// Unresolved lists a kind's unconnected identities, oldest first, for
+// grouping by name. At most limit rows.
+func (s *ProviderIdentityStore) Unresolved(ctx context.Context, kind string, limit int) ([]models.ProviderIdentity, error) {
+	if !models.IdentityKind(kind) || limit < 1 {
+		return nil, models.ErrIdentityInvalid
+	}
+	rows := []models.ProviderIdentity{}
+	err := dbWrapper.Select(ctx, &rows, identitySelect+" WHERE p.kind=? AND COALESCE(p.studio_id,p.performer_id,p.copyright_id,0)=0 ORDER BY p.id LIMIT ?", kind, limit)
+	return rows, err
+}
+
+func identityExact(value string) string {
+	value = strings.ReplaceAll(value, "!", "!!")
+	value = strings.ReplaceAll(value, "%", "!%")
+	return strings.ReplaceAll(value, "_", "!_")
+}
+
+// ExactMatches lists native records whose name, alias or connection on
+// another site is exactly name (case-insensitive, underscores as spaces;
+// for Artists also with an "(artist)" suffix). Rejected marks a record that
+// one of identityIDs has rejected. At most limit rows. These are
+// suggestions for review only; nothing is linked here.
+func (s *ProviderIdentityStore) ExactMatches(ctx context.Context, kind, name string, identityIDs []int64, limit int) ([]models.IdentityCandidate, error) {
+	if !models.IdentityKind(kind) || name == "" || len(name) > 200 || len(identityIDs) > 100 || limit < 1 {
+		return nil, models.ErrIdentityInvalid
+	}
+	table, column, aliases, aliasColumn := identityNative(kind)
+	disambiguation := "''"
+	fullName := "COALESCE(n.name,'')"
+	if kind == "character" {
+		disambiguation = "COALESCE(n.disambiguation,'')"
+		fullName += "||CASE WHEN COALESCE(n.disambiguation,'')!='' THEN ' ('||n.disambiguation||')' ELSE '' END"
+	}
+	spellings := []string{identityExact(name)}
+	if kind == "artist" {
+		spellings = append(spellings, identityExact(name+" (artist)"))
+	}
+	match := func(expr string) (string, []any) {
+		parts, args := []string{}, []any{}
+		for _, spelling := range spellings {
+			parts = append(parts, "trim(replace("+expr+",'_',' ')) LIKE ? ESCAPE '!'")
+			args = append(args, spelling)
+		}
+		return "(" + strings.Join(parts, " OR ") + ")", args
+	}
+	rejected := "0"
+	args := []any{}
+	if len(identityIDs) > 0 {
+		rejected = "EXISTS(SELECT 1 FROM provider_identity_rejections r WHERE r.entity_id=n.id AND r.identity_id IN (" + strings.TrimSuffix(strings.Repeat("?,", len(identityIDs)), ",") + "))"
+		for _, id := range identityIDs {
+			args = append(args, id)
+		}
+	}
+	// Three single-table scans, one per kind of evidence, rather than
+	// per-record subqueries: a page asks this for up to 25 names.
+	nameMatch, nameArgs := match(fullName)
+	aliasMatch, aliasArgs := match("a.alias")
+	labelMatch, labelArgs := match("p.label")
+	targetMatch, targetArgs := match("p.target")
+	args = append(args, nameArgs...)
+	args = append(args, aliasArgs...)
+	args = append(args, labelArgs...)
+	args = append(args, targetArgs...)
+	args = append(args, limit)
+	rows := []models.IdentityCandidate{}
+	err := dbWrapper.Select(ctx, &rows, fmt.Sprintf(`SELECT n.id,COALESCE(n.name,'') AS name,%s AS disambiguation,%s AS rejected
+ FROM %s n WHERE n.id IN (
+ SELECT n.id FROM %s n WHERE %s
+ UNION SELECT a.%s FROM %s a WHERE %s
+ UNION SELECT p.%s FROM provider_identities p WHERE p.%s IS NOT NULL AND (%s OR %s))
+ ORDER BY n.name COLLATE NOCASE,n.id LIMIT ?`, disambiguation, rejected, table, table, nameMatch, aliasColumn, aliases, aliasMatch, column, column, labelMatch, targetMatch), args...)
+	return rows, err
+}
