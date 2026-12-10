@@ -324,3 +324,82 @@ func (qb *queryBuilder) parseIdentityQueryString(kind, query string) {
 		}
 	}
 }
+
+// Unresolved lists a kind's unconnected identities, oldest first, for
+// grouping by name. query filters as in List. At most limit rows.
+func (s *ProviderIdentityStore) Unresolved(ctx context.Context, kind, query string, limit int) ([]models.ProviderIdentity, error) {
+	if !models.IdentityKind(kind) || len(query) > 200 || limit < 1 {
+		return nil, models.ErrIdentityInvalid
+	}
+	where := "p.kind=? AND COALESCE(p.studio_id,p.performer_id,p.copyright_id,0)=0"
+	args := []any{kind}
+	if query != "" {
+		where += " AND (p.target LIKE ? ESCAPE '!' OR p.label LIKE ? ESCAPE '!')"
+		q := identityLike(query)
+		args = append(args, q, q)
+	}
+	args = append(args, limit)
+	rows := []models.ProviderIdentity{}
+	err := dbWrapper.Select(ctx, &rows, identitySelect+" WHERE "+where+" ORDER BY p.id LIMIT ?", args...)
+	return rows, err
+}
+
+func identityExact(value string) string {
+	value = strings.ReplaceAll(value, "!", "!!")
+	value = strings.ReplaceAll(value, "%", "!%")
+	return strings.ReplaceAll(value, "_", "!_")
+}
+
+// ExactMatches lists native records whose name, alias or connection on
+// another site is exactly name (case-insensitive, underscores as spaces;
+// for Artists also with an "(artist)" suffix). Rejected marks a record that
+// one of identityIDs has rejected. At most limit rows. These are
+// suggestions for review only; nothing is linked here.
+func (s *ProviderIdentityStore) ExactMatches(ctx context.Context, kind, name string, identityIDs []int64, limit int) ([]models.IdentityCandidate, error) {
+	if !models.IdentityKind(kind) || name == "" || len(name) > 200 || len(identityIDs) > 100 || limit < 1 {
+		return nil, models.ErrIdentityInvalid
+	}
+	table, column, aliases, aliasColumn := identityNative(kind)
+	disambiguation := "''"
+	fullName := "COALESCE(n.name,'')"
+	if kind == "character" {
+		disambiguation = "COALESCE(n.disambiguation,'')"
+		fullName += "||CASE WHEN COALESCE(n.disambiguation,'')!='' THEN ' ('||n.disambiguation||')' ELSE '' END"
+	}
+	spellings := []string{identityExact(name)}
+	if kind == "artist" {
+		spellings = append(spellings, identityExact(name+" (artist)"))
+	}
+	match := func(expr string) (string, []any) {
+		parts, args := []string{}, []any{}
+		for _, spelling := range spellings {
+			parts = append(parts, "trim(replace("+expr+",'_',' ')) LIKE ? ESCAPE '!'")
+			args = append(args, spelling)
+		}
+		return "(" + strings.Join(parts, " OR ") + ")", args
+	}
+	rejected := "0"
+	args := []any{}
+	if len(identityIDs) > 0 {
+		rejected = "EXISTS(SELECT 1 FROM provider_identity_rejections r WHERE r.entity_id=n.id AND r.identity_id IN (" + strings.TrimSuffix(strings.Repeat("?,", len(identityIDs)), ",") + "))"
+		for _, id := range identityIDs {
+			args = append(args, id)
+		}
+	}
+	nameMatch, nameArgs := match(fullName)
+	aliasMatch, aliasArgs := match("a.alias")
+	labelMatch, labelArgs := match("p.label")
+	targetMatch, targetArgs := match("p.target")
+	args = append(args, nameArgs...)
+	args = append(args, aliasArgs...)
+	args = append(args, labelArgs...)
+	args = append(args, targetArgs...)
+	args = append(args, limit)
+	rows := []models.IdentityCandidate{}
+	err := dbWrapper.Select(ctx, &rows, fmt.Sprintf(`SELECT n.id,COALESCE(n.name,'') AS name,%s AS disambiguation,%s AS rejected
+ FROM %s n WHERE %s
+ OR EXISTS(SELECT 1 FROM %s a WHERE a.%s=n.id AND %s)
+ OR EXISTS(SELECT 1 FROM provider_identities p WHERE p.%s=n.id AND (%s OR %s))
+ ORDER BY n.name COLLATE NOCASE,n.id LIMIT ?`, disambiguation, rejected, table, nameMatch, aliases, aliasColumn, aliasMatch, column, labelMatch, targetMatch), args...)
+	return rows, err
+}

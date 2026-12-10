@@ -245,6 +245,7 @@ func Initialize() (*Server, error) {
 	r.Get("/identities/scan", booruRoutes.IdentityScan)
 	r.Post("/identities/scan", booruRoutes.IdentityScan)
 	r.Get("/identities/list", booruRoutes.IdentityList)
+	r.Get("/identities/groups", booruRoutes.IdentityGroups)
 	r.Get("/identities/candidates", booruRoutes.IdentityCandidates)
 	r.Get("/identities/split", booruRoutes.IdentitySplitRecords)
 	r.Post("/identities/update", booruRoutes.IdentityMutation)
