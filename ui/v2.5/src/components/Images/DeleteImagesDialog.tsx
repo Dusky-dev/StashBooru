@@ -99,9 +99,10 @@ export const DeleteImagesDialog: React.FC<IDeleteImageDialogProps> = (
     });
 
     const deleteTrashPath = config?.general.deleteTrashPath;
-    const deleteAlertId = deleteTrashPath
-      ? "dialogs.delete_alert_to_trash"
-      : "dialogs.delete_alert";
+    const deleteAlertId =
+      deleteTrashPath || trash?.enabled
+        ? "dialogs.delete_alert_to_trash"
+        : "dialogs.delete_alert";
 
     return (
       <div className="delete-dialog alert alert-danger text-break">

@@ -80,7 +80,7 @@ func (r *ImageTrash) TrashImage(ctx context.Context, i *models.Image, files []im
 	}
 	e, err := r.store.Create(trash.KindImage, i.ID, i.GetTitle(), snapshot, time.Now())
 	if err != nil {
-		return err
+		return fmt.Errorf("could not save it in the trash folder %s (free space there, or turn the trash off in Settings › System › Trash): %w", r.store.Root, err)
 	}
 	r.entries = append(r.entries, e)
 	r.deleter = d

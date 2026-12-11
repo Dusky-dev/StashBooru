@@ -479,6 +479,7 @@ try {
         errors.push(msg.text());
     });
     const requests = [];
+    const trashRequests = [];
     let pixaiInstalled = true;
     let failLocal = false;
     let failConverterConfig = true;
@@ -624,7 +625,38 @@ try {
         method === "POST" ? route.request().postDataJSON() : undefined;
       requests.push({ path: url.pathname, search: url.search, method, body });
       let data = {};
-      if (url.pathname.endsWith("/remote-config")) {
+      if (url.pathname.endsWith("/image/trash")) {
+        const item = (id, title, extra = {}) => ({
+          id,
+          kind: "image",
+          mediaId: 7,
+          title,
+          deletedAt: "2026-12-10T12:00:00Z",
+          state: "ready",
+          size: 2048,
+          paths: [`/library/${title.toLowerCase().replace(/ /g, "-")}.png`],
+          fileKept: false,
+          restoring: false,
+          ...extra,
+        });
+        data = {
+          settings: { enabled: true, retentionDays: 30, maxSizeGiB: 20 },
+          folder: "/cache/stashbooru-trash",
+          usage: 4096,
+          items: [
+            item("a", "Beach sunset"),
+            item("b", "Taken path", {
+              error:
+                "a file already exists at /library/taken-path.png; move it away first",
+            }),
+            item("c", "Kept file", { fileKept: true, size: 0 }),
+          ],
+          restored: {
+            gone: { imageId: 12, skipped: ["tag 4", "stack 2"] },
+          },
+        };
+        trashRequests.push(body);
+      } else if (url.pathname.endsWith("/remote-config")) {
         if (body)
           worker = {
             url: body.url,
@@ -863,6 +895,27 @@ try {
       .getByText(/WARNING: storing the database/)
       .first()
       .waitFor();
+    // Trash: items, a restore error, a restored banner with skipped details.
+    const trash = page.locator("#trash");
+    await trash.locator(".trash-items").waitFor();
+    assert.equal(await trash.locator(".trash-items tbody tr").count(), 3);
+    await trash.getByText("move it away first").waitFor();
+    await trash.getByText("Restored as").waitFor();
+    await trash.getByText("tag 4, stack 2").waitFor();
+    await trash.getByText(/until the file is scanned again/).waitFor();
+    await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/image/trash") && r.request().method() === "POST"
+      ),
+      trash.getByRole("button", { name: "Restore Beach sunset" }).click(),
+    ]);
+    await trash.scrollIntoViewIfNeeded();
+    if (shots) await page.screenshot({ path: `${shots}/trash-${name}.png` });
+    assert.ok(
+      trashRequests.some((r) => r?.action === "restore" && r.id === "a"),
+      "Restore posts the item"
+    );
     await page.locator("#system-group-storage > summary").click();
     await chooseSection(page, "interface");
     await page.locator("#interface-group-general > summary").click();

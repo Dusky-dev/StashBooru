@@ -669,7 +669,7 @@
       "empty": "Empty trash",
       "empty_confirm": "Permanently delete everything in the trash? It cannot be restored afterwards.",
       "enabled": "Keep deleted Images in the trash",
-      "file_kept": "The file was not deleted; restoring brings back the Image's details.",
+      "file_kept": "The file was not deleted; restoring brings back the Image's details, until the file is scanned again.",
       "heading": "Trash",
       "incomplete": "The file could not be moved into the trash; it may not be restorable.",
       "item": "Item",

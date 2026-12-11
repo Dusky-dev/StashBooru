@@ -131,7 +131,7 @@ export const TrashSettings: React.FC = () => {
     draft.maxSizeGiB !== status.settings.maxSizeGiB;
 
   return (
-    <div className="trash-settings setting">
+    <div className="trash-settings p-3">
       <p className="sub-heading">
         <FormattedMessage
           id="config.trash.description"
@@ -249,7 +249,7 @@ export const TrashSettings: React.FC = () => {
               <th>
                 <FormattedMessage id="config.trash.deleted_at" />
               </th>
-              <th>
+              <th className="d-none d-sm-table-cell">
                 <FormattedMessage id="config.trash.size" />
               </th>
               <th />
@@ -287,10 +287,10 @@ export const TrashSettings: React.FC = () => {
                     timeStyle: "short",
                   })}
                 </td>
-                <td>
+                <td className="d-none d-sm-table-cell">
                   <FileSize size={item.size} />
                 </td>
-                <td className="text-nowrap">
+                <td className="trash-actions">
                   <Button
                     size="sm"
                     className="mr-2"

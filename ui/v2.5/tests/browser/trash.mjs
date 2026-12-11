@@ -49,7 +49,7 @@ async function check(viewport, label) {
   page.on("pageerror", (error) => errors.push(String(error)));
   page.on("dialog", (dialog) => dialog.accept());
   const pngs = await page.evaluate(() =>
-    ["#7a2550", "#25507a"].map((colour) => {
+    ["#7a2550", "#25507a", "#507a25"].map((colour) => {
       const canvas = document.createElement("canvas");
       canvas.width = 80;
       canvas.height = 60;
@@ -59,7 +59,7 @@ async function check(viewport, label) {
       return canvas.toDataURL("image/png").split(",")[1];
     })
   );
-  const files = ["keep-me.png", "forget-me.png"].map((name) =>
+  const files = ["keep-me.png", "forget-me.png", "in-place.png"].map((name) =>
     join(media, name)
   );
   for (const [index, png] of pngs.entries())
@@ -103,11 +103,11 @@ async function check(viewport, label) {
       )
     ).findImages.images;
   let images = [];
-  for (let attempt = 0; attempt < 120 && images.length < 2; attempt++) {
+  for (let attempt = 0; attempt < 120 && images.length < 3; attempt++) {
     images = await findImages();
-    if (images.length < 2) await new Promise((done) => setTimeout(done, 250));
+    if (images.length < 3) await new Promise((done) => setTimeout(done, 250));
   }
-  assert.equal(images.length, 2);
+  assert.equal(images.length, 3);
   const tag = (
     await call(
       page,
@@ -132,13 +132,32 @@ async function check(viewport, label) {
       "mutation($ids: [ID!]!) {imagesDestroy(input: {ids: $ids, delete_file: true, delete_generated: true})}",
       { ids: [image.id] }
     );
+  // Deleted without its file: only the details go to the trash.
+  const inPlace = byPath(files[2]);
+  await call(
+    page,
+    url,
+    'mutation($id: ID!, $tag: ID!) {imageUpdate(input: {id: $id, title: "In place", tag_ids: [$tag]}) {id}}',
+    { id: inPlace.id, tag: tag.id }
+  );
+  await call(
+    page,
+    url,
+    "mutation($ids: [ID!]!) {imagesDestroy(input: {ids: $ids, delete_file: false})}",
+    { ids: [inPlace.id] }
+  );
   assert.equal(await exists(files[0]), false);
+  assert.equal(await exists(files[2]), true);
   assert.equal((await findImages()).length, 0);
 
   await page.goto(url + "/settings?tab=system", { waitUntil: "networkidle" });
+  // The Trash section sits in the Storage group, which may be collapsed.
+  const group = page.locator("#system-group-storage");
+  if ((await group.getAttribute("open")) === null)
+    await group.locator(":scope > summary").click();
   const section = page.locator("#trash");
   await section.locator(".trash-items").waitFor();
-  assert.equal(await section.locator(".trash-items tbody tr").count(), 2);
+  assert.equal(await section.locator(".trash-items tbody tr").count(), 3);
   await section.scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(artifacts, `${label}-trash.png`) });
 
@@ -153,6 +172,22 @@ async function check(viewport, label) {
   assert.equal(restored.title, "Keep me");
   assert.deepEqual(
     restored.tags.map((t) => t.name),
+    ["Kept tag"]
+  );
+
+  // The kept file gets its details back too.
+  await section.getByRole("button", { name: "Restore In place" }).click();
+  await section.locator(".trash-items tbody tr").nth(1).waitFor({
+    state: "detached",
+    timeout: 60000,
+  });
+  const inPlaceRestored = (await findImages()).find(
+    (image) => image.visual_files[0].path === files[2]
+  );
+  assert.ok(inPlaceRestored, "the kept file has an Image again");
+  assert.equal(inPlaceRestored.title, "In place");
+  assert.deepEqual(
+    inPlaceRestored.tags.map((t) => t.name),
     ["Kept tag"]
   );
 
