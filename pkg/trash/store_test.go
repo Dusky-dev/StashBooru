@@ -83,7 +83,7 @@ func TestStorePurge(t *testing.T) {
 	require.Equal(t, newest.ID, list[0].ID)
 
 	// No limits: nothing else goes.
-	removed, err = s.Purge(now, 0, 0)
+	removed, err = s.Purge(now, 0, -1)
 	require.NoError(t, err)
 	require.Empty(t, removed)
 }

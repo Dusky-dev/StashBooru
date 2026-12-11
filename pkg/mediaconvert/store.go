@@ -196,6 +196,7 @@ func Summarize(records []*Record) Stats {
 type Store struct {
 	Root       string
 	Repository Repository
+	Limits     EffectiveLimits
 }
 
 func NewID() string {
@@ -255,6 +256,58 @@ func readJSON(path string, value interface{}) error {
 	d := json.NewDecoder(f)
 	d.UseNumber()
 	return d.Decode(value)
+}
+
+// EffectiveLimits, when set and active, replaces the stored cache limits at
+// the places they are enforced (never in Config, so settings screens and
+// Configure keep the owner's own values). trial < 0 keeps the stored one.
+type EffectiveLimits func() (restore, trial int64, active bool)
+
+// enforcedConfig is Config with the unified cache budget applied.
+func (s Store) enforcedConfig() (Config, error) {
+	c, err := s.Config()
+	if err != nil || s.Limits == nil {
+		return c, err
+	}
+	if restore, trial, active := s.Limits(); active {
+		c.CacheLimitBytes = restore
+		if trial >= 0 {
+			c.TrialCacheLimitBytes = trial
+		}
+	}
+	return c, nil
+}
+
+// RestoreCacheBytes is the space the retained originals and converted
+// versions take now.
+func (s Store) RestoreCacheBytes() (int64, error) {
+	records, err := s.History()
+	if err != nil {
+		return 0, err
+	}
+	var used int64
+	for _, r := range records {
+		if r.Cached {
+			if info, err := os.Stat(s.backup(r.ID)); err == nil {
+				used += info.Size()
+			}
+		}
+		if s.ConvertedCached(r) {
+			if info, err := os.Stat(s.convertedBackup(r.ID)); err == nil {
+				used += info.Size()
+			}
+		}
+	}
+	return used, nil
+}
+
+// TrialCacheBytes is the space retained trials take now.
+func (s Store) TrialCacheBytes() (int64, error) {
+	trials, err := s.Trials()
+	if err != nil {
+		return 0, err
+	}
+	return SummarizeTrials(trials).CacheBytes, nil
 }
 
 func (s Store) Config() (Config, error) {
@@ -808,7 +861,7 @@ func (s Store) Recover(ctx context.Context) error {
 }
 
 func (s Store) Trim() error {
-	c, err := s.Config()
+	c, err := s.enforcedConfig()
 	if err != nil {
 		return err
 	}

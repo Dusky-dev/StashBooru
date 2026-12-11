@@ -14,6 +14,11 @@ import {
   Tabs,
 } from "react-bootstrap";
 import { Link } from "react-router-dom";
+import {
+  CacheBudgetNote,
+  budgetLimit,
+  useCacheBudget,
+} from "src/components/Settings/CacheBudgetSettings";
 
 import {
   availableForStill,
@@ -147,6 +152,7 @@ export const MediaUpscalingDialog: React.FC<{
   const [restoreState, setRestoreState] = useState<RestoreState>();
   const [historyOffset, setHistoryOffset] = useState(0);
   const [cacheGiB, setCacheGiB] = useState<number>();
+  const restoreBudget = budgetLimit(useCacheBudget(), "upscale_restore");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -618,17 +624,21 @@ export const MediaUpscalingDialog: React.FC<{
                     min={0}
                     step={0.25}
                     value={cacheGiB ?? ""}
-                    disabled={restoreBusy}
+                    disabled={restoreBusy || restoreBudget !== undefined}
                     onChange={(event) =>
                       setCacheGiB(Number(event.target.value))
                     }
                   />
+                  {restoreBudget !== undefined && (
+                    <CacheBudgetNote limitBytes={restoreBudget} />
+                  )}
                 </Form.Group>
                 <Col className="mb-3">
                   <Button
                     variant="secondary"
                     disabled={
                       restoreBusy ||
+                      restoreBudget !== undefined ||
                       cacheGiB === undefined ||
                       !Number.isFinite(cacheGiB) ||
                       cacheGiB < 0

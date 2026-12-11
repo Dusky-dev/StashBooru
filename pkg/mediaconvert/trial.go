@@ -253,7 +253,7 @@ func (s Store) CreateTrial(ctx context.Context, fileID models.FileID, batch stri
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.Config()
+	c, err := s.enforcedConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -496,7 +496,7 @@ func (s Store) DiscardTrial(id string) error {
 // Startup/job recovery reconciles interrupted apply with the existing conversion
 // journal. Outputs never become the only retained original during recovery.
 func (s Store) TrimTrials(recoverInterrupted bool) error {
-	c, err := s.Config()
+	c, err := s.enforcedConfig()
 	if err != nil {
 		return err
 	}

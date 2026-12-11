@@ -5,6 +5,11 @@ import {
   ProcessingJobFeedback,
 } from "./JobFeedback";
 import React, { useCallback, useEffect, useState } from "react";
+import {
+  CacheBudgetNote,
+  budgetLimit,
+  useCacheBudget,
+} from "src/components/Settings/CacheBudgetSettings";
 import { useIntl } from "react-intl";
 import {
   Alert,
@@ -219,6 +224,7 @@ export const MediaConversionDialog: React.FC<{
   const jobID = liveJob?.jobID ?? 0;
   const jobBatch = liveJob?.batch ?? "";
   const [cacheGiB, setCacheGiB] = useState<number>();
+  const restoreBudget = budgetLimit(useCacheBudget(), "conversion_restore");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [options, setOptions] = useState<Options>({
@@ -1248,15 +1254,19 @@ export const MediaConversionDialog: React.FC<{
                   min={0}
                   step={0.25}
                   value={cacheGiB ?? ""}
-                  disabled={busy}
+                  disabled={busy || restoreBudget !== undefined}
                   onChange={(e) => setCacheGiB(Number(e.target.value))}
                 />
+                {restoreBudget !== undefined && (
+                  <CacheBudgetNote limitBytes={restoreBudget} />
+                )}
               </Form.Group>
               <Col className="mb-3">
                 <Button
                   variant="secondary"
                   disabled={
                     busy ||
+                    restoreBudget !== undefined ||
                     cacheGiB === undefined ||
                     !Number.isFinite(cacheGiB) ||
                     cacheGiB < 0

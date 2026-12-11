@@ -950,3 +950,18 @@
     }
   }
 }
+
+.cache-budget-table {
+  td {
+    vertical-align: middle;
+  }
+
+  td:nth-child(3),
+  td:nth-child(4) {
+    white-space: nowrap;
+  }
+
+  input {
+    min-width: 6.5rem;
+  }
+}

@@ -388,7 +388,7 @@ func handleMediaConversionPost(w http.ResponseWriter, r *http.Request) {
 			if request.Savings != nil {
 				config.Savings = *request.Savings
 			}
-			if request.TrialCacheLimitBytes != nil {
+			if request.TrialCacheLimitBytes != nil && !cacheBudgetActive() {
 				config.TrialCacheLimitBytes = *request.TrialCacheLimitBytes
 			}
 			if request.TrialTTLHours != nil {
@@ -502,7 +502,7 @@ func handleMediaConversionPost(w http.ResponseWriter, r *http.Request) {
 		case "configure":
 			conversionSettings.Lock()
 			config, err := s.Config()
-			if err == nil {
+			if err == nil && !cacheBudgetActive() {
 				config.CacheLimitBytes = request.CacheLimitBytes
 				err = s.Configure(config)
 			}

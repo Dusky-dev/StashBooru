@@ -161,7 +161,7 @@ func (s Store) ToggleRestore(ctx context.Context, id string) error {
 // TrimVersions enforces the shared cache limit across retained inactive
 // originals and converted versions. Active media files are never removed.
 func (s Store) TrimVersions() error {
-	config, err := s.Config()
+	config, err := s.enforcedConfig()
 	if err != nil {
 		return err
 	}

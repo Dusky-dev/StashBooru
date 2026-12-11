@@ -661,6 +661,31 @@
       },
       "transcoding": "Transcoding"
     },
+    "cache_budget": {
+      "automatic": "Automatic",
+      "cache": "Cache",
+      "caches": {
+        "conversion_restore": "Conversion restore copies",
+        "conversion_trials": "Conversion trials",
+        "trash": "Trash",
+        "upscale_restore": "Upscaling restore copies"
+      },
+      "description": "Set one main cache size to share between the caches below. Give a cache its own size, or leave it on Automatic to split what is left equally between the automatic ones. Leave the main size empty to keep each cache's own limit.",
+      "heading": "Cache sizes",
+      "ignored": "The saved cache sizes do not fit, so each cache uses its own limit: {error}",
+      "limit": "Limit now",
+      "managed": "Set by the main cache size ({limit}) in {link}.",
+      "off": "Off: each cache uses its own limit",
+      "size": "Size (GiB)",
+      "size_for": "Size of {name} in GiB",
+      "sizes_help": "A size of 0 keeps nothing in that cache. Saving with a smaller limit removes the oldest items from caches that are over it.",
+      "total": "Main cache size (GiB)",
+      "total_help": "The sizes you set must fit inside it, with room left for every cache on Automatic.",
+      "trim_confirm": "These caches are over their new limits. Their oldest items will be removed permanently:\n{list}\n\nSave anyway?",
+      "trim_item": "{name}: {usage} GiB used, limit {limit} GiB",
+      "unlimited": "No limit",
+      "used": "Used"
+    },
     "trash": {
       "deleted_at": "Deleted",
       "delete_confirm": "Permanently delete this item from the trash? It cannot be restored afterwards.",
