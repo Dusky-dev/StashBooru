@@ -484,6 +484,8 @@ func (r *mutationResolver) SceneDestroy(ctx context.Context, input models.SceneD
 		FileNamingAlgo: fileNamingAlgo,
 		Paths:          manager.GetInstance().Paths,
 	}
+	sceneTrash := manager.NewImageTrash(manager.GetInstance().Config)
+	sceneTrash.AttachScene(fileDeleter)
 
 	deleteGenerated := utils.IsTrue(input.DeleteGenerated)
 	deleteFile := utils.IsTrue(input.DeleteFile)
@@ -507,11 +509,13 @@ func (r *mutationResolver) SceneDestroy(ctx context.Context, input models.SceneD
 		return r.sceneService.Destroy(ctx, s, fileDeleter, deleteGenerated, deleteFile, destroyFileEntry)
 	}); err != nil {
 		fileDeleter.Rollback()
+		sceneTrash.Finish(false)
 		return false, err
 	}
 
 	// perform the post-commit actions
 	fileDeleter.Commit()
+	sceneTrash.Finish(true)
 
 	// call post hook after performing the other actions
 	r.hookExecutor.ExecutePostHooks(ctx, s.ID, hook.SceneDestroyPost, plugin.SceneDestroyInput{
@@ -539,6 +543,8 @@ func (r *mutationResolver) ScenesDestroy(ctx context.Context, input models.Scene
 		FileNamingAlgo: fileNamingAlgo,
 		Paths:          manager.GetInstance().Paths,
 	}
+	sceneTrash := manager.NewImageTrash(manager.GetInstance().Config)
+	sceneTrash.AttachScene(fileDeleter)
 
 	deleteGenerated := utils.IsTrue(input.DeleteGenerated)
 	deleteFile := utils.IsTrue(input.DeleteFile)
@@ -569,11 +575,13 @@ func (r *mutationResolver) ScenesDestroy(ctx context.Context, input models.Scene
 		return nil
 	}); err != nil {
 		fileDeleter.Rollback()
+		sceneTrash.Finish(false)
 		return false, err
 	}
 
 	// perform the post-commit actions
 	fileDeleter.Commit()
+	sceneTrash.Finish(true)
 
 	for _, scene := range scenes {
 		// call post hook after performing the other actions

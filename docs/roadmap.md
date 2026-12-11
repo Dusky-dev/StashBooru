@@ -58,6 +58,8 @@ through code or fixtures.
 
 ## Done
 
+- 1.39.0 (2026-12-11, owner): Videos are kept in the trash and restored
+  with their details, markers and cover.
 - 1.38.0 (2026-12-11, owner): the trash is its own page, laid out like
   Images, with selection and zoom.
 - 1.37.0 (2026-12-11, owner): one main cache size shared by the size-limited

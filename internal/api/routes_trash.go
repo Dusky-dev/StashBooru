@@ -28,6 +28,7 @@ var trashRestoreState = struct {
 
 type trashRestoreOutcome struct {
 	ImageID int      `json:"imageId,omitempty"`
+	SceneID int      `json:"sceneId,omitempty"`
 	Skipped []string `json:"skipped,omitempty"`
 	Error   string   `json:"error,omitempty"`
 }
@@ -55,11 +56,14 @@ type trashSettings struct {
 }
 
 type trashStatus struct {
-	Settings trashSettings                  `json:"settings"`
-	Folder   string                         `json:"folder"`
-	Usage    int64                          `json:"usage"`
-	Items    []trashItem                    `json:"items"`
-	Restored map[string]trashRestoreOutcome `json:"restored"`
+	Settings trashSettings `json:"settings"`
+	// LimitBytes is the size limit in force (the cache share or the
+	// trash's own setting); -1 is none. Larger items are not kept.
+	LimitBytes int64                          `json:"limitBytes"`
+	Folder     string                         `json:"folder"`
+	Usage      int64                          `json:"usage"`
+	Items      []trashItem                    `json:"items"`
+	Restored   map[string]trashRestoreOutcome `json:"restored"`
 }
 
 type trashRequest struct {
@@ -77,7 +81,7 @@ func currentTrashSettings(c *config.Config) trashSettings {
 }
 
 func readTrashStatus(c *config.Config) (trashStatus, error) {
-	status := trashStatus{Settings: currentTrashSettings(c), Folder: manager.TrashRoot(c), Items: []trashItem{}}
+	status := trashStatus{Settings: currentTrashSettings(c), LimitBytes: manager.TrashMaxBytes(c), Folder: manager.TrashRoot(c), Items: []trashItem{}}
 	store, ok := manager.TrashStore(c)
 	if !ok {
 		return status, nil
@@ -104,7 +108,7 @@ func readTrashStatus(c *config.Config) (trashStatus, error) {
 				item.FileKept = true
 			}
 		}
-		item.Preview = store.PreviewPath(e) != ""
+		item.Preview = trashImageType(store.PreviewPath(e))
 		item.FullSize = trashImageType(store.OriginalPath(e))
 		_, item.Restoring = trashRestoreState.running[e.ID]
 		if outcome, ok := trashRestoreState.results[e.ID]; ok {
@@ -120,7 +124,7 @@ func handleTrashGet(w http.ResponseWriter, r *http.Request) {
 	c := manager.GetInstance().Config
 	if r.URL.Query().Get("settings") == "1" {
 		// Settings only, for the delete dialogs: no listing.
-		writeVisualSimilarityJSON(w, trashStatus{Settings: currentTrashSettings(c), Folder: manager.TrashRoot(c), Items: []trashItem{}})
+		writeVisualSimilarityJSON(w, trashStatus{Settings: currentTrashSettings(c), LimitBytes: manager.TrashMaxBytes(c), Folder: manager.TrashRoot(c), Items: []trashItem{}})
 		return
 	}
 	status, err := readTrashStatus(c)
@@ -214,7 +218,7 @@ func handleTrashPost(w http.ResponseWriter, r *http.Request) {
 				outcome.Error = err.Error()
 				logger.Errorf("Restoring trash item %s: %v", id, err)
 			} else {
-				outcome.ImageID, outcome.Skipped = result.ImageID, result.Skipped
+				outcome.ImageID, outcome.SceneID, outcome.Skipped = result.ImageID, result.SceneID, result.Skipped
 			}
 			trashRestoreState.Lock()
 			delete(trashRestoreState.running, id)

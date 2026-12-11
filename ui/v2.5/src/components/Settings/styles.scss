@@ -975,6 +975,17 @@
     margin-bottom: 1rem;
   }
 
+  .trash-card-preview {
+    position: relative;
+  }
+
+  .trash-card-kind {
+    left: 0.5rem;
+    position: absolute;
+    top: 0.5rem;
+    z-index: 1;
+  }
+
   .trash-zoom {
     margin-left: auto;
     min-width: 8rem;

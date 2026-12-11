@@ -28,6 +28,7 @@ const (
 // Kinds of trashed media.
 const (
 	KindImage = "image"
+	KindScene = "scene"
 )
 
 // States of an entry.
@@ -172,6 +173,28 @@ func (s Store) SaveThumbnail(e *Entry, source string) error {
 	if err != nil {
 		return err
 	}
+	return s.saveThumbnailData(e, dir, data)
+}
+
+// SaveThumbnailData writes preview bytes (a Video's cover) into the entry.
+func (s Store) SaveThumbnailData(e *Entry, data []byte) error {
+	dir, err := s.dir(e.ID)
+	if err != nil {
+		return err
+	}
+	return s.saveThumbnailData(e, dir, data)
+}
+
+// ThumbnailData reads the entry's saved preview, if any.
+func (s Store) ThumbnailData(e *Entry) ([]byte, error) {
+	dir, err := s.dir(e.ID)
+	if err != nil || e.Thumbnail != thumbnailName {
+		return nil, err
+	}
+	return os.ReadFile(filepath.Join(dir, thumbnailName))
+}
+
+func (s Store) saveThumbnailData(e *Entry, dir string, data []byte) error {
 	if err := os.WriteFile(filepath.Join(dir, thumbnailName), data, 0644); err != nil {
 		return err
 	}

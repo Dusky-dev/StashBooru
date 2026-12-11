@@ -24,12 +24,15 @@ export interface TrashItem {
 
 export interface TrashOutcome {
   imageId?: number;
+  sceneId?: number;
   skipped?: string[];
   error?: string;
 }
 
 export interface TrashStatus {
   settings: TrashSettingsValue;
+  /** The size limit in force, in bytes; -1 is none. */
+  limitBytes?: number;
   folder: string;
   usage: number;
   items: TrashItem[];
@@ -69,18 +72,42 @@ export function trashItemTitle(item: TrashItem): string {
   return item.title || item.paths[0]?.split(/[\\/]/).pop() || "";
 }
 
+export interface TrashSettingsInForce extends TrashSettingsValue {
+  limitBytes: number;
+}
+
 /** Reads the trash settings only, for the delete dialogs. */
-export function useTrashSettings(): TrashSettingsValue | undefined {
-  const [settings, setSettings] = useState<TrashSettingsValue>();
+export function useTrashSettings(): TrashSettingsInForce | undefined {
+  const [settings, setSettings] = useState<TrashSettingsInForce>();
   useEffect(() => {
     const controller = new AbortController();
     fetch(`${endpoint}?settings=1`, { signal: controller.signal })
       .then(readTrash)
-      .then((value) => setSettings(value.settings))
+      .then((value) =>
+        setSettings({ ...value.settings, limitBytes: value.limitBytes ?? -1 })
+      )
       .catch(() => {});
     return () => controller.abort();
   }, []);
   return settings;
+}
+
+/**
+ * The files of items too large for the trash: they are deleted without a
+ * copy. Sizes add up per item, as the server checks them.
+ */
+export function trashTooLarge(
+  trash: TrashSettingsInForce | undefined,
+  items: { path: string; size?: number }[][]
+): string[] {
+  if (!trash?.enabled || trash.limitBytes < 0) return [];
+  return items
+    .filter(
+      (files) =>
+        files.reduce((total, file) => total + (file.size ?? 0), 0) >
+        trash.limitBytes
+    )
+    .flatMap((files) => files.map((file) => file.path));
 }
 
 /** The trash listing, refreshed while restores run. */
