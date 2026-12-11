@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stashapp/stash/pkg/cachebudget"
 	"github.com/stashapp/stash/pkg/job"
 	"github.com/stashapp/stash/pkg/logger"
+	"github.com/stashapp/stash/pkg/mediaconvert"
 )
 
 type cacheBudgetCache struct {
@@ -117,66 +119,72 @@ func validSize(v float64) bool {
 	return v >= 0 && !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
+// planCacheBudget validates a request and lists the caches whose current
+// usage is over the limit it would set. A total of 0 turns the budget off,
+// so each cache is checked against its own limit.
+func planCacheBudget(request cacheBudgetRequest, own, usage map[string]int64) ([]cacheBudgetTrim, error) {
+	if !validSize(request.TotalGiB) {
+		return nil, errors.New("cache sizes must be 0 or more")
+	}
+	sizes := map[string]int64{}
+	for name, gib := range request.Sizes {
+		if !cachebudget.Known(name) {
+			return nil, errors.New("unknown cache: " + name)
+		}
+		if gib == nil {
+			continue
+		}
+		if !validSize(*gib) {
+			return nil, errors.New("cache sizes must be 0 or more")
+		}
+		sizes[name] = cachebudget.Bytes(*gib)
+	}
+	limits := own
+	if request.TotalGiB > 0 {
+		var err error
+		if limits, err = cachebudget.Allocate(cachebudget.Bytes(request.TotalGiB), sizes); err != nil {
+			return nil, err
+		}
+	}
+	trims := []cacheBudgetTrim{}
+	for _, name := range cachebudget.Names {
+		if limit := limits[name]; limit >= 0 && usage[name] > limit {
+			trims = append(trims, cacheBudgetTrim{ID: name, Usage: usage[name], Limit: limit})
+		}
+	}
+	return trims, nil
+}
+
+// saveCacheBudget stores a validated request; a nil size removes the key so
+// that cache shares what is left.
+func saveCacheBudget(c *config.Config, request cacheBudgetRequest) {
+	c.SetFloat(config.CacheTotalGiB, request.TotalGiB)
+	for _, name := range cachebudget.Names {
+		if gib := request.Sizes[name]; gib == nil {
+			c.SetInterface(config.CacheSizeGiBPrefix+name, nil)
+		} else {
+			c.SetFloat(config.CacheSizeGiBPrefix+name, *gib)
+		}
+	}
+}
+
 func handleCacheBudgetPost(w http.ResponseWriter, r *http.Request) {
 	var request cacheBudgetRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&request); err != nil {
 		http.Error(w, "invalid cache size request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	if !validSize(request.TotalGiB) {
-		http.Error(w, "cache sizes must be 0 or more", http.StatusBadRequest)
+	c := manager.GetInstance().Config
+	trims, err := planCacheBudget(request, ownCacheLimits(c), cacheUsage(c))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	sizes := map[string]int64{}
-	for name, gib := range request.Sizes {
-		if !cachebudget.Known(name) {
-			http.Error(w, "unknown cache: "+name, http.StatusBadRequest)
-			return
-		}
-		if gib == nil {
-			continue
-		}
-		if !validSize(*gib) {
-			http.Error(w, "cache sizes must be 0 or more", http.StatusBadRequest)
-			return
-		}
-		sizes[name] = cachebudget.Bytes(*gib)
+	if len(trims) > 0 && !request.Confirm {
+		writeCacheBudgetJSON(w, http.StatusConflict, map[string]any{"trims": trims})
+		return
 	}
-
-	c := manager.GetInstance().Config
-	newLimits := ownCacheLimits(c)
-	if request.TotalGiB > 0 {
-		limits, err := cachebudget.Allocate(cachebudget.Bytes(request.TotalGiB), sizes)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		newLimits = limits
-	}
-
-	if !request.Confirm {
-		usage := cacheUsage(c)
-		trims := []cacheBudgetTrim{}
-		for _, name := range cachebudget.Names {
-			if limit := newLimits[name]; limit >= 0 && usage[name] > limit {
-				trims = append(trims, cacheBudgetTrim{ID: name, Usage: usage[name], Limit: limit})
-			}
-		}
-		if len(trims) > 0 {
-			writeCacheBudgetJSON(w, http.StatusConflict, map[string]any{"trims": trims})
-			return
-		}
-	}
-
-	c.SetFloat(config.CacheTotalGiB, request.TotalGiB)
-	for _, name := range cachebudget.Names {
-		gib := request.Sizes[name]
-		if gib == nil {
-			c.SetInterface(config.CacheSizeGiBPrefix+name, nil)
-		} else {
-			c.SetFloat(config.CacheSizeGiBPrefix+name, *gib)
-		}
-	}
+	saveCacheBudget(c, request)
 	if err := c.Write(); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -191,15 +199,17 @@ func applyCacheLimits(ctx context.Context) {
 	mgr.JobManager.Add(ctx, "Apply cache sizes", job.MakeJobExec(func(ctx context.Context, progress *job.Progress) error {
 		conversionMutations.Lock()
 		defer conversionMutations.Unlock()
-		for name, s := range map[string]interface {
-			Recover(context.Context) error
-			Trim() error
-		}{"conversion": conversionStore(), "upscaling": upscalingRestoreStore()} {
+		for name, s := range map[string]mediaconvert.Store{"conversion": conversionStore(), "upscaling": upscalingRestoreStore()} {
+			// Recover also trims trials; Trim drops cached originals and
+			// TrimVersions the converted versions kept for Unrestore.
 			if err := s.Recover(ctx); err != nil {
 				logger.Warnf("Cache sizes: %s cache not trimmed: %v", name, err)
 				continue
 			}
 			if err := s.Trim(); err != nil {
+				logger.Warnf("Cache sizes: trimming the %s cache: %v", name, err)
+			}
+			if err := s.TrimVersions(); err != nil {
 				logger.Warnf("Cache sizes: trimming the %s cache: %v", name, err)
 			}
 		}

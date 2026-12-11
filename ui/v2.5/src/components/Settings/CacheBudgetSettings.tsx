@@ -191,6 +191,8 @@ export const CacheBudgetSettings: React.FC = () => {
       setStatus(value);
       setDraft(toDraft(value));
       window.dispatchEvent(new Event(changedEvent));
+      // Trimming runs as a job; show the usage it leaves.
+      window.setTimeout(() => load().catch(() => {}), 3000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
