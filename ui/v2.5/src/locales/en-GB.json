@@ -676,6 +676,7 @@
       "limits_help": "Items older than the number of days are deleted for good; when the trash is over its size limit, the oldest items go first. 0 means no limit. Deleted files keep using disk space until then.",
       "max_size_gib": "Size limit (GiB)",
       "no_items": "The trash is empty.",
+      "no_preview": "No preview",
       "restore": "Restore",
       "restore_label": "Restore {title}",
       "restored": "Restored as {link}.",

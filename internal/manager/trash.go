@@ -18,6 +18,7 @@ import (
 	"github.com/stashapp/stash/pkg/job"
 	"github.com/stashapp/stash/pkg/logger"
 	"github.com/stashapp/stash/pkg/models"
+	"github.com/stashapp/stash/pkg/models/paths"
 	"github.com/stashapp/stash/pkg/sqlite"
 	"github.com/stashapp/stash/pkg/trash"
 )
@@ -50,6 +51,7 @@ type ImageTrash struct {
 	config  *config.Config
 	entries []*trash.Entry
 	deleter *file.Deleter
+	paths   *paths.Paths
 }
 
 // NewImageTrash returns a recorder, or nil when the trash is off.
@@ -68,6 +70,7 @@ func NewImageTrash(c *config.Config) *ImageTrash {
 func (r *ImageTrash) Attach(d *image.FileDeleter) {
 	if r != nil {
 		d.Trash = r
+		r.paths = d.Paths
 	}
 }
 
@@ -84,6 +87,12 @@ func (r *ImageTrash) TrashImage(ctx context.Context, i *models.Image, files []im
 	}
 	r.entries = append(r.entries, e)
 	r.deleter = d
+	if r.paths != nil && i.Checksum != "" {
+		thumb := r.paths.Generated.GetThumbnailPath(i.Checksum, models.DefaultGthumbWidth)
+		if err := r.store.SaveThumbnail(e, thumb); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			logger.Debugf("Trash entry %s: no thumbnail: %v", e.ID, err)
+		}
+	}
 	for _, f := range files {
 		dest := r.store.AddFile(e, f.Path, f.Size, f.Deleted)
 		if f.Deleted {

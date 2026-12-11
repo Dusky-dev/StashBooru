@@ -1,3 +1,19 @@
+## StashBooru 1.36.0: Trash gallery — 2026-12-11
+
+- Baseline: `develop` `60c2a21` (#459, 1.35.0). Owner: "i want the trash to
+  be like a gallery not just a list".
+- Server: the recorder copies the generated thumbnail into the entry (best
+  effort); `trash.Store.PreviewPath` (thumbnail, else first stored file, never
+  `LeftAt`); `GET /image/trash/thumbnail` (image types only, 25 MiB cap for
+  originals, `nosniff`).
+- UI: `GridCard` grid in Settings › System › Trash; fixed 4:3 previews,
+  full-width cards on phones.
+- Checks: `pkg/trash` (preview), `internal/manager` trash integration
+  (thumbnail copied); `pnpm run validate`; `settings-maintenance` (mocked
+  previews and placeholders, screenshots) desktop+mobile. Real-server `trash`
+  suite (preview images load) runs in CI.
+- Next: unified cache settings (owner request, separate PR).
+
 ## StashBooru 1.35.0: Trash for deleted Images — 2026-12-11
 
 - Baseline: `develop` `1bb0481` (#458, 1.34.0). Owner: "add a trash so we can
