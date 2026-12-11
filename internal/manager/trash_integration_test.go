@@ -61,7 +61,8 @@ func TestImageTrashRecordsDeletedImage(t *testing.T) {
 			if err := r.Image.Create(ctx, &models.CreateImageInput{Image: &img}); err != nil {
 				return err
 			}
-			f := &models.ImageFile{BaseFile: &models.BaseFile{Basename: name, Path: path, ParentFolderID: folder.ID, Size: int64(len(name)), CreatedAt: now, UpdatedAt: now}, Format: "png", Width: 1, Height: 1}
+			f := &models.ImageFile{BaseFile: &models.BaseFile{Basename: name, Path: path, ParentFolderID: folder.ID, Size: int64(len(name)), CreatedAt: now, UpdatedAt: now,
+				Fingerprints: models.Fingerprints{{Type: models.FingerprintTypeMD5, Fingerprint: "md5-" + name}}}, Format: "png", Width: 1, Height: 1}
 			if err := r.File.Create(ctx, f); err != nil {
 				return err
 			}
@@ -114,6 +115,9 @@ func TestImageTrashRecordsDeletedImage(t *testing.T) {
 	require.Empty(t, entries)
 
 	img, path := makeImage("deleted.png")
+	thumb := generatedPaths.Generated.GetThumbnailPath("md5-deleted.png", models.DefaultGthumbWidth)
+	require.NoError(t, os.MkdirAll(filepath.Dir(thumb), 0755))
+	require.NoError(t, os.WriteFile(thumb, []byte("thumbnail"), 0644))
 	destroy(img, false)
 	require.NoFileExists(t, path)
 	require.NoFileExists(t, path+".delete")
@@ -129,6 +133,9 @@ func TestImageTrashRecordsDeletedImage(t *testing.T) {
 	data, err := os.ReadFile(store.StoredPath(e, e.Files[0]))
 	require.NoError(t, err)
 	require.Equal(t, "deleted.png", string(data))
+	preview, err := os.ReadFile(store.PreviewPath(e))
+	require.NoError(t, err)
+	require.Equal(t, "thumbnail", string(preview))
 	var snapshot sqlite.ImageTrashSnapshot
 	require.NoError(t, json.Unmarshal(e.Snapshot, &snapshot))
 	require.Len(t, snapshot.Links["images_tags"], 1)

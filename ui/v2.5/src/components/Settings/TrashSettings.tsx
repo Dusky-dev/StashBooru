@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Form, Table } from "react-bootstrap";
+import { Alert, Button, Form } from "react-bootstrap";
 import { FormattedMessage, useIntl } from "react-intl";
 import { Link } from "react-router-dom";
 import { FileSize } from "../Shared/FileSize";
+import {
+  GridCard,
+  calculateCardWidth,
+  useContainerDimensions,
+} from "../Shared/GridCard/GridCard";
 
 export interface TrashSettingsValue {
   enabled: boolean;
@@ -20,6 +25,7 @@ interface TrashItem {
   size: number;
   paths: string[];
   fileKept: boolean;
+  preview: boolean;
   restoring: boolean;
   error?: string;
 }
@@ -62,6 +68,116 @@ export function useTrashSettings(): TrashSettingsValue | undefined {
   }, []);
   return settings;
 }
+
+const TrashGallery: React.FC<{
+  items: TrashItem[];
+  busy: boolean;
+  act: (body: object, confirmID?: string) => Promise<void>;
+}> = ({ items, busy, act }) => {
+  const intl = useIntl();
+  const [ref, { width }] = useContainerDimensions();
+  const cardWidth = width ? calculateCardWidth(width, 220) : undefined;
+  return (
+    <div ref={ref} className="trash-gallery row justify-content-center">
+      {items.map((item) => {
+        const title = item.title || item.paths[0]?.split(/[\\/]/).pop() || "";
+        const preview = new URL(
+          `image/trash/thumbnail?id=${encodeURIComponent(item.id)}`,
+          document.baseURI
+        ).href;
+        return (
+          <GridCard
+            key={item.id}
+            className="trash-card"
+            width={cardWidth}
+            url={item.preview ? preview : ""}
+            title={title}
+            image={
+              <div className="image-card-preview trash-card-preview">
+                {item.preview ? (
+                  <img
+                    className="image-card-preview-image"
+                    loading="lazy"
+                    alt={title}
+                    src={preview}
+                  />
+                ) : (
+                  <span className="trash-card-placeholder">
+                    <FormattedMessage id="config.trash.no_preview" />
+                  </span>
+                )}
+              </div>
+            }
+            details={
+              <div className="trash-card-details">
+                <small className="text-muted d-block text-break">
+                  {item.paths.join(", ")}
+                </small>
+                <small className="d-block">
+                  {intl.formatDate(item.deletedAt, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                  {item.size > 0 && (
+                    <>
+                      {" · "}
+                      <FileSize size={item.size} />
+                    </>
+                  )}
+                </small>
+                {item.fileKept && (
+                  <small className="text-muted d-block">
+                    <FormattedMessage id="config.trash.file_kept" />
+                  </small>
+                )}
+                {item.state === "incomplete" && (
+                  <small className="text-warning d-block">
+                    <FormattedMessage id="config.trash.incomplete" />
+                  </small>
+                )}
+                {item.error && (
+                  <small className="text-danger d-block">{item.error}</small>
+                )}
+                <div className="trash-actions mt-2">
+                  <Button
+                    size="sm"
+                    disabled={busy || item.restoring}
+                    aria-label={intl.formatMessage(
+                      { id: "config.trash.restore_label" },
+                      { title }
+                    )}
+                    onClick={() => act({ action: "restore", id: item.id })}
+                  >
+                    <FormattedMessage
+                      id={
+                        item.restoring
+                          ? "config.trash.restoring"
+                          : "config.trash.restore"
+                      }
+                    />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline-danger"
+                    disabled={busy || item.restoring}
+                    onClick={() =>
+                      act(
+                        { action: "delete", id: item.id },
+                        "config.trash.delete_confirm"
+                      )
+                    }
+                  >
+                    <FormattedMessage id="config.trash.delete_forever" />
+                  </Button>
+                </div>
+              </div>
+            }
+          />
+        );
+      })}
+    </div>
+  );
+};
 
 export const TrashSettings: React.FC = () => {
   const intl = useIntl();
@@ -240,93 +356,7 @@ export const TrashSettings: React.FC = () => {
           <FormattedMessage id="config.trash.no_items" />
         </p>
       ) : (
-        <Table size="sm" responsive className="trash-items">
-          <thead>
-            <tr>
-              <th>
-                <FormattedMessage id="config.trash.item" />
-              </th>
-              <th>
-                <FormattedMessage id="config.trash.deleted_at" />
-              </th>
-              <th className="d-none d-sm-table-cell">
-                <FormattedMessage id="config.trash.size" />
-              </th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {status.items.map((item) => (
-              <tr key={item.id}>
-                <td className="text-break">
-                  <div>{item.title || item.paths[0]}</div>
-                  <small className="text-muted">{item.paths.join(", ")}</small>
-                  {item.fileKept && (
-                    <div>
-                      <small className="text-muted">
-                        <FormattedMessage id="config.trash.file_kept" />
-                      </small>
-                    </div>
-                  )}
-                  {item.state === "incomplete" && (
-                    <div>
-                      <small className="text-warning">
-                        <FormattedMessage id="config.trash.incomplete" />
-                      </small>
-                    </div>
-                  )}
-                  {item.error && (
-                    <div>
-                      <small className="text-danger">{item.error}</small>
-                    </div>
-                  )}
-                </td>
-                <td>
-                  {intl.formatDate(item.deletedAt, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                </td>
-                <td className="d-none d-sm-table-cell">
-                  <FileSize size={item.size} />
-                </td>
-                <td className="trash-actions">
-                  <Button
-                    size="sm"
-                    className="mr-2"
-                    disabled={busy || item.restoring}
-                    aria-label={intl.formatMessage(
-                      { id: "config.trash.restore_label" },
-                      { title: item.title || item.paths[0] }
-                    )}
-                    onClick={() => act({ action: "restore", id: item.id })}
-                  >
-                    <FormattedMessage
-                      id={
-                        item.restoring
-                          ? "config.trash.restoring"
-                          : "config.trash.restore"
-                      }
-                    />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline-danger"
-                    disabled={busy || item.restoring}
-                    onClick={() =>
-                      act(
-                        { action: "delete", id: item.id },
-                        "config.trash.delete_confirm"
-                      )
-                    }
-                  >
-                    <FormattedMessage id="config.trash.delete_forever" />
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <TrashGallery items={status.items} busy={busy} act={act} />
       )}
     </div>
   );

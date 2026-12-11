@@ -909,9 +909,34 @@
   max-width: min(22rem, calc(100vw - 2rem));
 }
 
-.trash-items {
-  td:first-child {
-    min-width: 10rem;
+.trash-gallery {
+  // On phones GridCard sets no width; keep every card the full row.
+  @media (max-width: 575.98px) {
+    .trash-card {
+      width: 100%;
+    }
+  }
+
+  .trash-card-preview {
+    align-items: center;
+    aspect-ratio: 4 / 3;
+    display: flex;
+    height: auto;
+    justify-content: center;
+    width: 100%;
+
+    .image-card-preview-image {
+      height: 100%;
+      object-fit: contain;
+      width: 100%;
+    }
+  }
+
+  .trash-card-placeholder {
+    color: $text-muted;
+    font-size: 0.875rem;
+    padding: 1rem;
+    text-align: center;
   }
 
   .trash-actions {

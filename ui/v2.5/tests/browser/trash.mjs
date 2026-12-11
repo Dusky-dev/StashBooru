@@ -156,8 +156,15 @@ async function check(viewport, label) {
   if ((await group.getAttribute("open")) === null)
     await group.locator(":scope > summary").click();
   const section = page.locator("#trash");
-  await section.locator(".trash-items").waitFor();
-  assert.equal(await section.locator(".trash-items tbody tr").count(), 3);
+  await section.locator(".trash-gallery").waitFor();
+  assert.equal(await section.locator(".trash-card").count(), 3);
+  // The deleted files show as previews; the kept file has no copy to show.
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll("#trash .trash-card img")].filter(
+        (img) => img.complete && img.naturalWidth > 0
+      ).length >= 2
+  );
   await section.scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(artifacts, `${label}-trash.png`) });
 
@@ -177,7 +184,7 @@ async function check(viewport, label) {
 
   // The kept file gets its details back too.
   await section.getByRole("button", { name: "Restore In place" }).click();
-  await section.locator(".trash-items tbody tr").nth(1).waitFor({
+  await section.locator(".trash-card").nth(1).waitFor({
     state: "detached",
     timeout: 60000,
   });

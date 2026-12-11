@@ -620,6 +620,16 @@ try {
     );
     await page.route(/\/(image|metadata)\//, async (route) => {
       const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/image/trash/thumbnail")) {
+        // A 2x1 teal PNG preview.
+        return route.fulfill({
+          contentType: "image/png",
+          body: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGNgYPj/PyM2D4gBAFsoBvlxIuu+AAAAAElFTkSuQmCC",
+            "base64"
+          ),
+        });
+      }
       const method = route.request().method();
       const body =
         method === "POST" ? route.request().postDataJSON() : undefined;
@@ -636,6 +646,7 @@ try {
           size: 2048,
           paths: [`/library/${title.toLowerCase().replace(/ /g, "-")}.png`],
           fileKept: false,
+          preview: id === "a",
           restoring: false,
           ...extra,
         });
@@ -897,9 +908,14 @@ try {
       .waitFor();
     // Trash: items, a restore error, a restored banner with skipped details.
     const trash = page.locator("#trash");
-    await trash.locator(".trash-items").waitFor();
-    assert.equal(await trash.locator(".trash-items tbody tr").count(), 3);
+    await trash.locator(".trash-gallery").waitFor();
+    assert.equal(await trash.locator(".trash-card").count(), 3);
     await trash.getByText("move it away first").waitFor();
+    await page.waitForFunction(() => {
+      const img = document.querySelector("#trash .trash-card img");
+      return img?.complete && img.naturalWidth > 0;
+    });
+    assert.equal(await trash.locator(".trash-card-placeholder").count(), 2);
     await trash.getByText("Restored as").waitFor();
     await trash.getByText("tag 4, stack 2").waitFor();
     await trash.getByText(/until the file is scanned again/).waitFor();

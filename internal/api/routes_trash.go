@@ -4,7 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"mime"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,6 +42,7 @@ type trashItem struct {
 	Size      int64     `json:"size"`
 	Paths     []string  `json:"paths"`
 	FileKept  bool      `json:"fileKept"`
+	Preview   bool      `json:"preview"`
 	Restoring bool      `json:"restoring"`
 	Error     string    `json:"error,omitempty"`
 }
@@ -98,6 +103,7 @@ func readTrashStatus(c *config.Config) (trashStatus, error) {
 				item.FileKept = true
 			}
 		}
+		item.Preview = store.PreviewPath(e) != ""
 		_, item.Restoring = trashRestoreState.running[e.ID]
 		if outcome, ok := trashRestoreState.results[e.ID]; ok {
 			item.Error = outcome.Error
@@ -240,4 +246,42 @@ func trashError(w http.ResponseWriter, err error) {
 		return
 	}
 	http.Error(w, err.Error(), http.StatusInternalServerError)
+}
+
+// trashPreviewMaxBytes caps serving a stored original as a preview when the
+// entry has no thumbnail.
+const trashPreviewMaxBytes = 25 << 20
+
+func handleTrashThumbnail(w http.ResponseWriter, r *http.Request) {
+	store, ok := manager.TrashStore(manager.GetInstance().Config)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	e, err := store.Get(r.URL.Query().Get("id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	path := store.PreviewPath(e)
+	contentType := mime.TypeByExtension(strings.ToLower(filepath.Ext(path)))
+	if path == "" || !strings.HasPrefix(contentType, "image/") || strings.Contains(contentType, "svg") {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.IsDir() || (e.Thumbnail == "" && info.Size() > trashPreviewMaxBytes) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	http.ServeContent(w, r, "", info.ModTime(), f)
 }

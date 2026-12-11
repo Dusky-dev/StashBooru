@@ -67,6 +67,9 @@ type Entry struct {
 	State     string          `json:"state"`
 	Files     []File          `json:"files"`
 	Snapshot  json.RawMessage `json:"snapshot"`
+	// Thumbnail is a small preview inside the entry folder, saved at delete
+	// time; entries without one fall back to the stored file.
+	Thumbnail string `json:"thumbnail,omitempty"`
 }
 
 // Size is the bytes the entry's stored files take.
@@ -153,6 +156,47 @@ func (s Store) StoredPath(e *Entry, f File) string {
 		return ""
 	}
 	return filepath.Join(dir, f.Stored)
+}
+
+// thumbnailName is the only preview file name an entry may hold.
+const thumbnailName = "thumbnail.jpg"
+
+// SaveThumbnail copies a preview into the entry. It is best effort: a
+// failure leaves the entry without a preview.
+func (s Store) SaveThumbnail(e *Entry, source string) error {
+	dir, err := s.dir(e.ID)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, thumbnailName), data, 0644); err != nil {
+		return err
+	}
+	e.Thumbnail = thumbnailName
+	return nil
+}
+
+// PreviewPath is a file inside the entry folder to show for it: the saved
+// thumbnail, else the first stored file. Never a path outside the folder.
+func (s Store) PreviewPath(e *Entry) string {
+	dir, err := s.dir(e.ID)
+	if err != nil {
+		return ""
+	}
+	if e.Thumbnail == thumbnailName {
+		return filepath.Join(dir, thumbnailName)
+	}
+	for _, f := range e.Files {
+		if f.LeftAt == "" {
+			if p := s.StoredPath(e, f); p != "" {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 // Save writes the entry's manifest atomically.
