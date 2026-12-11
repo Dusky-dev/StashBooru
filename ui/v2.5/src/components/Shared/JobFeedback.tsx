@@ -92,7 +92,6 @@ export function JobErrorDetails({
 
 export interface ProcessingJobItem {
   target: { kind: "image" | "scene"; id: number };
-  trialID?: string;
   error?: string;
 }
 export interface ProcessingJob {
@@ -108,7 +107,7 @@ export interface ProcessingJob {
 function itemLabel(item: ProcessingJobItem) {
   return item.target.id > 0
     ? `${item.target.kind === "image" ? "Image" : "Video"} #${item.target.id}`
-    : `Trial ${item.trialID ?? "(unknown)"}`;
+    : "Unknown item";
 }
 
 export function ProcessingJobFeedback({

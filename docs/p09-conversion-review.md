@@ -1,5 +1,9 @@
 # P09 — conversion review and savings policy
 
+> **1.40.0:** verified trials, their review/compare/Apply/Discard tab and the
+> trial cache were removed. Estimate and the savings minimums below remain;
+> the trial sections are kept as history.
+
 Implemented from merged P08 baseline `2e00454f3b063b729ce98e61afb69916cc44a5d8`
 on `feat/p09-conversion-review-20261004` in [PR #133](https://github.com/Dusky-dev/StashBooru/pull/133).
 The final compatibility merge includes develop at

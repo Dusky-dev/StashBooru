@@ -56,9 +56,11 @@ try {
       "/scenes/1"
     );
     assert.equal(
-      await scope().getByRole("link", { name: /Trial/ }).count(),
+      await scope()
+        .getByRole("link", { name: /Unknown item/ })
+        .count(),
       0,
-      "A trial without a media target must not fabricate a native link"
+      "An item without a media target must not fabricate a native link"
     );
     assert.equal(
       await scope()
@@ -77,7 +79,7 @@ try {
       .click();
     assert.equal(
       await page.evaluate(() => window.copiedJobError),
-      "Image #1: Image decode failed\nDecoder detail\nVideo #1: Video decode failed\nTrial trial-a: Missing trial"
+      "Image #1: Image decode failed\nDecoder detail\nVideo #1: Video decode failed\nUnknown item: Missing file"
     );
     await scope().getByRole("link", { name: "Video #1", exact: true }).click();
     await page

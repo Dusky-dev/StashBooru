@@ -13,11 +13,10 @@ A conversion that finishes with returned item errors shows **Completed with
 errors**; inspect its failed items before deciding what to do next. An unfamiliar
 backend state keeps its original name rather than being presented as success.
 
-Converter **Convert**, **Estimate / trial review / apply** and **Statistics &
-restore** tabs share one feedback panel above the tabs. An asynchronous configure,
+Converter **Convert** and **History** tabs share one feedback panel above the tabs. An asynchronous configure,
 restore or recovery error stays visible and copyable without changing tabs. Failed native targets link directly to the existing Image or Video;
 equal numeric IDs retain their media type. Following such a link closes the
-converter. A trial without an actual media target does not get a fabricated
+converter. An item without an actual media target does not get a fabricated
 library link. **View job queue (new tab)** opens Tasks while preserving the current
 processing dialog.
 
@@ -74,7 +73,7 @@ server job audit log.
 | Native failed-job notices | Captured application-wide and retained in this browser tab's session storage, scoped to the server URL, until dismissed. Storage failure is reported. | Already captured notices can remain in the same open tab. Work completed while disconnected is not reconstructed. Closing the tab ends this notice history. |
 | Completed/cancelled queue notices | Depart about ten seconds after the removal event. | No durable history is created. |
 | Converter and upscaling-restore job details | Process-memory results can be polled while retained. Remembered browser references contain both the ID and batch and are scoped to the API address. | Lost on server restart. A cleanup check runs 24 hours after submission and removes terminal entries; a still-active job at that check is left in memory. This is not a rolling 24-hour history guarantee. |
-| Conversion results, trials and original-file records | Existing conversion History/review tabs read their separate on-disk records. | Records survive restart. Recoverable original bytes depend on cache limits and state; trial bytes also have their own cache/expiry rules. A completed job does not guarantee indefinite recovery. |
+| Conversion results and original-file records | The conversion History tab reads the on-disk records. | Records survive restart. Recoverable original bytes depend on cache limits and state. A completed job does not guarantee indefinite recovery. |
 | Upscaling replacement records/originals | Separate upscaling replacement history and restore cache. | On-disk records survive restart; configured cache limits can evict originals. New-copy upscales retain their normal native media rather than creating a replacement original. |
 | Remote download live details | The browser can remember a job/token in the same tab for up to an hour. | Process-memory job/token expires one hour after submission or on restart. Saved files and separately written download receipts have their own lifetime. |
 | Download receipts | Saved on the server and revalidated against files/native matches before reuse. | Separate on-disk receipts survive restart; they are not proof that an unchanged local file still exists and are not general job history. |
@@ -83,7 +82,7 @@ server job audit log.
 Inventory sources: [native queue manager](../pkg/job/manager.go),
 [notice reducer](../ui/v2.5/src/hooks/jobQueueState.ts),
 [conversion jobs](../internal/api/routes_media_conversion.go),
-[trial/review jobs](../internal/api/routes_media_conversion_review.go),
+[estimate jobs](../internal/api/routes_media_conversion_review.go),
 [upscaling restore](../internal/api/routes_image_upscale_restore.go),
 [record storage](../pkg/mediaconvert/store.go),
 [separate cache roots](../internal/manager/media_conversion.go),
@@ -96,7 +95,7 @@ Inventory sources: [native queue manager](../pkg/job/manager.go),
 This pass changes presentation and navigation; it adds no schema, worker protocol,
 persistence or automatic retries. Native queue descriptions lack structured media
 targets, so they are not parsed into guessed item links. Conversion links use only
-existing structured targets. Record/trial states such as prepared, committed and
+existing structured targets. Record states such as prepared, committed and
 restoring retain their precise existing meanings.
 
 Remaining E03 work includes reconnect/restart acceptance with representative jobs,

@@ -14,8 +14,8 @@ func gibPtr(v float64) *float64 { return &v }
 func TestPlanCacheBudget(t *testing.T) {
 	G := cachebudget.GiB
 	own := map[string]int64{
-		cachebudget.ConversionRestore: 20 * G, cachebudget.ConversionTrials: 10 * G,
-		cachebudget.UpscaleRestore: 20 * G, cachebudget.Trash: -1,
+		cachebudget.ConversionRestore: 20 * G, cachebudget.UpscaleRestore: 20 * G,
+		cachebudget.Trash: -1,
 	}
 	usage := map[string]int64{cachebudget.Trash: 3 * G, cachebudget.ConversionRestore: 5 * G}
 
@@ -28,9 +28,9 @@ func TestPlanCacheBudget(t *testing.T) {
 	_, err = planCacheBudget(cacheBudgetRequest{TotalGiB: -1}, own, usage)
 	require.Error(t, err)
 
-	// 9 GiB left split between three automatic caches: the trash (3 GiB
+	// 6 GiB left split between two automatic caches: the trash (3 GiB
 	// used) fits, the 4 GiB restore cache (5 GiB used) is over.
-	trims, err := planCacheBudget(cacheBudgetRequest{TotalGiB: 13, Sizes: map[string]*float64{cachebudget.ConversionRestore: gibPtr(4)}}, own, usage)
+	trims, err := planCacheBudget(cacheBudgetRequest{TotalGiB: 10, Sizes: map[string]*float64{cachebudget.ConversionRestore: gibPtr(4)}}, own, usage)
 	require.NoError(t, err)
 	require.Equal(t, []cacheBudgetTrim{{ID: cachebudget.ConversionRestore, Usage: 5 * G, Limit: 4 * G}}, trims)
 

@@ -11,13 +11,12 @@ import (
 // Cache names, in display order.
 const (
 	ConversionRestore = "conversion_restore"
-	ConversionTrials  = "conversion_trials"
 	UpscaleRestore    = "upscale_restore"
 	Trash             = "trash"
 )
 
 // Names lists every budgeted cache.
-var Names = []string{ConversionRestore, ConversionTrials, UpscaleRestore, Trash}
+var Names = []string{ConversionRestore, UpscaleRestore, Trash}
 
 // Known reports whether name is a budgeted cache.
 func Known(name string) bool {

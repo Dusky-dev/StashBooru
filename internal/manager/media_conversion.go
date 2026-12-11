@@ -11,9 +11,9 @@ import (
 
 func (s *Manager) MediaConversionStore() mediaconvert.Store {
 	return mediaconvert.Store{Root: filepath.Join(s.Config.GetConfigPath(), "media-conversions"), Repository: mediaconvert.ModelRepository{Repository: s.Repository},
-		Limits: func() (int64, int64, bool) {
+		Limits: func() (int64, bool) {
 			limits, ok := CacheBudget(s.Config)
-			return limits[cachebudget.ConversionRestore], limits[cachebudget.ConversionTrials], ok
+			return limits[cachebudget.ConversionRestore], ok
 		}}
 }
 
@@ -22,9 +22,9 @@ func (s *Manager) MediaConversionStore() mediaconvert.Store {
 // restore limit, manifest history and original-file cache.
 func (s *Manager) MediaUpscalingStore() mediaconvert.Store {
 	return mediaconvert.Store{Root: filepath.Join(s.Config.GetConfigPath(), "media-upscaling-restores"), Repository: mediaconvert.ModelRepository{Repository: s.Repository},
-		Limits: func() (int64, int64, bool) {
+		Limits: func() (int64, bool) {
 			limits, ok := CacheBudget(s.Config)
-			return limits[cachebudget.UpscaleRestore], -1, ok
+			return limits[cachebudget.UpscaleRestore], ok
 		}}
 }
 

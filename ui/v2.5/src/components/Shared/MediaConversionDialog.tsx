@@ -30,14 +30,12 @@ import {
   ConversionConfig,
   ConversionFormat as Format,
   ConversionPlan,
-  ConversionTrial,
-  TrialStats,
   SavingsThresholds,
   ConversionEstimate,
   ConversionDiskReservation,
   isJXLOutput,
 } from "./mediaConversion";
-import { ConversionReview } from "./ConversionReview";
+import { ConversionEstimateView } from "./ConversionEstimate";
 import { SavingsThresholdFields, validSavings } from "./SavingsThresholdFields";
 
 interface Target {
@@ -104,7 +102,6 @@ interface Job {
   items: {
     target: Target;
     recordID?: string;
-    trialID?: string;
     status?: string;
     error?: string;
     reason?: string;
@@ -119,9 +116,6 @@ interface State {
   historyTotal: number;
   job?: Job;
   jobUnavailable?: boolean;
-  trials: ConversionTrial[];
-  trialStats: TrialStats;
-  trialTotal: number;
 }
 const GiB = 1024 ** 3;
 
@@ -209,10 +203,8 @@ export const MediaConversionDialog: React.FC<{
   }>();
   const [restoreLookupError, setRestoreLookupError] = useState("");
   const [historyOffset, setHistoryOffset] = useState(0);
-  const [trialOffset, setTrialOffset] = useState(0);
   const [tab, setTab] = useState("convert");
   const [showAdvancedTools, setShowAdvancedTools] = useState(false);
-  const [comparing, setComparing] = useState(false);
   const [includeConverted, setIncludeConverted] = useState(false);
   const [savings, setSavings] = useState<SavingsThresholds>();
   const {
@@ -304,7 +296,7 @@ export const MediaConversionDialog: React.FC<{
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
       const result = await fetch(
-        `${endpoint}?jobID=${jobID}&batch=${jobBatch}&offset=${historyOffset}&trialOffset=${trialOffset}`,
+        `${endpoint}?jobID=${jobID}&batch=${jobBatch}&offset=${historyOffset}`,
         { signal }
       ).then(response<State>);
       if (signal?.aborted) return;
@@ -321,7 +313,7 @@ export const MediaConversionDialog: React.FC<{
         (existing) => existing ?? result.config.cacheLimitBytes / GiB
       );
     },
-    [jobID, jobBatch, liveJob, jobUnavailable, historyOffset, trialOffset]
+    [jobID, jobBatch, liveJob, jobUnavailable, historyOffset]
   );
 
   useEffect(() => {
@@ -565,13 +557,7 @@ export const MediaConversionDialog: React.FC<{
     options.effort <= 9;
 
   return (
-    <Modal
-      show
-      onHide={onHide}
-      size="xl"
-      scrollable
-      className={comparing ? "d-none" : undefined}
-    >
+    <Modal show onHide={onHide} size="xl" scrollable>
       <Modal.Header closeButton>
         <Modal.Title>Media converter</Modal.Title>
       </Modal.Header>
@@ -1076,46 +1062,15 @@ export const MediaConversionDialog: React.FC<{
                   />
                 )}
                 <p>
-                  <strong>Verified trial</strong> saves outputs for comparison
-                  and later apply. <strong>Estimate savings</strong> measures a
-                  sample and deletes its outputs; it is optional and cannot be
-                  applied.
+                  <strong>Estimate savings</strong> measures a sample and
+                  deletes its outputs; it is optional and cannot be applied.
                 </p>
                 <div className="d-flex flex-wrap">
                   <Button
+                    variant="secondary"
                     className="my-3"
                     disabled={
                       busy ||
-                      !savings ||
-                      !validSavings(savings) ||
-                      !canEncode ||
-                      !selectedCount ||
-                      loadingCapabilities ||
-                      (options.format === "auto" &&
-                        (loadingPreview || !!previewError)) ||
-                      !Number.isFinite(options.quality) ||
-                      options.quality < 0 ||
-                      options.quality > 100 ||
-                      !Number.isInteger(options.effort) ||
-                      options.effort < 1 ||
-                      options.effort > 9
-                    }
-                    onClick={() => {
-                      setTab("review");
-                      void action({
-                        ...reviewRequest,
-                        action: "trial",
-                      });
-                    }}
-                  >
-                    Verified trial for{" "}
-                    {selectedCount === 1 ? "file" : `${selectedCount} files`}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    className="my-3 ml-2"
-                    disabled={
-                      busy ||
                       !canEncode ||
                       !selectedCount ||
                       loadingCapabilities ||
@@ -1130,21 +1085,19 @@ export const MediaConversionDialog: React.FC<{
                       options.effort < 1 ||
                       options.effort > 9
                     }
-                    onClick={() => {
-                      setTab("review");
-                      void action({ ...reviewRequest, action: "estimate" });
-                    }}
+                    onClick={() =>
+                      void action({ ...reviewRequest, action: "estimate" })
+                    }
                   >
                     Estimate savings
                   </Button>
-                  <Button
-                    variant="secondary"
-                    className="my-3 ml-2"
-                    onClick={() => setTab("review")}
-                  >
-                    View saved trials
-                  </Button>
                 </div>
+                {state?.job?.action === "estimate" && (
+                  <ConversionEstimateView
+                    estimate={state.job.estimate}
+                    reservation={state.job.reservation}
+                  />
+                )}
               </>
             )}
             {state?.job && (
@@ -1195,29 +1148,6 @@ export const MediaConversionDialog: React.FC<{
                 {bytes(state.latestStats.averageSavedBytes)} average per file.
               </p>
             )}
-          </Tab>
-          <Tab eventKey="review" title="Trials">
-            <ConversionReview
-              trials={state?.trials ?? []}
-              stats={state?.trialStats}
-              estimate={state?.job?.estimate}
-              reservation={state?.job?.reservation}
-              total={state?.trialTotal ?? 0}
-              offset={trialOffset}
-              onPage={setTrialOffset}
-              onComparisonChange={setComparing}
-              busy={busy || !savings || !validSavings(savings)}
-              onApply={(trialIDs) =>
-                void action({
-                  ...reviewRequest,
-                  action: "apply-trials",
-                  trialIDs,
-                })
-              }
-              onDiscard={(trialIDs) =>
-                void action({ action: "discard-trials", trialIDs })
-              }
-            />
           </Tab>
           <Tab eventKey="statistics" title="History">
             {state && (

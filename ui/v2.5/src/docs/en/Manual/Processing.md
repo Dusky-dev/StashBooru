@@ -28,7 +28,7 @@ Optional GPU runtimes, models and encoders are installed separately on the machi
 
 ## Media converter
 
-Conversion rules configure new jobs. Run **Estimate**, a verified **Trial**, or a conversion from selected media to review output before replacing original files. Original-file restore history is accessible from the converter.
+Conversion rules configure new jobs. Run **Estimate savings** to measure a sample, or convert selected media; the original is kept in the restore cache. Original-file restore history is accessible from the converter.
 
 **Format rules:** Each input format has an output, quality, effort, optional decode speed and codec-specific options. The **Enabled** checkbox determines whether that saved rule can be selected automatically.
 
@@ -42,9 +42,7 @@ Already running jobs retain the settings selected when they started. Older conve
 
 **Run on:** Automatic mode prefers the configured remote worker when available, otherwise runs locally. Explicit local-only or remote-only selections do not fall back to the other machine. Processing hardware normally prefers GPU and can fall back to CPU.
 
-**Compression savings:** Configure minimum saved bytes and percent before applying results. Allowing larger output is a per-rule override; check an individual trial first. Animation detection distinguishes APNG and animated WebP from still files. For older library entries, run **Animation inspection** under Tasks.
-
-**Saved trials:** Trial outputs use storage separate from original-file restore backups. A trial cache limit of zero disables saved trials. Expired outputs are cleaned during startup and converter jobs; reducing the cache limit can evict older reviewed trials on a subsequent job. Trial expiry is configured in hours.
+**Compression savings:** Configure minimum saved bytes and percent before applying results. Allowing larger output is a per-rule override. Animation detection distinguishes APNG and animated WebP from still files. For older library entries, run **Animation inspection** under Tasks.
 
 ## Image upscaling
 

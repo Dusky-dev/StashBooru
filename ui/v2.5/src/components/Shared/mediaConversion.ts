@@ -37,73 +37,11 @@ export interface ConversionConfig {
   encodingDefaults: Record<string, ConversionEncodingDefaults>;
   backend: string;
   savings: SavingsThresholds;
-  trialCacheLimitBytes: number;
-  trialTTLHours: number;
 }
 
 export interface SavingsThresholds {
   minimumSavedBytes: number;
   minimumSavedPercent: number;
-}
-
-export interface ConversionTrial {
-  id: string;
-  batch: string;
-  target: { kind: "image" | "scene"; id: number };
-  createdAt: string;
-  expiresAt: string;
-  status: string;
-  error?: string;
-  before: {
-    image?: {
-      path: string;
-      basename: string;
-      size: number;
-      width?: number;
-      height?: number;
-    };
-    video?: {
-      path: string;
-      basename: string;
-      size: number;
-      width?: number;
-      height?: number;
-    };
-  };
-  result: {
-    width: number;
-    height: number;
-    frames: number;
-    size: number;
-    seconds: number;
-    encoder: string;
-  };
-  format: ConversionFormat;
-  options: {
-    quality: number;
-    effort: number;
-    hardware: string;
-    decodingSpeed?: number;
-    lossless: boolean;
-    dropAudio: boolean;
-    allowAlphaLoss: boolean;
-  };
-  savings: SavingsThresholds;
-  verified: boolean;
-  retained: boolean;
-  backend: string;
-  recordID?: string;
-  notices: string[];
-}
-
-export interface TrialStats {
-  verified: number;
-  skipped: number;
-  failed: number;
-  applied: number;
-  potentialSavedBytes: number;
-  weightedSavedPercent: number;
-  cacheBytes: number;
 }
 
 export interface ConversionEstimate {
