@@ -16,6 +16,24 @@ type FileDeleter struct {
 	*file.Deleter
 
 	Paths *paths.Paths
+
+	// Trash, if set, records each Image destroyed through Service.Destroy
+	// before it is removed, so it can be restored.
+	Trash Trasher
+}
+
+// TrashFile is one file of an Image being destroyed.
+type TrashFile struct {
+	Path string
+	Size int64
+	// Deleted is true when the file is being deleted from disk; otherwise it
+	// stays where it is.
+	Deleted bool
+}
+
+// Trasher records an Image before it is destroyed.
+type Trasher interface {
+	TrashImage(ctx context.Context, i *models.Image, files []TrashFile, fileDeleter *file.Deleter) error
 }
 
 // MarkGeneratedFiles marks for deletion the generated files for the provided image.
@@ -38,7 +56,52 @@ func (d *FileDeleter) MarkGeneratedFiles(image *models.Image) error {
 
 // Destroy destroys an image, optionally marking the file and generated files for deletion.
 func (s *Service) Destroy(ctx context.Context, i *models.Image, fileDeleter *FileDeleter, deleteGenerated, deleteFile, destroyFileEntry bool) error {
+	if fileDeleter.Trash != nil {
+		if err := s.trashImage(ctx, i, fileDeleter, deleteFile); err != nil {
+			return fmt.Errorf("recording Image %d in the trash: %w", i.ID, err)
+		}
+	}
 	return s.destroyImage(ctx, i, fileDeleter, deleteGenerated, deleteFile, destroyFileEntry)
+}
+
+// trashImage records the Image's files and metadata. Images whose files are
+// inside zip archives are not trashed: their file cannot be put back alone.
+func (s *Service) trashImage(ctx context.Context, i *models.Image, fileDeleter *FileDeleter, deleteFile bool) error {
+	if err := i.LoadFiles(ctx, s.Repository); err != nil {
+		return err
+	}
+	var files []TrashFile
+	for _, f := range i.Files.List() {
+		if f.Base().ZipFileID != nil {
+			logger.Debugf("Image %d is inside a zip archive; not adding it to the trash", i.ID)
+			return nil
+		}
+		deleted := false
+		if deleteFile {
+			var err error
+			if deleted, err = s.fileDeletable(ctx, f); err != nil {
+				return err
+			}
+		}
+		files = append(files, TrashFile{Path: f.Base().Path, Size: f.Base().Size, Deleted: deleted})
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	return fileDeleter.Trash.TrashImage(ctx, i, files, fileDeleter.Deleter)
+}
+
+// fileDeletable says whether deleting an Image deletes this file: it must
+// not belong to another Image or sit inside a zip archive.
+func (s *Service) fileDeletable(ctx context.Context, f models.File) (bool, error) {
+	if f.Base().ZipFileID != nil {
+		return false, nil
+	}
+	otherImages, err := s.Repository.FindByFileID(ctx, f.Base().ID)
+	if err != nil {
+		return false, err
+	}
+	return len(otherImages) <= 1, nil
 }
 
 // DestroyZipImages destroys all images in zip, optionally marking the files and generated files for deletion.
@@ -175,24 +238,20 @@ func (s *Service) deleteFiles(ctx context.Context, i *models.Image, fileDeleter 
 	}
 
 	for _, f := range i.Files.List() {
-		// only delete files where there is no other associated image
-		otherImages, err := s.Repository.FindByFileID(ctx, f.Base().ID)
+		// only delete files where there is no other associated image, and
+		// not files in zip archives
+		deletable, err := s.fileDeletable(ctx, f)
 		if err != nil {
 			return err
 		}
-
-		if len(otherImages) > 1 {
-			// other image associated, don't remove
+		if !deletable {
 			continue
 		}
 
-		// don't delete files in zip archives
 		const deleteFile = true
-		if f.Base().ZipFileID == nil {
-			logger.Info("Deleting image file: ", f.Base().Path)
-			if err := file.Destroy(ctx, s.File, f, fileDeleter.Deleter, deleteFile); err != nil {
-				return err
-			}
+		logger.Info("Deleting image file: ", f.Base().Path)
+		if err := file.Destroy(ctx, s.File, f, fileDeleter.Deleter, deleteFile); err != nil {
+			return err
 		}
 	}
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/stashapp/stash/pkg/fsutil"
 	"github.com/stashapp/stash/pkg/logger"
@@ -70,6 +71,48 @@ type Deleter struct {
 	dirs           []string
 	TrashPath      string            // if set, files will be moved to this directory instead of being permanently deleted
 	trashedPaths   map[string]string // map of original path -> trash path (only used when TrashPath is set)
+	keep           map[string]string // original path -> destination it is moved to on Commit
+	keepFailed     map[string]string // original path -> where it was left when the move failed
+}
+
+// KeepFailed reports where a kept file was left because Commit could not
+// move it to its destination.
+func (d *Deleter) KeepFailed(path string) (string, bool) {
+	left, ok := d.keepFailed[path]
+	return left, ok
+}
+
+// KeepAt makes Commit move the marked file at path to dest instead of
+// deleting it. The move happens after the transaction, so a slow
+// cross-device copy does not hold the database. On rollback the file is
+// restored as usual.
+func (d *Deleter) KeepAt(path, dest string) {
+	if d.keep == nil {
+		d.keep = make(map[string]string)
+	}
+	d.keep[path] = dest
+}
+
+// commitKept moves a kept file to its destination. The file stays where it is
+// (with its .delete suffix or in the native trash) if the move fails, so it is
+// never lost.
+func (d *Deleter) commitKept(path, from string) bool {
+	dest, ok := d.keep[path]
+	if !ok {
+		return false
+	}
+	err := os.MkdirAll(filepath.Dir(dest), 0755)
+	if err == nil {
+		err = d.RenamerRemover.Rename(from, dest)
+	}
+	if err != nil {
+		logger.Warnf("Error moving %q to the trash: %v; it was left at %q", path, err, from)
+		if d.keepFailed == nil {
+			d.keepFailed = make(map[string]string)
+		}
+		d.keepFailed[path] = from
+	}
+	return true
 }
 
 func NewDeleter() *Deleter {
@@ -186,6 +229,7 @@ func (d *Deleter) Rollback() {
 	d.files = nil
 	d.dirs = nil
 	d.trashedPaths = make(map[string]string)
+	d.keep = nil
 }
 
 // Commit deletes all files marked for deletion and clears the marked list.
@@ -197,9 +241,17 @@ func (d *Deleter) Commit() {
 	if d.TrashPath != "" {
 		// Files were already moved to trash during renameForDelete, just clear tracking
 		logger.Debugf("Commit: %d files and %d directories already in trash, clearing tracking", len(d.files), len(d.dirs))
+		for _, f := range d.files {
+			if trashed, ok := d.trashedPaths[f]; ok {
+				d.commitKept(f, trashed)
+			}
+		}
 	} else {
 		// Permanently delete files and directories marked with .delete suffix
 		for _, f := range d.files {
+			if d.commitKept(f, f+deleteFileSuffix) {
+				continue
+			}
 			if err := d.RenamerRemover.Remove(f + deleteFileSuffix); err != nil {
 				logger.Warnf("Error deleting file %q: %v", f+deleteFileSuffix, err)
 			}
@@ -215,6 +267,7 @@ func (d *Deleter) Commit() {
 	d.files = nil
 	d.dirs = nil
 	d.trashedPaths = make(map[string]string)
+	d.keep = nil
 }
 
 func (d *Deleter) renameForDelete(path string, bypassTrash bool) error {

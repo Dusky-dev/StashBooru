@@ -1,3 +1,23 @@
+## StashBooru 1.35.0: Trash for deleted Images — 2026-12-11
+
+- Baseline: `develop` `1bb0481` (#458, 1.34.0). Owner: "add a trash so we can
+  restore media deleted accidentally"; chose file + all metadata, 30 days +
+  size limit. Images first; Videos later.
+- Server: `sqlite.SnapshotImageForTrash`/`RestoreImageFromTrash` (storage-class
+  values; `UnclassifiedImageTrashTables` must stay empty); `file.Deleter.KeepAt`
+  moves kept files after commit and reports failed moves; `pkg/trash` manifest
+  store; `image.FileDeleter.Trash` hook; `manager.ImageTrash` recorder and
+  `RestoreTrashEntry`; `GET/POST /image/trash`.
+- UI: Settings › System › Trash; restore note in the Image delete dialog.
+- Checks: `pkg/sqlite` and `internal/manager` integration tests (round trip,
+  skipped references, cover/stack reuse, record/rollback, restore happy path,
+  occupied path, scan retry, merged target); `pkg/file`, `pkg/trash` tests;
+  `pnpm run validate`. New real-server `trash` suite runs in CI only.
+- Not verified: a real library on separate disks; Videos.
+- Next: Videos trash; restore merges `galleries_images` with scan-made links;
+  `useTrashSettings` reads settings only; confirm before lower limits purge;
+  apply snapshots only to Images newer than the pre-scan `MAX(id)`.
+
 ## StashBooru 1.34.0: Stacking closest member, compare, delete — 2026-12-10
 
 - Baseline: `develop` `3fe09b6` (#457, 1.33.1). Owner: Stacking shows several

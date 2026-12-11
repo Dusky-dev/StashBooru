@@ -318,6 +318,14 @@ const (
 	// Trash/Recycle Bin options
 	DeleteTrashPath = "delete_trash_path"
 
+	// StashBooru trash: deleted Images and their metadata kept for restore.
+	TrashEnabled       = "trash_enabled"
+	TrashRetentionDays = "trash_retention_days"
+	TrashMaxSizeGiB    = "trash_max_size_gib"
+
+	TrashRetentionDaysDefault = 30
+	TrashMaxSizeGiBDefault    = 20
+
 	// Desktop Integration Options
 	NoBrowser                           = "nobrowser"
 	NoBrowserDefault                    = false
@@ -1701,6 +1709,45 @@ func (i *Config) GetDeleteTrashPath() string {
 
 func (i *Config) SetDeleteTrashPath(value string) {
 	i.SetString(DeleteTrashPath, value)
+}
+
+func (i *Config) getIntDefault(key string, def int) int {
+	i.RLock()
+	defer i.RUnlock()
+
+	v := i.forKey(key)
+	if !v.Exists(key) {
+		return def
+	}
+	return v.Int(key)
+}
+
+// GetTrashEnabled reports whether deleted Images go to the StashBooru trash
+// (default on).
+func (i *Config) GetTrashEnabled() bool {
+	return i.getBoolDefault(TrashEnabled, true)
+}
+
+// GetTrashRetentionDays is how long trashed items are kept; 0 keeps them
+// until the size limit or Empty trash removes them.
+func (i *Config) GetTrashRetentionDays() int {
+	if v := i.getIntDefault(TrashRetentionDays, TrashRetentionDaysDefault); v >= 0 {
+		return v
+	}
+	return TrashRetentionDaysDefault
+}
+
+// GetTrashMaxSizeGiB is the size limit for trashed files; 0 means no limit.
+func (i *Config) GetTrashMaxSizeGiB() int {
+	if v := i.getIntDefault(TrashMaxSizeGiB, TrashMaxSizeGiBDefault); v >= 0 {
+		return v
+	}
+	return TrashMaxSizeGiBDefault
+}
+
+// GetTrashMaxBytes is the single place the trash size limit is read.
+func (i *Config) GetTrashMaxBytes() int64 {
+	return int64(i.GetTrashMaxSizeGiB()) << 30
 }
 
 // GetDefaultIdentifySettings returns the default Identify task settings.

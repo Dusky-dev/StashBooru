@@ -329,6 +329,8 @@ func (r *mutationResolver) ImageDestroy(ctx context.Context, input models.ImageD
 		Deleter: file.NewDeleterWithTrash(trashPath),
 		Paths:   manager.GetInstance().Paths,
 	}
+	imageTrash := manager.NewImageTrash(manager.GetInstance().Config)
+	imageTrash.Attach(fileDeleter)
 	if err := r.withTxn(ctx, func(ctx context.Context) error {
 		i, err = r.repository.Image.Find(ctx, imageID)
 		if err != nil {
@@ -342,11 +344,13 @@ func (r *mutationResolver) ImageDestroy(ctx context.Context, input models.ImageD
 		return r.imageService.Destroy(ctx, i, fileDeleter, utils.IsTrue(input.DeleteGenerated), utils.IsTrue(input.DeleteFile), utils.IsTrue(input.DestroyFileEntry))
 	}); err != nil {
 		fileDeleter.Rollback()
+		imageTrash.Finish(false)
 		return false, err
 	}
 
 	// perform the post-commit actions
 	fileDeleter.Commit()
+	imageTrash.Finish(true)
 
 	// call post hook after performing the other actions
 	r.hookExecutor.ExecutePostHooks(ctx, i.ID, hook.ImageDestroyPost, plugin.ImageDestroyInput{
@@ -371,6 +375,8 @@ func (r *mutationResolver) ImagesDestroy(ctx context.Context, input models.Image
 		Deleter: file.NewDeleterWithTrash(trashPath),
 		Paths:   manager.GetInstance().Paths,
 	}
+	imageTrash := manager.NewImageTrash(manager.GetInstance().Config)
+	imageTrash.Attach(fileDeleter)
 	if err := r.withTxn(ctx, func(ctx context.Context) error {
 		qb := r.repository.Image
 
@@ -394,11 +400,13 @@ func (r *mutationResolver) ImagesDestroy(ctx context.Context, input models.Image
 		return nil
 	}); err != nil {
 		fileDeleter.Rollback()
+		imageTrash.Finish(false)
 		return false, err
 	}
 
 	// perform the post-commit actions
 	fileDeleter.Commit()
+	imageTrash.Finish(true)
 
 	for _, image := range images {
 		// call post hook after performing the other actions
