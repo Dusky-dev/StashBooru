@@ -1,3 +1,23 @@
+## StashBooru 1.39.0: Videos trash — 2026-12-11
+
+- Baseline: #462 head (1.38.0). Owner: "continue with the videos trash".
+- Server: snapshot/restore generalised per media kind; Videos keep their
+  link tables, play history, markers (with Tags, new IDs) and cover (saved
+  as the entry preview, restored with `UpdateCover`). Funscripts are kept.
+  A rescan's separate Videos are joined back into one, primary file first.
+  Items larger than the effective trash limit skip the trash (Images too),
+  so one big delete cannot empty it. Wired into Video delete only.
+- UI: Video badge and `/scenes/<id>` restored link; Video delete dialog
+  notes the trash and the size limit; wording no longer says Images only.
+- Checks: `pkg/sqlite` round trip (markers, o/view dates, stack by
+  `scene_id`, missing marker Tag, unclassified tables); `internal/manager`
+  integration (two files + funscript + marker + cover restore, oversized
+  skip) with a stubbed scan; image trash tests; `tsc`, Biome.
+- Not verified: a real scan/ffmpeg restore of a Video; large cross-device
+  moves (done after the transaction, in the delete request).
+- Next: settings reorganisation (owner): trash options to Tasks, remove
+  conversion trials, upscaling to Experimental, link per-cache inputs.
+
 ## StashBooru 1.38.0: Trash page — 2026-12-11
 
 - Baseline: `develop` `e09cd67` (#461, 1.37.0). Owner: "when i mean gallery i

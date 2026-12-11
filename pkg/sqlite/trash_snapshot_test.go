@@ -155,3 +155,82 @@ func TestImageTrashRestoreKeepsNewGalleryCoverAndReusedStack(t *testing.T) {
 		return nil
 	}))
 }
+
+func TestSceneTrashSnapshotRoundTrip(t *testing.T) {
+	require.NoError(t, withRollbackTxn(func(ctx context.Context) error {
+		exec := func(query string, args ...any) {
+			require.NoError(t, sqlite.ExecForTest(ctx, query, args...), query)
+		}
+		rating := 60
+		studioID := studioIDs[0]
+		original := &models.Scene{
+			Title: "trash video", Code: "V-1", Details: "details", Director: "someone",
+			Rating: &rating, Organized: true, StudioID: &studioID,
+			CreatedAt: time.Date(2023, 1, 2, 3, 4, 5, 0, time.UTC),
+			UpdatedAt: time.Date(2023, 2, 3, 4, 5, 6, 0, time.UTC),
+		}
+		require.NoError(t, db.Scene.Create(ctx, original, nil))
+		id := original.ID
+		now := time.Now()
+		exec("INSERT INTO visual_stacks (title, version) VALUES ('Video stack', 1)")
+		var stackID int
+		require.NoError(t, sqlite.GetForTest(ctx, &stackID, "SELECT id FROM visual_stacks WHERE title = 'Video stack'"))
+
+		exec("INSERT INTO scene_urls (scene_id, position, url) VALUES (?, 0, 'https://v.example/1')", id)
+		exec("INSERT INTO scenes_tags (scene_id, tag_id) VALUES (?, ?)", id, tagIDs[0])
+		exec("INSERT INTO performers_scenes (performer_id, scene_id) VALUES (?, ?)", performerIDs[0], id)
+		exec("INSERT INTO scenes_galleries (scene_id, gallery_id) VALUES (?, ?)", id, galleryIDs[0])
+		exec("INSERT INTO groups_scenes (group_id, scene_id, scene_index) VALUES (?, ?, 2)", groupIDs[0], id)
+		exec("INSERT INTO scene_stash_ids (scene_id, endpoint, stash_id) VALUES (?, 'https://stashdb.example', 'abc')", id)
+		exec("INSERT INTO scenes_o_dates (scene_id, o_date) VALUES (?, '2024-01-01 10:00:00'), (?, '2024-01-02 10:00:00')", id, id)
+		exec("INSERT INTO scenes_view_dates (scene_id, view_date) VALUES (?, '2024-01-03 10:00:00')", id)
+		exec("INSERT INTO scene_custom_fields (scene_id, field, value) VALUES (?, 'source', 'camera')", id)
+		cover := &models.Image{Title: "stack cover"}
+		require.NoError(t, db.Image.Create(ctx, &models.CreateImageInput{Image: cover}))
+		exec("INSERT INTO visual_stack_members (stack_id, image_id, position, representative) VALUES (?, ?, 0, 1)", stackID, cover.ID)
+		exec("INSERT INTO visual_stack_members (stack_id, scene_id, position, label, representative) VALUES (?, ?, 1, 'v', 0)", stackID, id)
+		exec("INSERT INTO scene_markers (title, seconds, end_seconds, primary_tag_id, scene_id, created_at, updated_at) VALUES ('kiss', 12.5, 20, ?, ?, ?, ?)",
+			tagIDs[1], id, now, now)
+		var markerID int
+		require.NoError(t, sqlite.GetForTest(ctx, &markerID, "SELECT id FROM scene_markers WHERE scene_id = ?", id))
+		exec("INSERT INTO scene_markers_tags (scene_marker_id, tag_id) VALUES (?, ?)", markerID, tagIDs[2])
+
+		snapshot, err := sqlite.SnapshotSceneForTrash(ctx, id)
+		require.NoError(t, err)
+		require.Len(t, snapshot.Markers, 1)
+		require.Len(t, snapshot.Links["scenes_o_dates"], 2)
+		encoded, err := json.Marshal(snapshot)
+		require.NoError(t, err)
+		var decoded sqlite.TrashSnapshot
+		require.NoError(t, json.Unmarshal(encoded, &decoded))
+
+		exec("DELETE FROM scene_markers WHERE scene_id = ?", id) // as scene.Service.Destroy does
+		require.NoError(t, db.Scene.Destroy(ctx, id))
+		restored := &models.Scene{Title: "scanned default"}
+		require.NoError(t, db.Scene.Create(ctx, restored, nil))
+		exec("INSERT INTO scenes_tags (scene_id, tag_id) VALUES (?, ?)", restored.ID, tagIDs[3]) // scan default, replaced
+
+		skipped, err := sqlite.RestoreSceneFromTrash(ctx, restored.ID, &decoded)
+		require.NoError(t, err)
+		require.Empty(t, skipped)
+		again, err := sqlite.SnapshotSceneForTrash(ctx, restored.ID)
+		require.NoError(t, err)
+		require.Equal(t, snapshot.Links, again.Links)
+		require.Equal(t, snapshot.Image, again.Image)
+		require.Len(t, again.Markers, 1)
+		require.Equal(t, snapshot.Markers[0].Tags, again.Markers[0].Tags)
+		require.Equal(t, snapshot.Markers[0].Marker, again.Markers[0].Marker)
+
+		// A marker whose primary Tag is gone is skipped and named.
+		missing := int64(987654)
+		decoded.Markers[0].Marker["primary_tag_id"] = sqlite.TrashValue{Int: &missing}
+		skipped, err = sqlite.RestoreSceneFromTrash(ctx, restored.ID, &decoded)
+		require.NoError(t, err)
+		require.Contains(t, skipped, `marker "kiss" (its Tag is gone)`)
+
+		unclassified, err := sqlite.UnclassifiedSceneTrashTables(ctx)
+		require.NoError(t, err)
+		require.Empty(t, unclassified, "tables with scene_id must be snapshotted or listed as recomputed")
+		return nil
+	}))
+}
