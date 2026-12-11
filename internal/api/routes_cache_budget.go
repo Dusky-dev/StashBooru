@@ -221,5 +221,7 @@ func applyCacheLimits(ctx context.Context) {
 func writeCacheBudgetJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		logger.Warnf("Cache sizes: writing the response: %v", err)
+	}
 }
