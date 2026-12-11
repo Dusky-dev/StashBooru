@@ -99,7 +99,6 @@ export const CacheBudgetNote: React.FC<{ limitBytes?: number }> = ({
 /** Settings that hold a cache's own limit, for caches set on a settings page. */
 const ownLimitLinks: Record<string, string> = {
   trash: "/settings?tab=tasks#trash",
-  conversion_trials: "/settings?tab=processing#converter-trial-cache",
 };
 
 /** The limit in force for one cache, when the main cache size is in use. */

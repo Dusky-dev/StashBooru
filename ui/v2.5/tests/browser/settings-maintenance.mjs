@@ -1003,7 +1003,7 @@ try {
     await chooseSection(page, "system");
     const caches = page.locator("#cache-sizes");
     await caches.locator(".cache-budget-table tbody tr").nth(3).waitFor();
-    // Caches whose own limit is on a settings page link to it.
+    // The Trash row links to its own limit on Tasks.
     assert.deepEqual(
       await caches
         .locator(".cache-budget-own-link")
@@ -1013,10 +1013,7 @@ try {
             a.getAttribute("href"),
           ])
         ),
-      [
-        ["conversion_trials", "/settings?tab=processing#converter-trial-cache"],
-        ["trash", "/settings?tab=tasks#trash"],
-      ]
+      [["trash", "/settings?tab=tasks#trash"]]
     );
     await caches.locator("#cache-budget-total").fill("10");
     await caches

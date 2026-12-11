@@ -304,9 +304,11 @@ export const MediaConversionSettings: React.FC = () => {
                     }
                     onChange={(e) => setTrialCacheGiB(Number(e.target.value))}
                   />
-                  <CacheBudgetNote
-                    limitBytes={budgetLimit(budget, "conversion_trials")}
-                  />
+                  {budgetLimit(budget, "conversion_trials") !== undefined && (
+                    <CacheBudgetNote
+                      limitBytes={budgetLimit(budget, "conversion_trials")}
+                    />
+                  )}
                 </Form.Group>
                 <Form.Group controlId="converter-trial-expiry">
                   <Form.Label>Trial expiry (hours)</Form.Label>
