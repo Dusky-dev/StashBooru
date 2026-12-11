@@ -56,11 +56,14 @@ type trashSettings struct {
 }
 
 type trashStatus struct {
-	Settings trashSettings                  `json:"settings"`
-	Folder   string                         `json:"folder"`
-	Usage    int64                          `json:"usage"`
-	Items    []trashItem                    `json:"items"`
-	Restored map[string]trashRestoreOutcome `json:"restored"`
+	Settings trashSettings `json:"settings"`
+	// LimitBytes is the size limit in force (the cache share or the
+	// trash's own setting); -1 is none. Larger items are not kept.
+	LimitBytes int64                          `json:"limitBytes"`
+	Folder     string                         `json:"folder"`
+	Usage      int64                          `json:"usage"`
+	Items      []trashItem                    `json:"items"`
+	Restored   map[string]trashRestoreOutcome `json:"restored"`
 }
 
 type trashRequest struct {
@@ -78,7 +81,7 @@ func currentTrashSettings(c *config.Config) trashSettings {
 }
 
 func readTrashStatus(c *config.Config) (trashStatus, error) {
-	status := trashStatus{Settings: currentTrashSettings(c), Folder: manager.TrashRoot(c), Items: []trashItem{}}
+	status := trashStatus{Settings: currentTrashSettings(c), LimitBytes: manager.TrashMaxBytes(c), Folder: manager.TrashRoot(c), Items: []trashItem{}}
 	store, ok := manager.TrashStore(c)
 	if !ok {
 		return status, nil
@@ -121,7 +124,7 @@ func handleTrashGet(w http.ResponseWriter, r *http.Request) {
 	c := manager.GetInstance().Config
 	if r.URL.Query().Get("settings") == "1" {
 		// Settings only, for the delete dialogs: no listing.
-		writeVisualSimilarityJSON(w, trashStatus{Settings: currentTrashSettings(c), Folder: manager.TrashRoot(c), Items: []trashItem{}})
+		writeVisualSimilarityJSON(w, trashStatus{Settings: currentTrashSettings(c), LimitBytes: manager.TrashMaxBytes(c), Folder: manager.TrashRoot(c), Items: []trashItem{}})
 		return
 	}
 	status, err := readTrashStatus(c)

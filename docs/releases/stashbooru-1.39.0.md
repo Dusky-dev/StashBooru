@@ -19,10 +19,12 @@ number. There is no database migration.
 
 - Images or Videos larger than the trash size limit (or their cache-size
   share) are deleted without a copy instead of pushing everything else out
-  of the trash. Delete dialogs say so.
+  of the trash. Delete dialogs name the files that are over the limit.
 - Trash wording now covers Images and Videos.
 
 ## Not covered
 
 - Videos inside zip archives, merges and missing-file cleanup still delete
   permanently, as for Images.
+- Previews, sprites and phashes are deleted with a Video and are not kept;
+  run Generate on a restored Video to rebuild them.
