@@ -28,6 +28,7 @@ var trashRestoreState = struct {
 
 type trashRestoreOutcome struct {
 	ImageID int      `json:"imageId,omitempty"`
+	SceneID int      `json:"sceneId,omitempty"`
 	Skipped []string `json:"skipped,omitempty"`
 	Error   string   `json:"error,omitempty"`
 }
@@ -104,7 +105,7 @@ func readTrashStatus(c *config.Config) (trashStatus, error) {
 				item.FileKept = true
 			}
 		}
-		item.Preview = store.PreviewPath(e) != ""
+		item.Preview = trashImageType(store.PreviewPath(e))
 		item.FullSize = trashImageType(store.OriginalPath(e))
 		_, item.Restoring = trashRestoreState.running[e.ID]
 		if outcome, ok := trashRestoreState.results[e.ID]; ok {
@@ -214,7 +215,7 @@ func handleTrashPost(w http.ResponseWriter, r *http.Request) {
 				outcome.Error = err.Error()
 				logger.Errorf("Restoring trash item %s: %v", id, err)
 			} else {
-				outcome.ImageID, outcome.Skipped = result.ImageID, result.Skipped
+				outcome.ImageID, outcome.SceneID, outcome.Skipped = result.ImageID, result.SceneID, result.Skipped
 			}
 			trashRestoreState.Lock()
 			delete(trashRestoreState.running, id)

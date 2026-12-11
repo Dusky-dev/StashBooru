@@ -58,6 +58,11 @@ const TrashCard: React.FC<{
       onSelectedChanged={onSelectedChanged}
       image={
         <div className="image-card-preview trash-card-preview">
+          {item.kind === "scene" && (
+            <span className="trash-card-kind badge badge-info">
+              <FormattedMessage id="trash_page.kind_video" />
+            </span>
+          )}
           {item.preview ? (
             <img
               className="image-card-preview-image"
@@ -194,7 +199,9 @@ const Trash: React.FC = () => {
   const restorable = chosen.filter((item) => !item.restoring);
 
   const restored = Object.entries(status?.restored ?? {}).filter(
-    ([id, outcome]) => outcome.imageId && !items.some((item) => item.id === id)
+    ([id, outcome]) =>
+      (outcome.imageId || outcome.sceneId) &&
+      !items.some((item) => item.id === id)
   );
 
   return (
@@ -315,7 +322,14 @@ const Trash: React.FC = () => {
           <FormattedMessage
             id="config.trash.restored"
             values={{
-              link: (
+              link: outcome.sceneId ? (
+                <Link to={`/scenes/${outcome.sceneId}`}>
+                  <FormattedMessage
+                    id="config.trash.restored_video_link"
+                    values={{ id: outcome.sceneId }}
+                  />
+                </Link>
+              ) : (
                 <Link to={`/images/${outcome.imageId}`}>
                   <FormattedMessage
                     id="config.trash.restored_link"

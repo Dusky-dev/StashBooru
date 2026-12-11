@@ -2,6 +2,8 @@ package scene
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/stashapp/stash/pkg/file"
@@ -18,6 +20,25 @@ type FileDeleter struct {
 
 	FileNamingAlgo models.HashAlgorithm
 	Paths          *paths.Paths
+
+	// Trash, if set, records each Video destroyed through Service.Destroy
+	// before it is removed, so it can be restored.
+	Trash Trasher
+}
+
+// TrashFile is one file of a Video being destroyed, primary file first.
+type TrashFile struct {
+	Path string
+	Size int64
+	// Deleted is true when the file is being deleted from disk; otherwise it
+	// stays where it is.
+	Deleted bool
+}
+
+// Trasher records a Video before it is destroyed. cover is the Video's cover
+// image, if it has one, since the cover is removed with the Video.
+type Trasher interface {
+	TrashScene(ctx context.Context, s *models.Scene, files []TrashFile, cover []byte, fileDeleter *FileDeleter) error
 }
 
 // MarkGeneratedFiles marks for deletion the generated files for the provided scene.
@@ -110,6 +131,13 @@ func (d *FileDeleter) MarkMarkerFiles(scene *models.Scene, seconds int) error {
 // Destroy deletes a scene and its associated relationships from the
 // database.
 func (s *Service) Destroy(ctx context.Context, scene *models.Scene, fileDeleter *FileDeleter, deleteGenerated, deleteFile, destroyFileEntry bool) error {
+	// Record the Video before its markers are destroyed.
+	if fileDeleter.Trash != nil {
+		if err := s.trashScene(ctx, scene, fileDeleter, deleteFile); err != nil {
+			return fmt.Errorf("recording Video %d in the trash: %w", scene.ID, err)
+		}
+	}
+
 	mqb := s.MarkerRepository
 	markers, err := mqb.FindBySceneID(ctx, scene.ID)
 	if err != nil {
@@ -143,6 +171,44 @@ func (s *Service) Destroy(ctx context.Context, scene *models.Scene, fileDeleter 
 	}
 
 	return nil
+}
+
+// trashScene records the Video's files (and funscripts deleted with them)
+// and metadata. Videos inside zip archives are not trashed.
+func (s *Service) trashScene(ctx context.Context, scene *models.Scene, fileDeleter *FileDeleter, deleteFile bool) error {
+	if err := scene.LoadFiles(ctx, s.Repository); err != nil {
+		return err
+	}
+	var files []TrashFile
+	for _, f := range scene.Files.List() {
+		if f.ZipFileID != nil {
+			logger.Debugf("Video %d is inside a zip archive; not adding it to the trash", scene.ID)
+			return nil
+		}
+		deleted := false
+		if deleteFile {
+			otherScenes, err := s.Repository.FindByFileID(ctx, f.ID)
+			if err != nil {
+				return err
+			}
+			deleted = len(otherScenes) <= 1
+		}
+		files = append(files, TrashFile{Path: f.Path, Size: f.Size, Deleted: deleted})
+		if deleted {
+			funscript := video.GetFunscriptPath(f.Path)
+			if info, err := os.Stat(funscript); err == nil && !info.IsDir() {
+				files = append(files, TrashFile{Path: funscript, Size: info.Size(), Deleted: true})
+			}
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	cover, err := s.Repository.GetCover(ctx, scene.ID)
+	if err != nil {
+		return err
+	}
+	return fileDeleter.Trash.TrashScene(ctx, scene, files, cover, fileDeleter)
 }
 
 // deleteFiles deletes files from the database and file system

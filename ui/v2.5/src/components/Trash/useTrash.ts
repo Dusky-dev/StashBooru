@@ -24,6 +24,7 @@ export interface TrashItem {
 
 export interface TrashOutcome {
   imageId?: number;
+  sceneId?: number;
   skipped?: string[];
   error?: string;
 }
