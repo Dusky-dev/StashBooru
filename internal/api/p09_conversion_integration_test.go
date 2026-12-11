@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestP09TrialApplyRestorePreservesNativeCatalogue(t *testing.T) {
+func TestP09EstimateConvertRestorePreservesNativeCatalogue(t *testing.T) {
 	r := p07Fixture(t)
 	store := mediaconvert.Store{Root: filepath.Join(t.TempDir(), "conversion"), Repository: mediaconvert.ModelRepository{Repository: r}}
 	source := []byte(strings.Repeat("synthetic original", 100))
@@ -99,18 +99,18 @@ func TestP09TrialApplyRestorePreservesNativeCatalogue(t *testing.T) {
 	defer server.Close()
 	client := mediaconvert.Client{URL: server.URL}
 	options := mediaconvert.Options{Format: "webp", Hardware: "cpu", Quality: 80, Effort: 7}
-	trial, err := store.CreateTrial(context.Background(), 1, "trial", mediaconvert.TrialTarget{Kind: "image", ID: 1}, client, options,
-		mediaconvert.Format{ID: "webp", Family: "animation", Extension: "webp"}, mediaconvert.SavingsThresholds{}, "p09-fixture", true)
+	format := mediaconvert.Format{ID: "webp", Family: "animation", Extension: "webp"}
+	sample, err := store.MeasureSample(context.Background(), 1, client, options, format, mediaconvert.SavingsThresholds{})
 	require.NoError(t, err)
-	require.Equal(t, "verified", trial.Status)
-	require.Equal(t, before, snapshot(), "trial must leave native relationships and metadata intact")
+	require.Equal(t, "verified", sample.Status)
+	require.Equal(t, before, snapshot(), "an estimate must leave native relationships and metadata intact")
 	nativeDuring, err := store.Repository.Get(context.Background(), 1)
 	require.NoError(t, err)
 	require.True(t, mediaconvert.SameFile(nativeBefore, nativeDuring))
 	history, err := store.History()
 	require.NoError(t, err)
-	require.Empty(t, history, "trial must not consume restore entries")
-	applied, err := store.ApplyTrial(context.Background(), trial.ID, "apply", client, options, trial.Savings, "p09-fixture")
+	require.Empty(t, history, "an estimate must not consume restore entries")
+	applied, err := store.ConvertWithSavings(context.Background(), 1, "apply", client, options, format, mediaconvert.SavingsThresholds{})
 	require.NoError(t, err)
 	require.Equal(t, "complete", applied.Status)
 	require.Equal(t, before, snapshot(), "apply preserves media IDs, galleries/order, direct associations, stack, metadata and provenance")
