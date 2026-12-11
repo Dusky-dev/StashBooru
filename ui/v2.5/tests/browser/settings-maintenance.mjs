@@ -703,9 +703,14 @@ try {
                 "a file already exists at /library/taken-path.png; move it away first",
             }),
             item("c", "Kept file", { fileKept: true, size: 0 }),
+            item("d", "Holiday clip", {
+              kind: "scene",
+              paths: ["/library/holiday-clip.mp4"],
+            }),
           ],
           restored: {
             gone: { imageId: 12, skipped: ["tag 4", "stack 2"] },
+            clip: { sceneId: 5, skipped: [] },
           },
         };
         trashRequests.push(body);
@@ -995,7 +1000,7 @@ try {
     // Settings › System › Trash keeps the options and links to the page;
     // a tighter limit asks before deleting anything.
     const trashOptions = page.locator("#trash");
-    await trashOptions.locator(".trash-usage").getByText("3 items").waitFor();
+    await trashOptions.locator(".trash-usage").getByText("4 items").waitFor();
     await page.locator("#trash-retention-days").fill("7");
     let limitPrompt = "";
     page.once("dialog", (dialog) => {
@@ -1018,13 +1023,20 @@ try {
     await page.waitForURL(/\/trash$/, { waitUntil: "commit" });
     const trash = page.locator("#trash-page");
     await trash.locator(".trash-gallery").waitFor();
-    assert.equal(await trash.locator(".trash-card").count(), 3);
+    assert.equal(await trash.locator(".trash-card").count(), 4);
     await trash.getByText("move it away first").waitFor();
+    // Videos share the page, marked and linked back to the Video.
+    assert.equal(await trash.locator(".trash-card-kind").count(), 1);
+    assert.equal(
+      await trash.locator("a[href$='/scenes/5']").count(),
+      1,
+      "A restored Video links to its page"
+    );
     await page.waitForFunction(() => {
       const img = document.querySelector("#trash-page .trash-card img");
       return img?.complete && img.naturalWidth > 0;
     });
-    assert.equal(await trash.locator(".trash-card-placeholder").count(), 2);
+    assert.equal(await trash.locator(".trash-card-placeholder").count(), 3);
     assert.match(
       (await trash
         .locator(".trash-card")
@@ -1035,7 +1047,8 @@ try {
       /full=1/,
       "Clicking a picture opens the file, not the thumbnail"
     );
-    await trash.getByText("Restored as").waitFor();
+    await trash.locator(".trash-restored").first().waitFor();
+    assert.equal(await trash.locator(".trash-restored").count(), 2);
     await trash.getByText("tag 4, stack 2").waitFor();
     await trash.getByText(/until the file is scanned again/).waitFor();
     await Promise.all([

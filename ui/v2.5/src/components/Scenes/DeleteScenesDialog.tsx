@@ -8,6 +8,7 @@ import { useConfigurationContext } from "src/hooks/Config";
 import { FormattedMessage, useIntl } from "react-intl";
 import { faTrashAlt } from "@fortawesome/free-solid-svg-icons";
 import { objectPath } from "src/core/files";
+import { trashTooLarge, useTrashSettings } from "src/components/Trash/useTrash";
 
 interface IDeleteSceneDialogProps {
   selected: GQL.SlimSceneDataFragment[];
@@ -18,6 +19,7 @@ export const DeleteScenesDialog: React.FC<IDeleteSceneDialogProps> = (
   props: IDeleteSceneDialogProps
 ) => {
   const intl = useIntl();
+  const trash = useTrashSettings();
   const singularEntity = intl.formatMessage({ id: "scene" });
   const pluralEntity = intl.formatMessage({ id: "scenes" });
 
@@ -94,10 +96,15 @@ export const DeleteScenesDialog: React.FC<IDeleteSceneDialogProps> = (
       }
     });
 
+    const tooLarge = trashTooLarge(
+      trash,
+      props.selected.map((s) => s.files)
+    );
     const deleteTrashPath = config?.general.deleteTrashPath;
-    const deleteAlertId = deleteTrashPath
-      ? "dialogs.delete_alert_to_trash"
-      : "dialogs.delete_alert";
+    const deleteAlertId =
+      deleteTrashPath || trash?.enabled
+        ? "dialogs.delete_alert_to_trash"
+        : "dialogs.delete_alert";
 
     return (
       <div className="delete-dialog alert alert-danger text-break">
@@ -126,6 +133,29 @@ export const DeleteScenesDialog: React.FC<IDeleteSceneDialogProps> = (
             />
           )}
         </ul>
+        {trash?.enabled && (
+          <p className="delete-trash-restore mb-0">
+            <FormattedMessage
+              id="dialogs.delete_alert_trash_restore"
+              values={{ days: trash.retentionDays }}
+            />
+          </p>
+        )}
+        {tooLarge.length > 0 && (
+          <div className="delete-trash-too-large mt-2">
+            <p className="mb-1">
+              <FormattedMessage
+                id="dialogs.delete_alert_trash_too_large"
+                values={{ count: tooLarge.length }}
+              />
+            </p>
+            <ul className="mb-0">
+              {tooLarge.slice(0, 5).map((path) => (
+                <li key={path}>{path}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     );
   }

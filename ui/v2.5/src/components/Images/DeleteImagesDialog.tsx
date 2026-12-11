@@ -7,11 +7,11 @@ import { useToast } from "src/hooks/Toast";
 import { useConfigurationContext } from "src/hooks/Config";
 import { FormattedMessage, useIntl } from "react-intl";
 import { faTrashAlt } from "@fortawesome/free-solid-svg-icons";
-import { useTrashSettings } from "src/components/Trash/useTrash";
+import { trashTooLarge, useTrashSettings } from "src/components/Trash/useTrash";
 
 interface IImageForDeletion {
   id: string;
-  visual_files: { path: string }[];
+  visual_files: { path: string; size?: number }[];
 }
 
 interface IDeleteImageDialogProps {
@@ -98,6 +98,10 @@ export const DeleteImagesDialog: React.FC<IDeleteImageDialogProps> = (
       deletedFiles.push(...paths);
     });
 
+    const tooLarge = trashTooLarge(
+      trash,
+      props.selected.map((s) => s.visual_files)
+    );
     const deleteTrashPath = config?.general.deleteTrashPath;
     const deleteAlertId =
       deleteTrashPath || trash?.enabled
@@ -138,6 +142,21 @@ export const DeleteImagesDialog: React.FC<IDeleteImageDialogProps> = (
               values={{ days: trash.retentionDays }}
             />
           </p>
+        )}
+        {tooLarge.length > 0 && (
+          <div className="delete-trash-too-large mt-2">
+            <p className="mb-1">
+              <FormattedMessage
+                id="dialogs.delete_alert_trash_too_large"
+                values={{ count: tooLarge.length }}
+              />
+            </p>
+            <ul className="mb-0">
+              {tooLarge.slice(0, 5).map((path) => (
+                <li key={path}>{path}</li>
+              ))}
+            </ul>
+          </div>
         )}
       </div>
     );
