@@ -294,7 +294,7 @@ controls and disclosure mounted; a failed check blocks submission until a succes
 
 waifu2x supports Vulkan GPU or CPU with configured fallback; SeedVR2 requires its
 own working GPU environment. Configure defaults/local model paths under
-**Settings → Processing → Upscaling**; remote models must be installed on that
+**Settings → Experimental → Upscaling**; remote models must be installed on that
 worker. See [remote worker setup](../scripts/remote_worker_server.md). Model
 inference is not exercised by codec-only CI tests.
 

@@ -122,3 +122,19 @@ test("Settings search labels are translatable and match in the UI language", asy
     )
   );
 });
+
+test("Trash search goes to Tasks, Upscaling to Experimental and cache sizes to System", () => {
+  assert.ok(
+    searchSettings("trash").some(
+      (entry) => entry.tab === "tasks" && entry.anchor === "trash"
+    )
+  );
+  const upscaling = searchSettings("upscaling");
+  assert.ok(upscaling.length > 0);
+  assert.ok(upscaling.every((entry) => entry.tab === "experimental"));
+  assert.ok(
+    searchSettings("cache sizes").some(
+      (entry) => entry.tab === "system" && entry.anchor === "cache-sizes"
+    )
+  );
+});

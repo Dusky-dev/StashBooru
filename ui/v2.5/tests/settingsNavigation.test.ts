@@ -10,7 +10,7 @@ import {
 
 test("old processing and inheritance bookmarks follow their moved sections", () => {
   assert.equal(
-    resolveSettingsTab("?tab=system", "#media-upscaling"),
+    resolveSettingsTab("?tab=system", "#media-converter"),
     "processing"
   );
   assert.equal(resolveSettingsTab("", "#visual-similarity"), "processing");
@@ -18,6 +18,35 @@ test("old processing and inheritance bookmarks follow their moved sections", () 
     resolveSettingsTab("?tab=system", "#association-inheritance-settings"),
     "library"
   );
+});
+
+test("Trash options moved from System to Tasks", () => {
+  assert.equal(resolveSettingsTab("?tab=system", "#trash"), "tasks");
+  assert.equal(resolveSettingsTab("", "#trash"), "tasks");
+  assert.equal(resolveSettingsTab("?tab=tasks", "#trash"), "tasks");
+  assert.equal(resolveSettingsTab("?tab=system", "#cache-sizes"), "system");
+});
+
+test("Upscaling moved from Processing (and System before it) to Experimental", () => {
+  assert.equal(
+    resolveSettingsTab("?tab=processing", "#media-upscaling"),
+    "experimental"
+  );
+  assert.equal(
+    resolveSettingsTab("?tab=system", "#media-upscaling"),
+    "experimental"
+  );
+  assert.equal(resolveSettingsTab("", "#media-upscaling"), "experimental");
+  assert.equal(
+    resolveSettingsTab("?tab=processing", "#processing-group-upscaling"),
+    "experimental"
+  );
+  assert.equal(
+    resolveSettingsTab("?tab=processing", "#processing-group-conversion"),
+    "processing"
+  );
+  // An explicit tab the section never lived on keeps its destination.
+  assert.equal(resolveSettingsTab("?tab=about", "#media-upscaling"), "about");
 });
 
 test("P12/P13 bookmarks move from Tasks to Experimental", () => {

@@ -103,10 +103,10 @@ try {
           },
         });
       });
-      await page.context().route("**/settings?tab=processing", (route) =>
+      await page.context().route("**/settings?tab=experimental", (route) =>
         route.fulfill({
           contentType: "text/html",
-          body: "<h1>Processing settings fixture</h1>",
+          body: "<h1>Experimental settings fixture</h1>",
         })
       );
       await page.goto(
@@ -201,9 +201,12 @@ try {
         settings.click(),
       ]);
       await popup
-        .getByRole("heading", { name: "Processing settings fixture" })
+        .getByRole("heading", { name: "Experimental settings fixture" })
         .waitFor();
-      assert.match(popup.url(), /\/settings\?tab=processing#media-upscaling$/);
+      assert.match(
+        popup.url(),
+        /\/settings\?tab=experimental#media-upscaling$/
+      );
       await popup.close();
       assert.equal(page.url(), originalURL);
       assert.equal(

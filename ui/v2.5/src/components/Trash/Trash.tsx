@@ -206,7 +206,7 @@ const Trash: React.FC = () => {
         <h1>{title}</h1>
         <p className="text-muted">
           <FormattedMessage id="trash_page.intro" />{" "}
-          <Link to="/settings?tab=system#trash">
+          <Link to="/settings?tab=tasks#trash">
             <FormattedMessage id="trash_page.options" />
           </Link>
         </p>

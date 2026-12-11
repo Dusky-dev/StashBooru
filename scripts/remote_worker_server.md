@@ -198,7 +198,7 @@ Open **Upscale images…** from an Image or selected Images, then choose the
 upscaler and 2× or 4×. Current UI separates upscaling from conversion. It creates
 new Images by default; explicit replacement uses its own restore cache. Configure
 browser job defaults separately from server model paths under **Settings →
-Processing → Upscaling**. Remote paths remain worker-owned environment settings.
+Experimental → Upscaling**. Remote paths remain worker-owned environment settings.
 
 This integration supports **still images only** and verifies the requested
 dimensions and frame count before encoding. Animated/video SeedVR2 processing is

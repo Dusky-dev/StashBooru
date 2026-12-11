@@ -1257,9 +1257,7 @@ export const MediaConversionDialog: React.FC<{
                   disabled={busy || restoreBudget !== undefined}
                   onChange={(e) => setCacheGiB(Number(e.target.value))}
                 />
-                {restoreBudget !== undefined && (
-                  <CacheBudgetNote limitBytes={restoreBudget} />
-                )}
+                <CacheBudgetNote limitBytes={restoreBudget} />
               </Form.Group>
               <Col className="mb-3">
                 <Button
