@@ -34,6 +34,7 @@ const server = await createServer({
           if (
             pathname === "/settings" ||
             pathname === "/upload-recovery" ||
+            pathname === "/trash" ||
             pathname === "/generate-tagging"
           ) {
             req.url = `/tests/browser/fixtures/settings-maintenance.html${req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : ""}`;
@@ -694,6 +695,7 @@ try {
           paths: [`/library/${title.toLowerCase().replace(/ /g, "-")}.png`],
           fileKept: false,
           preview: id === "a",
+          fullSize: id === "a",
           restoring: false,
           ...extra,
         });
@@ -998,16 +1000,49 @@ try {
     await caches.scrollIntoViewIfNeeded();
     if (shots)
       await page.screenshot({ path: `${shots}/cache-sizes-${name}.png` });
-    // Trash: items, a restore error, a restored banner with skipped details.
-    const trash = page.locator("#trash");
+    // Settings › System › Trash keeps the options and links to the page;
+    // a tighter limit asks before deleting anything.
+    const trashOptions = page.locator("#trash");
+    await trashOptions.locator(".trash-usage").getByText("3 items").waitFor();
+    await page.locator("#trash-retention-days").fill("7");
+    let limitPrompt = "";
+    page.once("dialog", (dialog) => {
+      limitPrompt = dialog.message();
+      return dialog.dismiss();
+    });
+    const settingsPosts = trashRequests.filter((r) => r?.action).length;
+    await trashOptions.getByRole("button", { name: "Save" }).click();
+    await page.waitForFunction(() => true);
+    assert.match(limitPrompt, /permanently/);
+    assert.equal(
+      trashRequests.filter((r) => r?.action).length,
+      settingsPosts,
+      "A dismissed prompt saves nothing"
+    );
+    await page.locator("#trash-retention-days").fill("30");
+
+    // The Trash page: a card grid like Images, with selection and zoom.
+    await trashOptions.locator(".trash-open").click();
+    await page.waitForURL(/\/trash$/, { waitUntil: "commit" });
+    const trash = page.locator("#trash-page");
     await trash.locator(".trash-gallery").waitFor();
     assert.equal(await trash.locator(".trash-card").count(), 3);
     await trash.getByText("move it away first").waitFor();
     await page.waitForFunction(() => {
-      const img = document.querySelector("#trash .trash-card img");
+      const img = document.querySelector("#trash-page .trash-card img");
       return img?.complete && img.naturalWidth > 0;
     });
     assert.equal(await trash.locator(".trash-card-placeholder").count(), 2);
+    assert.match(
+      (await trash
+        .locator(".trash-card")
+        .first()
+        .locator("a[href*='trash/thumbnail']")
+        .first()
+        .getAttribute("href")) ?? "",
+      /full=1/,
+      "Clicking a picture opens the file, not the thumbnail"
+    );
     await trash.getByText("Restored as").waitFor();
     await trash.getByText("tag 4, stack 2").waitFor();
     await trash.getByText(/until the file is scanned again/).waitFor();
@@ -1018,12 +1053,49 @@ try {
       ),
       trash.getByRole("button", { name: "Restore Beach sunset" }).click(),
     ]);
-    await trash.scrollIntoViewIfNeeded();
-    if (shots) await page.screenshot({ path: `${shots}/trash-${name}.png` });
     assert.ok(
       trashRequests.some((r) => r?.action === "restore" && r.id === "a"),
       "Restore posts the item"
     );
+    // Shift-click selects a range; the selection restores together.
+    const checks = trash.locator(".trash-card .card-check");
+    await checks.nth(0).click();
+    await checks.nth(2).click({ modifiers: ["Shift"] });
+    const restoreAll = trash.getByRole("button", { name: "Restore 3" });
+    await restoreAll.waitFor();
+    const before = trashRequests.length;
+    await restoreAll.click();
+    await page.waitForFunction(
+      () =>
+        !document.querySelector(
+          "#trash-page .trash-selection-actions button:disabled"
+        )
+    );
+    assert.deepEqual(
+      trashRequests
+        .slice(before)
+        .filter((r) => r?.action === "restore")
+        .map((r) => r.id),
+      ["a", "b", "c"]
+    );
+    // Zoom changes the card size, as on Images; phones show one column.
+    if (name === "desktop") {
+      const cardWidth = () =>
+        trash
+          .locator(".trash-card")
+          .first()
+          .evaluate((n) => n.offsetWidth);
+      const narrow = await cardWidth();
+      await trash.locator(".zoom-slider").fill("3");
+      await page.waitForFunction(
+        (w) =>
+          document.querySelector("#trash-page .trash-card").offsetWidth !== w,
+        narrow
+      );
+    }
+    if (shots) await page.screenshot({ path: `${shots}/trash-${name}.png` });
+    await page.goBack();
+    await page.locator("#trash .trash-usage").waitFor();
     await page.locator("#system-group-storage > summary").click();
     await chooseSection(page, "interface");
     await page.locator("#interface-group-general > summary").click();

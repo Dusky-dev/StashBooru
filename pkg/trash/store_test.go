@@ -102,6 +102,7 @@ func TestStorePreview(t *testing.T) {
 	require.NoError(t, os.WriteFile(thumb, []byte("jpg"), 0644))
 	require.NoError(t, s.SaveThumbnail(e, thumb))
 	require.Equal(t, filepath.Join(s.Root, e.ID, thumbnailName), s.PreviewPath(e))
+	require.Equal(t, filepath.Join(s.Root, e.ID, "files", "0-photo.png"), s.OriginalPath(e), "full size is the file, not the thumbnail")
 
 	// A file left outside the entry is never a preview.
 	kept, err := s.Create(KindImage, 2, "", nil, now)
@@ -109,4 +110,5 @@ func TestStorePreview(t *testing.T) {
 	s.AddFile(kept, "/library/x.png", 1, true)
 	kept.Files[0].LeftAt = "/library/x.png.delete"
 	require.Empty(t, s.PreviewPath(kept))
+	require.Empty(t, s.OriginalPath(kept))
 }

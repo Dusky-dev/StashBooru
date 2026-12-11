@@ -965,3 +965,29 @@
     min-width: 6.5rem;
   }
 }
+
+#trash-page {
+  .trash-toolbar {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .trash-zoom {
+    margin-left: auto;
+    min-width: 8rem;
+
+    @media (max-width: 575px) {
+      display: none;
+    }
+  }
+
+  .trash-pagination {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0.5rem;
+  }
+}

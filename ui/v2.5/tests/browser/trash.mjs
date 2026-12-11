@@ -150,18 +150,20 @@ async function check(viewport, label) {
   assert.equal(await exists(files[2]), true);
   assert.equal((await findImages()).length, 0);
 
-  await page.goto(url + "/settings?tab=system", { waitUntil: "networkidle" });
-  // The Trash section sits in the Storage group, which may be collapsed.
-  const group = page.locator("#system-group-storage");
-  if ((await group.getAttribute("open")) === null)
-    await group.locator(":scope > summary").click();
-  const section = page.locator("#trash");
+  // Settings › System › Trash links to the Trash page.
+  await page.goto(url + "/settings?tab=system#trash", {
+    waitUntil: "networkidle",
+  });
+  await page.locator("#trash .trash-usage").getByText("3 items").waitFor();
+  await page.locator("#trash .trash-open").click();
+  await page.waitForURL(/\/trash$/, { waitUntil: "commit" });
+  const section = page.locator("#trash-page");
   await section.locator(".trash-gallery").waitFor();
   assert.equal(await section.locator(".trash-card").count(), 3);
   // The deleted files show as previews; the kept file has no copy to show.
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll("#trash .trash-card img")].filter(
+      [...document.querySelectorAll("#trash-page .trash-card img")].filter(
         (img) => img.complete && img.naturalWidth > 0
       ).length >= 2
   );

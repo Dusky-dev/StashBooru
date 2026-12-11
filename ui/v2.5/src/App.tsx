@@ -84,6 +84,7 @@ const Copyrights = lazyComponent(
   () => import("./components/Copyrights/CopyrightsRouter")
 );
 const Images = lazyComponent(() => import("./components/Images/Images"));
+const Trash = lazyComponent(() => import("./components/Trash/Trash"));
 const ImageDuplicates = lazyComponent(
   () => import("./components/ImageDuplicates/ImageDuplicates")
 );
@@ -281,6 +282,7 @@ export const App: React.FC = () => {
             <Route exact path="/" component={FrontPage} />
             <Route path="/scenes" component={Scenes} />
             <Route exact path="/image-duplicates" component={ImageDuplicates} />
+            <Route exact path="/trash" component={Trash} />
             <Route path="/images" component={Images} />
             <Route exact path="/following" component={Following} />
             <Route exact path="/identities" component={Identities} />
