@@ -14,6 +14,9 @@
   occupied path, scan retry, merged target); `pkg/file`, `pkg/trash` tests;
   `pnpm run validate`. New real-server `trash` suite runs in CI only.
 - Not verified: a real library on separate disks; Videos.
+- Next: Videos trash; restore merges `galleries_images` with scan-made links;
+  `useTrashSettings` reads settings only; confirm before lower limits purge;
+  apply snapshots only to Images newer than the pre-scan `MAX(id)`.
 
 ## StashBooru 1.34.0: Stacking closest member, compare, delete — 2026-12-10
 
