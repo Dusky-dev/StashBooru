@@ -44,8 +44,6 @@ const formats = [
 ];
 const config = {
   cacheLimitBytes: 20 * 1024 ** 3,
-  trialCacheLimitBytes: 10 * 1024 ** 3,
-  trialTTLHours: 24,
   formatDefaults: { png: "webp", mp4: "av1-mp4" },
   encodingDefaults: {},
   backend: "local",
@@ -62,52 +60,6 @@ const emptyStats = {
   skipped: 0,
   failed: 0,
 };
-function makeTrial(id, kind, status, before, after, policy, options) {
-  return {
-    id: id.repeat(32),
-    target: { kind, id: 1 },
-    batch: "fixture",
-    createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + 86400000).toISOString(),
-    status,
-    before: {
-      [kind === "image" ? "image" : "video"]: {
-        path: `/fixture/${kind}.png`,
-        basename: `${kind}-original.png`,
-        size: before,
-        width: 128,
-        height: 128,
-      },
-    },
-    options: {
-      quality: 90,
-      effort: 7,
-      hardware: "cpu",
-      lossless: false,
-      dropAudio: false,
-      allowAlphaLoss: false,
-      ...options,
-    },
-    format: formats[kind === "image" ? 0 : 1],
-    savings: policy,
-    result: {
-      width: 128,
-      height: 128,
-      frames: kind === "image" ? 1 : 24,
-      size: after,
-      seconds: 1.2,
-      encoder: kind === "image" ? "libwebp" : "libaom-av1",
-    },
-    backend: "local",
-    verified: true,
-    retained: true,
-    error:
-      status === "skipped" ? "output was not smaller; source kept" : undefined,
-    notices: [
-      "Decoding verification does not establish pixel equality or all embedded profile metadata.",
-    ],
-  };
-}
 try {
   for (const viewport of [
     { width: 1440, height: 1000 },
@@ -124,8 +76,7 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const requests = [];
-    let trials = [],
-      job,
+    let job,
       nextJob = 1;
     const convertedTargets = new Set();
     const key = (target) => `${target.kind}:${target.id}`;
@@ -167,24 +118,6 @@ try {
           status: 503,
           contentType: "text/plain",
           body: "Fixture worker unavailable",
-        });
-        return;
-      }
-      if (url.searchParams.has("trialID")) {
-        const png = await page.evaluate((changed) => {
-          const canvas = document.createElement("canvas");
-          canvas.width = canvas.height = 128;
-          const ctx = canvas.getContext("2d");
-          ctx.fillStyle = "#3388aa";
-          ctx.fillRect(0, 0, 128, 128);
-          ctx.fillStyle = changed ? "#ee9933" : "#eeeeee";
-          ctx.fillRect(32, 32, 32, 32);
-          return canvas.toDataURL().split(",")[1];
-        }, url.searchParams.get("file") === "output");
-        await route.fulfill({
-          status: 200,
-          contentType: "image/png",
-          body: Buffer.from(png, "base64"),
         });
         return;
       }
@@ -256,33 +189,6 @@ try {
                 },
               ],
             };
-          if (body.action === "trial") {
-            trials = [
-              makeTrial(
-                "1",
-                "image",
-                "verified",
-                1000,
-                600,
-                body.savings,
-                body.options
-              ),
-              makeTrial(
-                "2",
-                "scene",
-                "skipped",
-                1000,
-                1100,
-                body.savings,
-                body.options
-              ),
-            ];
-            job.items = trials.map((t) => ({
-              target: t.target,
-              trialID: t.id,
-              status: t.status,
-            }));
-          }
           if (body.action === "start") {
             for (const target of body.targets)
               convertedTargets.add(key(target));
@@ -291,23 +197,6 @@ try {
             for (const target of body.targets)
               convertedTargets.delete(key(target));
           }
-          if (body.action === "apply-trials") {
-            for (const trial of trials) {
-              if (body.trialIDs.includes(trial.id)) {
-                convertedTargets.add(key(trial.target));
-              }
-            }
-            trials = trials.map((t) =>
-              body.trialIDs.includes(t.id)
-                ? { ...t, status: "applied", retained: false }
-                : t
-            );
-            job.items = [
-              { target: { kind: "image", id: 1 }, status: "complete" },
-            ];
-          }
-          if (body.action === "discard-trials")
-            trials = trials.filter((t) => !body.trialIDs.includes(t.id));
           if (
             failMaintenance &&
             ["configure", "restore", "recover"].includes(body.action)
@@ -353,23 +242,6 @@ try {
             Number(url.searchParams.get("jobID")) > 0 &&
             (Number(url.searchParams.get("jobID")) !== job?.jobID ||
               url.searchParams.get("batch") !== job?.batch),
-          trials,
-          trialTotal: trials.length,
-          trialStats: {
-            verified: trials.filter((t) => t.status === "verified").length,
-            skipped: trials.filter((t) => t.status === "skipped").length,
-            failed: 0,
-            applied: trials.filter((t) => t.status === "applied").length,
-            potentialSavedBytes: trials.some((t) => t.status === "verified")
-              ? 400
-              : 0,
-            weightedSavedPercent: trials.some((t) => t.status === "verified")
-              ? 40
-              : 0,
-            cacheBytes: trials
-              .filter((t) => t.retained)
-              .reduce((n, t) => n + t.result.size, 0),
-          },
         };
       }
       await route.fulfill({
@@ -409,19 +281,19 @@ try {
       .getByRole("button", { name: "Advanced tools", exact: true })
       .click();
     await dialog
-      .getByRole("button", { name: "Verified trial for 2 files", exact: true })
+      .getByRole("button", { name: "Estimate savings", exact: true })
       .waitFor();
     const advanced = dialog.locator("details").filter({
       has: page.locator("#converter-hardware"),
     });
     const summary = advanced.locator("summary");
-    const trialButton = dialog.getByRole("button", {
-      name: "Verified trial for 2 files",
+    const estimateButton = dialog.getByRole("button", {
+      name: "Estimate savings",
       exact: true,
     });
     await page.waitForFunction(() =>
       [...document.querySelectorAll(".modal.show button")].some(
-        (b) => b.textContent === "Verified trial for 2 files" && !b.disabled
+        (b) => b.textContent === "Estimate savings" && !b.disabled
       )
     );
     await dialog.getByText("Resolved format details", { exact: true }).click();
@@ -443,7 +315,7 @@ try {
           Boolean(
             field.compareDocumentPosition(
               [...document.querySelectorAll("button")].find(
-                (button) => button.textContent === "Verified trial for 2 files"
+                (button) => button.textContent === "Estimate savings"
               )
             ) & Node.DOCUMENT_POSITION_FOLLOWING
           )
@@ -492,7 +364,7 @@ try {
       await dialog.locator("#converter-hardware").isVisible(),
       false
     );
-    assert.equal(await trialButton.isDisabled(), true);
+    assert.equal(await estimateButton.isDisabled(), true);
     await dialog
       .getByText("Fixture worker unavailable", { exact: true })
       .waitFor();
@@ -504,7 +376,7 @@ try {
       .click();
     await page.waitForFunction(() =>
       [...document.querySelectorAll(".modal.show button")].some(
-        (b) => b.textContent === "Verified trial for 2 files" && !b.disabled
+        (b) => b.textContent === "Estimate savings" && !b.disabled
       )
     );
     assert.equal(await dialog.locator("#converter-quality").inputValue(), "87");
@@ -542,20 +414,12 @@ try {
     assert.equal(await dialog.isVisible(), true);
     assert.equal(await dialog.locator("#converter-quality").inputValue(), "87");
     assert.equal(
-      requests.some((r) =>
-        ["trial", "estimate", "apply-trials", "start"].includes(r.action)
-      ),
+      requests.some((r) => ["estimate", "start"].includes(r.action)),
       false
     );
     await summary.click();
     await dialog.locator("#converter-job-saved-percent").fill("101");
-    assert.equal(await trialButton.isDisabled(), true);
-    assert.equal(
-      await dialog
-        .getByRole("button", { name: "Estimate savings", exact: true })
-        .isDisabled(),
-      true
-    );
+    assert.equal(await estimateButton.isDisabled(), true);
     await dialog
       .locator("#converter-job-saved-bytes")
       .fill(String(policy.minimumSavedBytes));
@@ -570,58 +434,31 @@ try {
         exact: false,
       })
       .waitFor();
-    assert.equal(
-      trials.length,
-      0,
-      "estimate must not appear as retained trials"
-    );
-    assert.equal(
-      await dialog
-        .getByRole("button", { name: "Apply 0 selected trials", exact: true })
-        .isDisabled(),
-      true
-    );
-    assert.equal(
-      requests.some((r) => r.action === "apply-trials"),
-      false
-    );
-    await dialog.getByRole("tab", { name: "Convert", exact: true }).click();
-    assert.equal(await advanced.getAttribute("open"), null);
-    await summary.click();
-    assert.equal(await dialog.locator("#converter-quality").inputValue(), "87");
-    await summary.click();
-    await dialog
-      .getByRole("button", { name: "Verified trial for 2 files", exact: true })
-      .click();
-    const imageRow = dialog.locator('[data-trial-id="' + "1".repeat(32) + '"]');
-    const videoRow = dialog.locator('[data-trial-id="' + "2".repeat(32) + '"]');
-    await imageRow.waitFor();
-    assert.match(await imageRow.innerText(), /1,000 → 600 bytes/);
-    assert.match(
-      await videoRow.innerText(),
-      /output was not smaller; source kept/
-    );
-    assert.equal(await imageRow.locator('a[href="/images/1"]').count(), 1);
-    assert.equal(await videoRow.locator('a[href="/scenes/1"]').count(), 1);
-    assert.equal(await videoRow.getByRole("checkbox").isDisabled(), true);
-    assert.deepEqual(
-      requests.find((r) => r.action === "trial").savings,
-      policy
-    );
-    const trialRequest = requests.find((r) => r.action === "trial");
-    assert.equal(trialRequest.options.hardware, "cpu");
-    assert.equal(trialRequest.options.quality, 87);
-    assert.equal(trialRequest.options.effort, 6);
-    assert.equal(trialRequest.autoEffort, false);
-    assert.equal(trialRequest.useEncodingDefaults, false);
-    assert.equal(trialRequest.useDecodingSpeedDefaults, true);
-    assert.deepEqual(trialRequest.targets, [
+    const estimateRequest = requests.find((r) => r.action === "estimate");
+    assert.deepEqual(estimateRequest.savings, policy);
+    assert.equal(estimateRequest.options.hardware, "cpu");
+    assert.equal(estimateRequest.options.quality, 87);
+    assert.equal(estimateRequest.options.effort, 6);
+    assert.equal(estimateRequest.autoEffort, false);
+    assert.equal(estimateRequest.useEncodingDefaults, false);
+    assert.equal(estimateRequest.useDecodingSpeedDefaults, true);
+    assert.deepEqual(estimateRequest.targets, [
       { kind: "image", id: 1 },
       { kind: "scene", id: 1 },
     ]);
     assert.equal(
       requests.some((r) => r.action === "start"),
       false
+    );
+    // Conversion trials were removed: no saved trials, no Trials tab.
+    assert.equal(
+      await dialog.getByRole("tab", { name: "Trials", exact: true }).count(),
+      0
+    );
+    assert.equal(
+      await dialog.getByText(/Verified trial/).count(),
+      0,
+      "no saved-trial actions remain"
     );
     assert.equal(
       await page.evaluate(
@@ -630,90 +467,10 @@ try {
       false,
       "mobile page overflow"
     );
-    await page.waitForFunction(() => {
-      const buttons = [...document.querySelectorAll(".modal.show button")];
-      return buttons.some(
-        (b) =>
-          b.textContent === "Select eligible trials on this page" && !b.disabled
-      );
-    });
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll(".modal.show")]
-        .filter((n) => getComputedStyle(n).display !== "none")
-        .every((n) => getComputedStyle(n).opacity === "1")
-    );
-    await dialog.locator(".tab-pane.active").evaluate(async () => {
-      await Promise.all(
-        document
-          .getAnimations()
-          .filter(
-            (animation) => animation.effect?.getTiming().iterations !== Infinity
-          )
-          .map((animation) => animation.finished.catch(() => {}))
-      );
-    });
     if (shots)
       await page.screenshot({
-        path: path.join(shots, `review-${viewport.width}.png`),
+        path: path.join(shots, `estimate-${viewport.width}.png`),
       });
-    await imageRow
-      .getByRole("button", { name: "Compare", exact: true })
-      .click();
-    const comparison = page.locator(".modal.show").filter({
-      has: page
-        .locator(".modal-title")
-        .filter({ hasText: "Compare verified trial" }),
-    });
-    await comparison
-      .locator(".Lightbox-reference-comparison-media")
-      .first()
-      .waitFor();
-    assert.equal(
-      await dialog.isVisible(),
-      false,
-      "parent converter cannot cover comparison"
-    );
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll(".modal.show")]
-        .filter((n) => getComputedStyle(n).display !== "none")
-        .every((n) => getComputedStyle(n).opacity === "1")
-    );
-    for (const mode of ["slider", "blink", "difference", "both"]) {
-      await comparison.locator("#trial-comparison-mode").selectOption(mode);
-      await comparison.locator(".Lightbox-reference-comparison").waitFor();
-      assert.equal(
-        await comparison
-          .locator(".Lightbox-reference-comparison")
-          .evaluate((n) => n.getBoundingClientRect().width > 0),
-        true
-      );
-    }
-    if (shots)
-      await page.screenshot({
-        path: path.join(shots, `comparison-${viewport.width}.png`),
-      });
-    await comparison
-      .getByRole("button", { name: "Close", exact: true })
-      .click();
-    await comparison.waitFor({ state: "hidden" });
-    await dialog
-      .getByRole("button", {
-        name: "Select eligible trials on this page",
-        exact: true,
-      })
-      .click();
-    await dialog
-      .getByRole("button", { name: "Apply 1 selected trials", exact: true })
-      .click();
-    await imageRow.getByText("Verified · applied", { exact: false }).waitFor();
-    assert.deepEqual(
-      requests.find((r) => r.action === "apply-trials").trialIDs,
-      ["1".repeat(32)]
-    );
-    await videoRow
-      .getByRole("button", { name: "Discard", exact: true })
-      .click();
-    await videoRow.waitFor({ state: "hidden" });
     await dialog
       .locator(".modal-footer")
       .getByText("Completed", { exact: true })
@@ -728,11 +485,10 @@ try {
       .click();
     await page.locator("#converter-global-saved-bytes").fill("200");
     await page.locator("#converter-global-saved-percent").fill("20");
-    await page
-      .getByText("Saved trial storage and expiry", { exact: true })
-      .click();
-    await page.locator("#converter-trial-cache").fill("1.5");
-    await page.locator("#converter-trial-expiry").fill("12");
+    assert.equal(
+      await page.getByText("Saved trial storage and expiry").count(),
+      0
+    );
     await page
       .getByRole("button", { name: "Save conversion defaults", exact: true })
       .click();
@@ -746,16 +502,16 @@ try {
       minimumSavedBytes: 200,
       minimumSavedPercent: 20,
     });
-    assert.equal(saved.trialCacheLimitBytes, 1.5 * 1024 ** 3);
-    assert.equal(saved.trialTTLHours, 12);
+    assert.equal("trialCacheLimitBytes" in saved, false);
+    assert.equal("trialTTLHours" in saved, false);
+    // The Image was converted earlier, so the selection is mixed.
+    convertedTargets.add("image:1");
     await page
       .getByRole("button", { name: "Open converter", exact: true })
       .click();
     await dialog
       .getByRole("button", { name: "Advanced tools", exact: true })
       .click();
-    await dialog.getByRole("tab", { name: "Trials", exact: true }).click();
-    await dialog.locator('[data-trial-id="' + "1".repeat(32) + '"]').waitFor();
     // Maintenance jobs return an accepted ID first and fail only on a later poll.
     // Keep the launching tab selected: the error must remain visible and copyable.
     failMaintenance = true;
@@ -795,7 +551,7 @@ try {
           restoreRecord.id
         );
     }
-    for (const name of ["Convert", "Trials", "History"]) {
+    for (const name of ["Convert", "History"]) {
       await dialog.getByRole("tab", { name, exact: true }).click();
       await dialog
         .getByRole("region", { name: "Conversion job feedback", exact: true })

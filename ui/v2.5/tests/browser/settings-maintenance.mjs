@@ -483,12 +483,7 @@ try {
     const trashRequests = [];
     const budgetRequests = [];
     const GiB = 1024 ** 3;
-    const budgetIDs = [
-      "conversion_restore",
-      "conversion_trials",
-      "upscale_restore",
-      "trash",
-    ];
+    const budgetIDs = ["conversion_restore", "upscale_restore", "trash"];
     const budgetStatus = (totalGiB, sizes = {}) => {
       const set = Object.values(sizes).filter((v) => v !== null);
       const share =
@@ -546,8 +541,6 @@ try {
     const config = {
       backend: "local",
       savings: { minimumSavedBytes: 4096, minimumSavedPercent: 0 },
-      trialCacheLimitBytes: 10 * 1024 ** 3,
-      trialTTLHours: 24,
       formatDefaults: { image: "webp", video: "mp4" },
       encodingDefaults: {
         image: { quality: 90, effort: 7 },
@@ -958,7 +951,7 @@ try {
     // Cache sizes: a too-small main size is refused, a smaller limit asks
     // before trimming, and the trash size then follows the main size.
     const caches = page.locator("#cache-sizes");
-    await caches.locator(".cache-budget-table tbody tr").nth(3).waitFor();
+    await caches.locator(".cache-budget-table tbody tr").nth(2).waitFor();
     assert.equal(
       await page.locator("#trash-max-size").isDisabled(),
       false,
@@ -987,7 +980,6 @@ try {
       totalGiB: 10,
       sizes: {
         conversion_restore: 4,
-        conversion_trials: null,
         upscale_restore: null,
         trash: null,
       },
@@ -1509,7 +1501,7 @@ try {
       await converter.getByLabel("Run on", { exact: true }).inputValue(),
       "local"
     );
-    // Less frequently used savings/trial settings stay available on demand.
+    // Less frequently used savings settings stay available on demand.
     const advancedDefaults = converter.locator(
       "#converter-advanced-defaults > summary"
     );

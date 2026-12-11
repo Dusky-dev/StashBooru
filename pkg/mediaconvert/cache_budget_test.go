@@ -15,17 +15,15 @@ func TestEnforcedConfigUsesBudgetOnlyWhenActive(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, stored.CacheLimitBytes, got.CacheLimitBytes)
 
-	s.Limits = func() (int64, int64, bool) { return 5, 6, false }
+	s.Limits = func() (int64, bool) { return 5, false }
 	got, err = s.enforcedConfig()
 	require.NoError(t, err)
 	require.Equal(t, stored.CacheLimitBytes, got.CacheLimitBytes)
-	require.Equal(t, stored.TrialCacheLimitBytes, got.TrialCacheLimitBytes)
 
-	s.Limits = func() (int64, int64, bool) { return 5, -1, true }
+	s.Limits = func() (int64, bool) { return 5, true }
 	got, err = s.enforcedConfig()
 	require.NoError(t, err)
 	require.EqualValues(t, 5, got.CacheLimitBytes)
-	require.Equal(t, stored.TrialCacheLimitBytes, got.TrialCacheLimitBytes)
 
 	// Config itself never reports the budget, so Configure cannot save it.
 	plain, err := s.Config()

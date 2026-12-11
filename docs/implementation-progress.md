@@ -1,3 +1,23 @@
+## StashBooru 1.40.0: Conversion trials removed — 2026-12-11
+
+- Baseline: `develop` `847dacd` (#462, 1.38.0). Owner request (project setup):
+  remove media conversion trials, their cache, UI and tests; keep restore.
+- Server: `pkg/mediaconvert/trial.go` replaced by `sample.go` (`MeasureSample`
+  encodes to a temp folder and deletes it; disk preflight kept). Actions
+  `trial`, `apply-trials`, `discard-trials` and `?trialID=` are gone;
+  `estimate` stays. `cachebudget.ConversionTrials`, `TrialCacheBytes`,
+  `TrialCacheLimitBytes`/`TrialTTLHours` removed; `EffectiveLimits` returns
+  only the restore limit. `Recover` deletes the old `trials` folder.
+  Old tabs may still send the trial settings; the server ignores them.
+- UI: Trials tab, Verified trial button, comparison and trial settings
+  removed; estimate results show under Estimate savings.
+- Checks: `pkg/mediaconvert`, `pkg/cachebudget`, `internal/manager`,
+  `internal/api` (`TestBooruLibraryDownload…` skipped, as in 1.37.0); `tsc`,
+  Biome lint/format; mocked `conversion-review`, `job-feedback`,
+  `settings-maintenance` (desktop+mobile).
+- Not verified: removal of a real `trials` folder on an upgraded install.
+- Version 1.40.0 because #463 holds 1.39.0.
+
 ## StashBooru 1.38.0: Trash page — 2026-12-11
 
 - Baseline: `develop` `e09cd67` (#461, 1.37.0). Owner: "when i mean gallery i

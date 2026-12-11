@@ -119,14 +119,12 @@ type Record struct {
 }
 
 type Config struct {
-	CacheLimitBytes      int64                       `json:"cacheLimitBytes"`
-	FormatDefaults       map[string]string           `json:"formatDefaults"`
-	FormatRulesEnabled   map[string]bool             `json:"formatRulesEnabled,omitempty"`
-	EncodingDefaults     map[string]EncodingDefaults `json:"encodingDefaults"`
-	Backend              string                      `json:"backend"`
-	Savings              SavingsThresholds           `json:"savings"`
-	TrialCacheLimitBytes int64                       `json:"trialCacheLimitBytes"`
-	TrialTTLHours        int                         `json:"trialTTLHours"`
+	CacheLimitBytes    int64                       `json:"cacheLimitBytes"`
+	FormatDefaults     map[string]string           `json:"formatDefaults"`
+	FormatRulesEnabled map[string]bool             `json:"formatRulesEnabled,omitempty"`
+	EncodingDefaults   map[string]EncodingDefaults `json:"encodingDefaults"`
+	Backend            string                      `json:"backend"`
+	Savings            SavingsThresholds           `json:"savings"`
 }
 
 type Stats struct {
@@ -260,8 +258,8 @@ func readJSON(path string, value interface{}) error {
 
 // EffectiveLimits, when set and active, replaces the stored cache limits at
 // the places they are enforced (never in Config, so settings screens and
-// Configure keep the owner's own values). trial < 0 keeps the stored one.
-type EffectiveLimits func() (restore, trial int64, active bool)
+// Configure keep the owner's own values).
+type EffectiveLimits func() (restore int64, active bool)
 
 // enforcedConfig is Config with the unified cache budget applied.
 func (s Store) enforcedConfig() (Config, error) {
@@ -269,11 +267,8 @@ func (s Store) enforcedConfig() (Config, error) {
 	if err != nil || s.Limits == nil {
 		return c, err
 	}
-	if restore, trial, active := s.Limits(); active {
+	if restore, active := s.Limits(); active {
 		c.CacheLimitBytes = restore
-		if trial >= 0 {
-			c.TrialCacheLimitBytes = trial
-		}
 	}
 	return c, nil
 }
@@ -301,17 +296,8 @@ func (s Store) RestoreCacheBytes() (int64, error) {
 	return used, nil
 }
 
-// TrialCacheBytes is the space retained trials take now.
-func (s Store) TrialCacheBytes() (int64, error) {
-	trials, err := s.Trials()
-	if err != nil {
-		return 0, err
-	}
-	return SummarizeTrials(trials).CacheBytes, nil
-}
-
 func (s Store) Config() (Config, error) {
-	c := Config{CacheLimitBytes: 20 * 1024 * 1024 * 1024, TrialCacheLimitBytes: 10 * 1024 * 1024 * 1024, TrialTTLHours: 24}
+	c := Config{CacheLimitBytes: 20 * 1024 * 1024 * 1024}
 	err := readJSON(filepath.Join(s.Root, "config.json"), &c)
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
@@ -857,7 +843,7 @@ func (s Store) Recover(ctx context.Context) error {
 			return err
 		}
 	}
-	return s.TrimTrials(true)
+	return s.removeLegacyTrials()
 }
 
 func (s Store) Trim() error {

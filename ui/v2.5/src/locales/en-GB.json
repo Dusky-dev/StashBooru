@@ -666,7 +666,6 @@
       "cache": "Cache",
       "caches": {
         "conversion_restore": "Conversion restore copies",
-        "conversion_trials": "Conversion trials",
         "trash": "Trash",
         "upscale_restore": "Upscaling restore copies"
       },

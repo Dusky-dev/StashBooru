@@ -11,12 +11,12 @@ func TestAllocate(t *testing.T) {
 	limits, err := Allocate(100*GiB, map[string]int64{Trash: 40 * GiB})
 	require.NoError(t, err)
 	require.Equal(t, map[string]int64{
-		Trash: 40 * GiB, ConversionRestore: 20 * GiB, ConversionTrials: 20 * GiB, UpscaleRestore: 20 * GiB,
+		Trash: 40 * GiB, ConversionRestore: 30 * GiB, UpscaleRestore: 30 * GiB,
 	}, limits)
 
 	// All set: nothing auto, zero is a real size.
-	all := map[string]int64{Trash: 0, ConversionRestore: GiB, ConversionTrials: GiB, UpscaleRestore: GiB}
-	limits, err = Allocate(3*GiB, all)
+	all := map[string]int64{Trash: 0, ConversionRestore: GiB, UpscaleRestore: GiB}
+	limits, err = Allocate(2*GiB, all)
 	require.NoError(t, err)
 	require.Equal(t, all, limits)
 

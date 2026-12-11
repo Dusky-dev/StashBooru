@@ -17,7 +17,7 @@ the latest stable release.
 | [Booru downloads and autocomplete](booru-downloads-autocomplete.md) | Preview recovery, native Stash downloads with folder/default-converter settings, browser persistence, live completion/CSV fallback and uploaded/server-path databases. |
 | [Booru review state](booru-review-state.md) | Durable ignored/manual-download marks, bulk undo, provider-page filtering and current-file MD5 evidence. |
 | [Media converter](media-converter.md) | Formats, quality/effort/decode speed, animation timing, worker setup, replacement, restore/unrestore and recovery. |
-| [Conversion review](p09-conversion-review.md) | Estimates, verified trials, savings minimums, cache expiry and reviewed apply. |
+| [Conversion review](p09-conversion-review.md) | Savings estimates and minimums (verified trials were removed in 1.40.0). |
 | [Visual stacks](p08-visual-stacks.md) | Create/manage/split/merge, representatives, filtering, ordered filmstrips and reviewed proposals. |
 | [Video overlap](p10-video-overlap.md) | Timestamped indexing, duplicate/contained/partial/compilation evidence and segment playback. |
 | [Mask restoration](p11-image-restoration.md) | Still-image mask editor, explicit model setup, preview, generated derivatives and limits. |

@@ -55,7 +55,6 @@ func ownCacheLimits(c *config.Config) map[string]int64 {
 	limits := map[string]int64{}
 	if cfg, err := conversionStore().Config(); err == nil {
 		limits[cachebudget.ConversionRestore] = cfg.CacheLimitBytes
-		limits[cachebudget.ConversionTrials] = cfg.TrialCacheLimitBytes
 	}
 	if cfg, err := upscalingRestoreStore().Config(); err == nil {
 		limits[cachebudget.UpscaleRestore] = cfg.CacheLimitBytes
@@ -72,9 +71,6 @@ func cacheUsage(c *config.Config) map[string]int64 {
 	conversion := conversionStore()
 	if b, err := conversion.RestoreCacheBytes(); err == nil {
 		usage[cachebudget.ConversionRestore] = b
-	}
-	if b, err := conversion.TrialCacheBytes(); err == nil {
-		usage[cachebudget.ConversionTrials] = b
 	}
 	if b, err := upscalingRestoreStore().RestoreCacheBytes(); err == nil {
 		usage[cachebudget.UpscaleRestore] = b
@@ -200,8 +196,8 @@ func applyCacheLimits(ctx context.Context) {
 		conversionMutations.Lock()
 		defer conversionMutations.Unlock()
 		for name, s := range map[string]mediaconvert.Store{"conversion": conversionStore(), "upscaling": upscalingRestoreStore()} {
-			// Recover also trims trials; Trim drops cached originals and
-			// TrimVersions the converted versions kept for Unrestore.
+			// Trim drops cached originals and TrimVersions the converted
+			// versions kept for Unrestore.
 			if err := s.Recover(ctx); err != nil {
 				logger.Warnf("Cache sizes: %s cache not trimmed: %v", name, err)
 				continue
