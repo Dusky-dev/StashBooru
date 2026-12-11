@@ -28,6 +28,7 @@ import {
   faCopyright,
   faFilm,
   faClone,
+  faTrashAlt,
   faGlobe,
   faHeart,
   faImage,
@@ -221,6 +222,16 @@ const utilityLinks: {
     title: {
       id: "navbar_utility.duplicates_title",
       defaultMessage: "Review similar images",
+    },
+    exact: true,
+  },
+  {
+    to: "/trash",
+    icon: faTrashAlt,
+    label: { id: "navbar_utility.trash", defaultMessage: "Trash" },
+    title: {
+      id: "navbar_utility.trash_title",
+      defaultMessage: "Restore deleted media",
     },
     exact: true,
   },

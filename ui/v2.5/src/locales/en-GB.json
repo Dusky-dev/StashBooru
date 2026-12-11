@@ -698,6 +698,7 @@
       "heading": "Trash",
       "incomplete": "The file could not be moved into the trash; it may not be restorable.",
       "item": "Item",
+      "limits_confirm": "The new limits delete the items in the trash that are older or over the size limit, permanently. Save anyway?",
       "limits_help": "Items older than the number of days are deleted for good; when the trash is over its size limit, the oldest items go first. 0 means no limit. Deleted files keep using disk space until then.",
       "max_size_gib": "Size limit (GiB)",
       "no_items": "The trash is empty.",
@@ -1418,7 +1419,7 @@
     "create_new_entity": "Create new {entity}",
     "delete_alert": "The following {count, plural, one {{singularEntity}} other {{pluralEntity}}} will be deleted permanently:",
     "delete_alert_to_trash": "The following {count, plural, one {{singularEntity}} other {{pluralEntity}}} will be moved to trash:",
-    "delete_alert_trash_restore": "Deleted Images can be restored from Settings › System › Trash for {days, plural, =0 {as long as they are kept} one {# day} other {# days}}.",
+    "delete_alert_trash_restore": "Deleted Images can be restored from the Trash page for {days, plural, =0 {as long as they are kept} one {# day} other {# days}}.",
     "delete_confirm": "Are you sure you want to delete {entityName}?",
     "delete_entity_desc": "{count, plural, one {Are you sure you want to delete this {singularEntity}? Unless the file is also deleted, this {singularEntity} will be re-added when scan is performed.} other {Are you sure you want to delete these {pluralEntity}? Unless the files are also deleted, these {pluralEntity} will be re-added when scan is performed.}}",
     "delete_entity_simple_desc": "{count, plural, one {Are you sure you want to delete this {singularEntity}?} other {Are you sure you want to delete these {pluralEntity}?}}",
@@ -2294,7 +2295,17 @@
     "identities": "Identities",
     "identities_title": "Connect source names to Characters, Artists and Copyrights",
     "duplicates": "Duplicates",
-    "duplicates_title": "Review similar images"
+    "duplicates_title": "Review similar images",
+    "trash": "Trash",
+    "trash_title": "Restore deleted media"
+  },
+  "trash_page": {
+    "delete_selected": "Delete {count} forever",
+    "delete_selected_confirm": "Permanently delete {count, plural, one {# item} other {# items}} from the trash? They cannot be restored afterwards.",
+    "intro": "Deleted Images, with their Tags, Characters, Artists, Copyrights, Galleries and other details. Restore what was deleted by accident. Videos are not kept yet.",
+    "open": "Open the trash",
+    "options": "Trash options",
+    "restore_selected": "Restore {count}"
   },
   "booru_browser": {
     "source_engine_twitter": "X (Twitter) API v2 (experimental)",

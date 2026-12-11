@@ -455,7 +455,7 @@ async function checkImpliedTags(page, url, imageID, videoID, directTagID) {
 // menu lists them with labels.
 async function checkNavbar(page, mobile) {
   // Following is experimental and off by default: no navbar link.
-  const paths = ["/identities", "/image-duplicates", "/booru"];
+  const paths = ["/identities", "/image-duplicates", "/trash", "/booru"];
   if (mobile) {
     await page.locator(".nav-menu-toggle").click();
     await page.locator(".navbar-collapse.show").waitFor();

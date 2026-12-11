@@ -43,6 +43,7 @@ type trashItem struct {
 	Paths     []string  `json:"paths"`
 	FileKept  bool      `json:"fileKept"`
 	Preview   bool      `json:"preview"`
+	FullSize  bool      `json:"fullSize"`
 	Restoring bool      `json:"restoring"`
 	Error     string    `json:"error,omitempty"`
 }
@@ -104,6 +105,7 @@ func readTrashStatus(c *config.Config) (trashStatus, error) {
 			}
 		}
 		item.Preview = store.PreviewPath(e) != ""
+		item.FullSize = trashImageType(store.OriginalPath(e))
 		_, item.Restoring = trashRestoreState.running[e.ID]
 		if outcome, ok := trashRestoreState.results[e.ID]; ok {
 			item.Error = outcome.Error
@@ -115,7 +117,13 @@ func readTrashStatus(c *config.Config) (trashStatus, error) {
 }
 
 func handleTrashGet(w http.ResponseWriter, r *http.Request) {
-	status, err := readTrashStatus(manager.GetInstance().Config)
+	c := manager.GetInstance().Config
+	if r.URL.Query().Get("settings") == "1" {
+		// Settings only, for the delete dialogs: no listing.
+		writeVisualSimilarityJSON(w, trashStatus{Settings: currentTrashSettings(c), Folder: manager.TrashRoot(c), Items: []trashItem{}})
+		return
+	}
+	status, err := readTrashStatus(c)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -254,6 +262,12 @@ func trashError(w http.ResponseWriter, err error) {
 // entry has no thumbnail.
 const trashPreviewMaxBytes = 25 << 20
 
+// trashImageType reports whether path is an image the browser can show.
+func trashImageType(path string) bool {
+	contentType := mime.TypeByExtension(strings.ToLower(filepath.Ext(path)))
+	return path != "" && strings.HasPrefix(contentType, "image/") && !strings.Contains(contentType, "svg")
+}
+
 func handleTrashThumbnail(w http.ResponseWriter, r *http.Request) {
 	store, ok := manager.TrashStore(manager.GetInstance().Config)
 	if !ok {
@@ -265,7 +279,12 @@ func handleTrashThumbnail(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	// full=1 serves the trashed file itself, for viewing at full size.
+	full := r.URL.Query().Get("full") == "1"
 	path := store.PreviewPath(e)
+	if full {
+		path = store.OriginalPath(e)
+	}
 	contentType := mime.TypeByExtension(strings.ToLower(filepath.Ext(path)))
 	if path == "" || !strings.HasPrefix(contentType, "image/") || strings.Contains(contentType, "svg") {
 		http.NotFound(w, r)
@@ -278,7 +297,7 @@ func handleTrashThumbnail(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	info, err := f.Stat()
-	if err != nil || info.IsDir() || (e.Thumbnail == "" && info.Size() > trashPreviewMaxBytes) {
+	if err != nil || info.IsDir() || (!full && e.Thumbnail == "" && info.Size() > trashPreviewMaxBytes) {
 		http.NotFound(w, r)
 		return
 	}

@@ -1,3 +1,21 @@
+## StashBooru 1.38.0: Trash page — 2026-12-11
+
+- Baseline: `develop` `e09cd67` (#461, 1.37.0). Owner: "when i mean gallery i
+  meant how displays the images and videos tab. its own page".
+- UI: `/trash` page (top-bar utility link, beside Duplicates) with the
+  Images card grid widths, zoom, Shift-click range selection, bulk Restore and
+  Delete forever, 40 cards a page. Settings › System › Trash keeps the
+  options, a link and a confirm before tighter limits purge.
+- Server: `GET /image/trash/thumbnail?full=1` serves the trashed file
+  (clicking a card opened the thumbnail before); `GET /image/trash?settings=1`
+  for the delete dialogs (no listing).
+- Checks: `pkg/trash`; `pnpm run validate`; mocked `settings-maintenance`
+  (options, purge prompt, page, range selection, zoom; desktop+mobile
+  screenshots). Real-server `trash` and `first-library` (navbar fits with
+  the new link) suites run in CI only.
+- Next: Videos trash; restore merging `galleries_images` with scan links;
+  pre-scan MAX(id) guard.
+
 ## StashBooru 1.37.0: Unified cache sizes — 2026-12-11
 
 - Baseline: `develop` `629892c` (#460, 1.36.0). Owner: one universal cache size with optional

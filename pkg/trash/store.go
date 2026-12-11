@@ -189,6 +189,11 @@ func (s Store) PreviewPath(e *Entry) string {
 	if e.Thumbnail == thumbnailName {
 		return filepath.Join(dir, thumbnailName)
 	}
+	return s.OriginalPath(e)
+}
+
+// OriginalPath is the first file the entry still holds, or "".
+func (s Store) OriginalPath(e *Entry) string {
 	for _, f := range e.Files {
 		if f.LeftAt == "" {
 			if p := s.StoredPath(e, f); p != "" {

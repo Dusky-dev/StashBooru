@@ -7,7 +7,7 @@ import { useToast } from "src/hooks/Toast";
 import { useConfigurationContext } from "src/hooks/Config";
 import { FormattedMessage, useIntl } from "react-intl";
 import { faTrashAlt } from "@fortawesome/free-solid-svg-icons";
-import { useTrashSettings } from "src/components/Settings/TrashSettings";
+import { useTrashSettings } from "src/components/Trash/useTrash";
 
 interface IImageForDeletion {
   id: string;

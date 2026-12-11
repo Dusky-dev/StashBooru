@@ -17,6 +17,7 @@ import { Settings } from "../../../src/components/Settings/Settings";
 import { MediaUploadDialog } from "../../../src/components/Shared/MediaUploadDialog";
 import { GenerateDialog } from "../../../src/components/Dialogs/GenerateDialog";
 import ImageDuplicates from "../../../src/components/ImageDuplicates/ImageDuplicates";
+import Trash from "../../../src/components/Trash/Trash";
 import { ConfigurationProvider } from "../../../src/hooks/Config";
 import { ToastProvider } from "../../../src/hooks/Toast";
 import { JobQueueProvider } from "../../../src/hooks/JobQueue";
@@ -283,6 +284,9 @@ ReactDOM.render(
                   </Route>
                   <Route path="/image-duplicates">
                     <ImageDuplicates />
+                  </Route>
+                  <Route exact path="/trash">
+                    <Trash />
                   </Route>
                   <Route exact path="/upload-recovery">
                     <UploadFixture />
