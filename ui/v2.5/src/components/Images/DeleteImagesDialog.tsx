@@ -7,6 +7,7 @@ import { useToast } from "src/hooks/Toast";
 import { useConfigurationContext } from "src/hooks/Config";
 import { FormattedMessage, useIntl } from "react-intl";
 import { faTrashAlt } from "@fortawesome/free-solid-svg-icons";
+import { useTrashSettings } from "src/components/Settings/TrashSettings";
 
 interface IImageForDeletion {
   id: string;
@@ -39,6 +40,7 @@ export const DeleteImagesDialog: React.FC<IDeleteImageDialogProps> = (
   );
 
   const { configuration: config } = useConfigurationContext();
+  const trash = useTrashSettings();
 
   const [deleteFile, setDeleteFile] = useState<boolean>(
     config?.defaults.deleteFile ?? false
@@ -128,6 +130,14 @@ export const DeleteImagesDialog: React.FC<IDeleteImageDialogProps> = (
             />
           )}
         </ul>
+        {trash?.enabled && (
+          <p className="delete-trash-restore mb-0">
+            <FormattedMessage
+              id="dialogs.delete_alert_trash_restore"
+              values={{ days: trash.retentionDays }}
+            />
+          </p>
+        )}
       </div>
     );
   }

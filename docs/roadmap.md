@@ -58,6 +58,8 @@ through code or fixtures.
 
 ## Done
 
+- 1.35.0 (2026-12-11, owner): Trash for deleted Images, restored from
+  Settings › System › Trash with their details. Videos follow.
 - 1.34.0 (2026-12-10, owner): Stacking shows each stack by its closest
   member, compares full size with zoom, and deletes single Images.
 
