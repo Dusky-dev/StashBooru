@@ -154,7 +154,7 @@ func handleTrashPost(w http.ResponseWriter, r *http.Request) {
 		if e, err := store.Get(request.ID); err != nil {
 			trashError(w, err)
 			return
-		} else if e.State == trash.StatePending {
+		} else if e.State == trash.StatePending && !manager.TrashEntryStale(e, time.Now()) {
 			http.Error(w, "this item is still being deleted", http.StatusConflict)
 			return
 		}
@@ -169,7 +169,7 @@ func handleTrashPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, e := range entries {
-			if e.State == trash.StatePending || trashRestoreRunning(e.ID) {
+			if (e.State == trash.StatePending && !manager.TrashEntryStale(e, time.Now())) || trashRestoreRunning(e.ID) {
 				continue
 			}
 			if err := store.Remove(e.ID); err != nil {

@@ -24,11 +24,12 @@ import (
 
 const trashFolderName = "stashbooru-trash"
 
-// TrashRoot is where the StashBooru trash keeps deleted media: inside the
-// native delete trash folder when one is set (so files move by rename), else
-// in the cache folder.
+// TrashRoot is where the StashBooru trash keeps deleted media: the cache
+// folder (or the generated folder when no cache folder is set). It does not
+// follow the native delete trash setting, so changing that later does not
+// hide existing items.
 func TrashRoot(c *config.Config) string {
-	for _, base := range []string{c.GetDeleteTrashPath(), c.GetCachePath(), c.GetGeneratedPath()} {
+	for _, base := range []string{c.GetCachePath(), c.GetGeneratedPath()} {
 		if base != "" {
 			return filepath.Join(base, trashFolderName)
 		}
@@ -48,6 +49,7 @@ type ImageTrash struct {
 	store   trash.Store
 	config  *config.Config
 	entries []*trash.Entry
+	deleter *file.Deleter
 }
 
 // NewImageTrash returns a recorder, or nil when the trash is off.
@@ -81,6 +83,7 @@ func (r *ImageTrash) TrashImage(ctx context.Context, i *models.Image, files []im
 		return err
 	}
 	r.entries = append(r.entries, e)
+	r.deleter = d
 	for _, f := range files {
 		dest := r.store.AddFile(e, f.Path, f.Size, f.Deleted)
 		if f.Deleted {
@@ -99,6 +102,13 @@ func (r *ImageTrash) Finish(committed bool) {
 	for _, e := range r.entries {
 		var err error
 		if committed {
+			if r.deleter != nil {
+				for i := range e.Files {
+					if left, ok := r.deleter.KeepFailed(e.Files[i].Original); ok {
+						e.Files[i].LeftAt = left
+					}
+				}
+			}
 			err = r.store.Finish(e)
 		} else {
 			err = r.store.Discard(e)
@@ -150,7 +160,7 @@ func (s *Manager) RestoreTrashEntry(ctx context.Context, id string, progress *jo
 	if e.Kind != trash.KindImage {
 		return nil, fmt.Errorf("restoring %s items is not supported", e.Kind)
 	}
-	if e.State == trash.StatePending {
+	if e.State == trash.StatePending && !TrashEntryStale(e, time.Now()) {
 		return nil, errors.New("this item is still being deleted")
 	}
 	var snapshot sqlite.ImageTrashSnapshot
@@ -173,7 +183,7 @@ func (s *Manager) RestoreTrashEntry(ctx context.Context, id string, progress *jo
 			return nil, fmt.Errorf("checking %s: %w", f.Original, err)
 		}
 		if f.Stored != "" {
-			if _, err := os.Stat(f.Stored); err != nil {
+			if _, err := os.Stat(store.StoredPath(e, f)); err != nil {
 				return nil, fmt.Errorf("the trashed copy of %s is missing", f.Original)
 			}
 		}
@@ -200,22 +210,17 @@ func (s *Manager) RestoreTrashEntry(ctx context.Context, id string, progress *jo
 		if err := os.MkdirAll(filepath.Dir(f.Original), 0755); err != nil {
 			return nil, fmt.Errorf("recreating the folder for %s: %w", f.Original, err)
 		}
-		if err := fsutil.SafeMove(f.Stored, f.Original); err != nil {
+		if err := fsutil.SafeMove(store.StoredPath(e, *f), f.Original); err != nil {
 			return nil, fmt.Errorf("moving %s back: %w", f.Original, err)
 		}
 		// Record progress so a failed scan can be retried from here.
-		f.Stored = ""
+		f.Stored, f.LeftAt = "", ""
 		if err := store.Save(e); err != nil {
 			logger.Warnf("Trash entry %s: %v", e.ID, err)
 		}
 	}
 
-	if err := s.ScanNow(ctx, ScanMetadataInput{
-		Paths: paths,
-		ScanMetadataOptions: config.ScanMetadataOptions{
-			ScanGenerateThumbnails: true,
-		},
-	}, progress); err != nil {
+	if err := trashScan(ctx, s, paths, progress); err != nil {
 		return nil, fmt.Errorf("the file is back at %s, but the library scan failed: %w", paths[0], err)
 	}
 
@@ -263,6 +268,26 @@ func (s *Manager) RestoreTrashEntry(ctx context.Context, id string, progress *jo
 		logger.Warnf("Removing restored trash entry %s: %v", e.ID, err)
 	}
 	return result, nil
+}
+
+// trashScan registers restored files with the library. Tests replace it,
+// since a real scan needs ffmpeg and library folders.
+var trashScan = func(ctx context.Context, s *Manager, paths []string, progress *job.Progress) error {
+	return s.ScanNow(ctx, ScanMetadataInput{
+		Paths: paths,
+		ScanMetadataOptions: config.ScanMetadataOptions{
+			ScanGenerateThumbnails: true,
+		},
+	}, progress)
+}
+
+// trashPendingStale is how long a pending entry may wait for its delete to
+// finish; older ones were left by a crash and can be restored or deleted.
+const trashPendingStale = time.Hour
+
+// TrashEntryStale reports a pending entry left behind by a crash.
+func TrashEntryStale(e *trash.Entry, now time.Time) bool {
+	return e.State == trash.StatePending && now.Sub(e.DeletedAt) > trashPendingStale
 }
 
 func refuseLiveImageFile(ctx context.Context, r models.Repository, path string) error {

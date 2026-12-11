@@ -72,6 +72,14 @@ type Deleter struct {
 	TrashPath      string            // if set, files will be moved to this directory instead of being permanently deleted
 	trashedPaths   map[string]string // map of original path -> trash path (only used when TrashPath is set)
 	keep           map[string]string // original path -> destination it is moved to on Commit
+	keepFailed     map[string]string // original path -> where it was left when the move failed
+}
+
+// KeepFailed reports where a kept file was left because Commit could not
+// move it to its destination.
+func (d *Deleter) KeepFailed(path string) (string, bool) {
+	left, ok := d.keepFailed[path]
+	return left, ok
 }
 
 // KeepAt makes Commit move the marked file at path to dest instead of
@@ -93,12 +101,16 @@ func (d *Deleter) commitKept(path, from string) bool {
 	if !ok {
 		return false
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
-		logger.Warnf("Error moving %q to the trash: %v; it was left at %q", path, err, from)
-		return true
+	err := os.MkdirAll(filepath.Dir(dest), 0755)
+	if err == nil {
+		err = d.RenamerRemover.Rename(from, dest)
 	}
-	if err := d.RenamerRemover.Rename(from, dest); err != nil {
+	if err != nil {
 		logger.Warnf("Error moving %q to the trash: %v; it was left at %q", path, err, from)
+		if d.keepFailed == nil {
+			d.keepFailed = make(map[string]string)
+		}
+		d.keepFailed[path] = from
 	}
 	return true
 }

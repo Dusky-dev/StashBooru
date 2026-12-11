@@ -55,3 +55,20 @@ func TestDeleterKeepAtWithNativeTrash(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, entries)
 }
+
+func TestDeleterKeepAtReportsFailedMove(t *testing.T) {
+	dir := t.TempDir()
+	kept := filepath.Join(dir, "kept.jpg")
+	require.NoError(t, os.WriteFile(kept, []byte("x"), 0644))
+	blocker := filepath.Join(dir, "blocker")
+	require.NoError(t, os.WriteFile(blocker, []byte("file, not folder"), 0644))
+
+	d := NewDeleter()
+	require.NoError(t, d.Files([]string{kept}))
+	d.KeepAt(kept, filepath.Join(blocker, "kept.jpg"))
+	d.Commit()
+	left, ok := d.KeepFailed(kept)
+	require.True(t, ok)
+	require.Equal(t, kept+deleteFileSuffix, left)
+	require.FileExists(t, left)
+}

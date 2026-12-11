@@ -6,6 +6,7 @@ package sqlite_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -112,6 +113,45 @@ func TestImageTrashRestoreSkipsDeletedReferences(t *testing.T) {
 		skipped, err := sqlite.RestoreImageFromTrash(ctx, restored.ID, snapshot)
 		require.NoError(t, err)
 		require.Equal(t, []string{"tag 987654"}, skipped)
+		return nil
+	}))
+}
+
+func TestImageTrashRestoreKeepsNewGalleryCoverAndReusedStack(t *testing.T) {
+	require.NoError(t, withRollbackTxn(func(ctx context.Context) error {
+		exec := func(query string, args ...any) {
+			require.NoError(t, sqlite.ExecForTest(ctx, query, args...), query)
+		}
+		img := &models.Image{Title: "cover"}
+		require.NoError(t, db.Image.Create(ctx, &models.CreateImageInput{Image: img}))
+		cover := &models.Image{Title: "new cover"}
+		require.NoError(t, db.Image.Create(ctx, &models.CreateImageInput{Image: cover}))
+		gallery := galleryIDs[1]
+		exec("DELETE FROM galleries_images WHERE gallery_id = ? AND cover = 1", gallery)
+		exec("INSERT INTO galleries_images (gallery_id, image_id, cover) VALUES (?, ?, 1)", gallery, img.ID)
+		exec("INSERT INTO visual_stacks (title, version, created_at) VALUES ('old stack', 1, '2020-01-01 00:00:00')")
+		var stackID int
+		require.NoError(t, sqlite.GetForTest(ctx, &stackID, "SELECT id FROM visual_stacks WHERE title = 'old stack'"))
+		exec("INSERT INTO visual_stack_members (stack_id, image_id, position, representative) VALUES (?, ?, 0, 1)", stackID, img.ID)
+
+		snapshot, err := sqlite.SnapshotImageForTrash(ctx, img.ID)
+		require.NoError(t, err)
+		require.NoError(t, db.Image.Destroy(ctx, img.ID))
+		// Meanwhile the Gallery got a new cover and the stack ID was reused.
+		exec("INSERT INTO galleries_images (gallery_id, image_id, cover) VALUES (?, ?, 1)", gallery, cover.ID)
+		exec("DELETE FROM visual_stacks WHERE id = ?", stackID)
+		exec("INSERT INTO visual_stacks (id, title, version, created_at) VALUES (?, 'new stack', 1, '2026-01-01 00:00:00')", stackID)
+
+		restored := &models.Image{Title: "restored"}
+		require.NoError(t, db.Image.Create(ctx, &models.CreateImageInput{Image: restored}))
+		skipped, err := sqlite.RestoreImageFromTrash(ctx, restored.ID, snapshot)
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{fmt.Sprintf("cover of gallery %d", gallery), fmt.Sprintf("stack %d", stackID)}, skipped)
+		var covers, members int
+		require.NoError(t, sqlite.GetForTest(ctx, &covers, "SELECT COUNT(*) FROM galleries_images WHERE gallery_id = ? AND cover = 1 AND image_id = ?", gallery, cover.ID))
+		require.NoError(t, sqlite.GetForTest(ctx, &members, "SELECT COUNT(*) FROM galleries_images WHERE gallery_id = ? AND image_id = ?", gallery, restored.ID))
+		require.Equal(t, 1, covers)
+		require.Equal(t, 1, members)
 		return nil
 	}))
 }

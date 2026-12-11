@@ -46,8 +46,13 @@ const (
 // expected at Original.
 type File struct {
 	Original string `json:"original"`
-	Stored   string `json:"stored,omitempty"`
-	Size     int64  `json:"size"`
+	// Stored is relative to the entry folder, so a moved trash folder keeps
+	// working.
+	Stored string `json:"stored,omitempty"`
+	// LeftAt is set when the move into the trash failed: the file stayed at
+	// this absolute path (a .delete name or the native trash folder).
+	LeftAt string `json:"left_at,omitempty"`
+	Size   int64  `json:"size"`
 }
 
 // Entry is one trashed item.
@@ -68,7 +73,7 @@ type Entry struct {
 func (e *Entry) Size() int64 {
 	var total int64
 	for _, f := range e.Files {
-		if f.Stored != "" {
+		if f.Stored != "" && f.LeftAt == "" {
 			total += f.Size
 		}
 	}
@@ -127,11 +132,27 @@ func (s Store) Create(kind string, mediaID int, title string, snapshot any, now 
 func (s Store) AddFile(e *Entry, original string, size int64, stored bool) string {
 	f := File{Original: original, Size: size}
 	if stored {
-		dir, _ := s.dir(e.ID)
-		f.Stored = filepath.Join(dir, filesDir, fmt.Sprintf("%d-%s", len(e.Files), filepath.Base(original)))
+		f.Stored = filepath.Join(filesDir, fmt.Sprintf("%d-%s", len(e.Files), filepath.Base(original)))
 	}
 	e.Files = append(e.Files, f)
-	return f.Stored
+	return s.StoredPath(e, f)
+}
+
+// StoredPath is where a file of the entry is now: its place in the entry
+// folder, or where it was left when the move failed. Empty when the file was
+// kept in place.
+func (s Store) StoredPath(e *Entry, f File) string {
+	if f.LeftAt != "" {
+		return f.LeftAt
+	}
+	if f.Stored == "" || filepath.IsAbs(f.Stored) || strings.Contains(f.Stored, "..") {
+		return ""
+	}
+	dir, err := s.dir(e.ID)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, f.Stored)
 }
 
 // Save writes the entry's manifest atomically.
@@ -152,14 +173,14 @@ func (s Store) Save(e *Entry) error {
 }
 
 // Finish marks a committed entry ready, or incomplete if a stored file did
-// not arrive.
+// not arrive. Set LeftAt first for files whose move failed.
 func (s Store) Finish(e *Entry) error {
 	e.State = StateReady
 	for _, f := range e.Files {
 		if f.Stored == "" {
 			continue
 		}
-		if _, err := os.Stat(f.Stored); err != nil {
+		if _, err := os.Stat(s.StoredPath(e, f)); err != nil {
 			e.State = StateIncomplete
 		}
 	}

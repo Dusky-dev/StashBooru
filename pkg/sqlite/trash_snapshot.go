@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -154,6 +155,12 @@ func SnapshotImageForTrash(ctx context.Context, imageID int) (*ImageTrashSnapsho
 		}
 		for _, row := range rows {
 			delete(row, "image_id")
+			if table == "visual_stack_members" {
+				var created string
+				if err := dbWrapper.Get(ctx, &created, "SELECT CAST(created_at AS TEXT) FROM visual_stacks WHERE id = ?", row["stack_id"].arg()); err == nil {
+					row[trashStackCreatedKey] = TrashValue{Text: &created}
+				}
+			}
 		}
 		if len(rows) > 0 {
 			snapshot.Links[table] = rows
@@ -232,7 +239,9 @@ func RestoreImageFromTrash(ctx context.Context, imageID int, snapshot *ImageTras
 				continue
 			}
 			if table == "visual_stack_members" {
-				if err := restoreTrashStackMember(ctx, imageID, row); err != nil {
+				if err := restoreTrashStackMember(ctx, imageID, row); errors.Is(err, errTrashStackReplaced) {
+					skipped = append(skipped, fmt.Sprintf("stack %v", row["stack_id"].arg()))
+				} else if err != nil {
 					return nil, err
 				}
 				continue
@@ -250,18 +259,47 @@ func RestoreImageFromTrash(ctx context.Context, imageID int, snapshot *ImageTras
 			}
 			query := "INSERT OR IGNORE INTO " + table + " (" + strings.Join(columns, ", ") + ") VALUES (" +
 				strings.TrimSuffix(strings.Repeat("?, ", len(columns)), ", ") + ")"
-			if _, err := dbWrapper.Exec(ctx, query, values...); err != nil {
+			res, err := dbWrapper.Exec(ctx, query, values...)
+			if err != nil {
 				return nil, fmt.Errorf("restoring %s: %w", table, err)
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return nil, err
+			}
+			if n == 0 && table == "galleries_images" && row["cover"].arg() != nil {
+				// The Gallery has another cover now; keep that one.
+				if _, err := dbWrapper.Exec(ctx, "INSERT OR IGNORE INTO galleries_images (image_id, gallery_id, cover) VALUES (?, ?, 0)",
+					imageID, row["gallery_id"].arg()); err != nil {
+					return nil, fmt.Errorf("restoring galleries_images: %w", err)
+				}
+				skipped = append(skipped, fmt.Sprintf("cover of gallery %v", row["gallery_id"].arg()))
+				continue
+			}
+			if n == 0 {
+				skipped = append(skipped, fmt.Sprintf("%s %v (already present)", table, values[1:]))
 			}
 		}
 	}
 	return skipped, nil
 }
 
+// trashStackCreatedKey holds the stack's creation time in a snapshot row, so
+// a deleted stack whose ID was reused is not mistaken for the original.
+const trashStackCreatedKey = "_stack_created_at"
+
+var errTrashStackReplaced = errors.New("stack replaced")
+
 // restoreTrashStackMember appends the Image to the end of its old stack, not
 // as its cover, and bumps the stack's version so open editors reload.
 func restoreTrashStackMember(ctx context.Context, imageID int, row TrashRow) error {
 	stackID := row["stack_id"].arg()
+	if want, ok := row[trashStackCreatedKey]; ok {
+		var created string
+		if err := dbWrapper.Get(ctx, &created, "SELECT CAST(created_at AS TEXT) FROM visual_stacks WHERE id = ?", stackID); err != nil || created != want.arg() {
+			return errTrashStackReplaced
+		}
+	}
 	var already int
 	if err := dbWrapper.Get(ctx, &already, "SELECT COUNT(*) FROM visual_stack_members WHERE image_id = ?", imageID); err != nil {
 		return err
