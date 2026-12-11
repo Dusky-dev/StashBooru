@@ -1,6 +1,6 @@
 ## StashBooru 1.37.0: Unified cache sizes — 2026-12-11
 
-- Baseline: #460 (1.36.0) head. Owner: one universal cache size with optional
+- Baseline: `develop` `629892c` (#460, 1.36.0). Owner: one universal cache size with optional
   per-cache sizes; "main cache too small" error; unset caches share the rest.
   Scope (owner): caches that have limits today (conversion restore copies and
   trials, upscaling restore copies, trash).
