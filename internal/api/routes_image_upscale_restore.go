@@ -174,6 +174,9 @@ func handleImageUpscaleRestorePost(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
+			if cacheBudgetActive() {
+				return nil
+			}
 			config.CacheLimitBytes = request.CacheLimitBytes
 			if err := s.Configure(config); err != nil {
 				return err

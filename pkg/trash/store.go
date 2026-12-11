@@ -314,7 +314,8 @@ func (s Store) Usage() (int64, error) {
 }
 
 // Purge removes entries deleted longer ago than retention (if positive),
-// then the oldest entries while the total is over maxBytes (if positive).
+// then the oldest entries while the total is over maxBytes (0 or more; -1
+// means no size limit).
 // The newest entry is never removed for size, so a single item larger than
 // the limit stays until it ages out. Pending entries are left alone unless
 // they are past retention.
@@ -335,7 +336,7 @@ func (s Store) Purge(now time.Time, retention time.Duration, maxBytes int64) ([]
 		}
 		kept = append(kept, e)
 	}
-	if maxBytes <= 0 {
+	if maxBytes < 0 {
 		return removed, nil
 	}
 	var total int64

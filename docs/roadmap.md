@@ -58,6 +58,8 @@ through code or fixtures.
 
 ## Done
 
+- 1.37.0 (2026-12-11, owner): one main cache size shared by the size-limited
+  caches, with optional per-cache sizes.
 - 1.36.0 (2026-12-11, owner): the trash is shown as a gallery with
   thumbnails.
 - 1.35.0 (2026-12-11, owner): Trash for deleted Images, restored from

@@ -87,6 +87,10 @@ try {
             },
           });
         }
+        if (url.pathname.endsWith("/cache-budget"))
+          return route.fulfill({
+            json: { active: false, totalGiB: 0, caches: [] },
+          });
         assert.ok(url.pathname.endsWith("/upscale-restore"));
         return route.fulfill({
           json: {

@@ -323,6 +323,12 @@ const (
 	TrashRetentionDays = "trash_retention_days"
 	TrashMaxSizeGiB    = "trash_max_size_gib"
 
+	// Unified cache budget. CacheTotalGiB 0 (the default) leaves every cache
+	// on its own setting. Each CacheSizeGiBPrefix+name is optional; caches
+	// without one share what the total has left.
+	CacheTotalGiB      = "cache_total_gib"
+	CacheSizeGiBPrefix = "cache_size_gib_"
+
 	TrashRetentionDaysDefault = 30
 	TrashMaxSizeGiBDefault    = 20
 
@@ -1745,7 +1751,28 @@ func (i *Config) GetTrashMaxSizeGiB() int {
 	return TrashMaxSizeGiBDefault
 }
 
-// GetTrashMaxBytes is the single place the trash size limit is read.
+// GetCacheTotalGiB is the unified cache size; 0 means not in use.
+func (i *Config) GetCacheTotalGiB() float64 {
+	if v := i.getFloat64(CacheTotalGiB); v > 0 {
+		return v
+	}
+	return 0
+}
+
+// GetCacheSizeGiB returns a cache's own size, or false when it shares the
+// rest of the total.
+func (i *Config) GetCacheSizeGiB(name string) (float64, bool) {
+	i.RLock()
+	defer i.RUnlock()
+	key := CacheSizeGiBPrefix + name
+	v := i.forKey(key)
+	if !v.Exists(key) {
+		return 0, false
+	}
+	return v.Float64(key), true
+}
+
+// GetTrashMaxBytes is the trash's own size limit setting.
 func (i *Config) GetTrashMaxBytes() int64 {
 	return int64(i.GetTrashMaxSizeGiB()) << 30
 }

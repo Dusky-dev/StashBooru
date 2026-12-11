@@ -480,6 +480,33 @@ try {
     });
     const requests = [];
     const trashRequests = [];
+    const budgetRequests = [];
+    const GiB = 1024 ** 3;
+    const budgetIDs = [
+      "conversion_restore",
+      "conversion_trials",
+      "upscale_restore",
+      "trash",
+    ];
+    const budgetStatus = (totalGiB, sizes = {}) => {
+      const set = Object.values(sizes).filter((v) => v !== null);
+      const share =
+        (totalGiB - set.reduce((a, b) => a + b, 0)) /
+        (budgetIDs.length - set.length);
+      return {
+        active: totalGiB > 0,
+        totalGiB,
+        caches: budgetIDs.map((id) => ({
+          id,
+          sizeGiB: sizes[id] ?? null,
+          usageBytes: id === "trash" ? 3 * GiB : 0,
+          limitBytes:
+            totalGiB > 0 ? Math.round((sizes[id] ?? share) * GiB) : 20 * GiB,
+          ownLimitBytes: 20 * GiB,
+        })),
+      };
+    };
+    let budget = budgetStatus(0);
     let pixaiInstalled = true;
     let failLocal = false;
     let failConverterConfig = true;
@@ -634,6 +661,26 @@ try {
       const body =
         method === "POST" ? route.request().postDataJSON() : undefined;
       requests.push({ path: url.pathname, search: url.search, method, body });
+      if (url.pathname.endsWith("/image/cache-budget")) {
+        if (body) {
+          budgetRequests.push(body);
+          const set = Object.values(body.sizes).filter((v) => v !== null);
+          if (set.reduce((a, b) => a + b, 0) > body.totalGiB)
+            return route.fulfill({
+              status: 400,
+              body: "main cache too small: the set sizes add up to 12.00 GiB",
+            });
+          if (!body.confirm)
+            return route.fulfill({
+              status: 409,
+              json: {
+                trims: [{ id: "trash", usageBytes: 3 * GiB, limitBytes: GiB }],
+              },
+            });
+          budget = budgetStatus(body.totalGiB, body.sizes);
+        }
+        return route.fulfill({ json: budget });
+      }
       let data = {};
       if (url.pathname.endsWith("/image/trash")) {
         const item = (id, title, extra = {}) => ({
@@ -906,6 +953,51 @@ try {
       .getByText(/WARNING: storing the database/)
       .first()
       .waitFor();
+    // Cache sizes: a too-small main size is refused, a smaller limit asks
+    // before trimming, and the trash size then follows the main size.
+    const caches = page.locator("#cache-sizes");
+    await caches.locator(".cache-budget-table tbody tr").nth(3).waitFor();
+    assert.equal(
+      await page.locator("#trash-max-size").isDisabled(),
+      false,
+      "Trash size is editable while the main size is off"
+    );
+    await caches.locator("#cache-budget-total").fill("10");
+    await caches
+      .getByLabel("Size of Conversion restore copies in GiB")
+      .fill("12");
+    await caches.locator(".cache-budget-save").click();
+    await caches.getByText(/main cache too small/).waitFor();
+    await caches
+      .getByLabel("Size of Conversion restore copies in GiB")
+      .fill("4");
+    let trimPrompt = "";
+    page.once("dialog", (dialog) => {
+      trimPrompt = dialog.message();
+      return dialog.accept();
+    });
+    await caches.locator(".cache-budget-save").click();
+    await page.waitForFunction(
+      () => !document.querySelector("#trash-max-size:not([disabled])")
+    );
+    assert.match(trimPrompt, /Trash: 3 GiB used, limit 1 GiB/);
+    assert.deepEqual(budgetRequests.at(-1), {
+      totalGiB: 10,
+      sizes: {
+        conversion_restore: 4,
+        conversion_trials: null,
+        upscale_restore: null,
+        trash: null,
+      },
+      confirm: true,
+    });
+    await page
+      .locator("#trash")
+      .getByText(/Set by the main cache size/)
+      .waitFor();
+    await caches.scrollIntoViewIfNeeded();
+    if (shots)
+      await page.screenshot({ path: `${shots}/cache-sizes-${name}.png` });
     // Trash: items, a restore error, a restored banner with skipped details.
     const trash = page.locator("#trash");
     await trash.locator(".trash-gallery").waitFor();

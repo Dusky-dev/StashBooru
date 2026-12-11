@@ -146,7 +146,9 @@ func handleTrashPost(w http.ResponseWriter, r *http.Request) {
 		}
 		c.SetInterface(config.TrashEnabled, s.Enabled)
 		c.SetInterface(config.TrashRetentionDays, s.RetentionDays)
-		c.SetInterface(config.TrashMaxSizeGiB, s.MaxSizeGiB)
+		if !cacheBudgetActive() {
+			c.SetInterface(config.TrashMaxSizeGiB, s.MaxSizeGiB)
+		}
 		if err := c.Write(); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

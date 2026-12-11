@@ -4,6 +4,11 @@ import { FormattedMessage, useIntl } from "react-intl";
 import { Link } from "react-router-dom";
 import { FileSize } from "../Shared/FileSize";
 import {
+  CacheBudgetNote,
+  budgetLimit,
+  useCacheBudget,
+} from "./CacheBudgetSettings";
+import {
   GridCard,
   calculateCardWidth,
   useContainerDimensions,
@@ -185,6 +190,8 @@ export const TrashSettings: React.FC = () => {
   const [draft, setDraft] = useState<TrashSettingsValue>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const budget = useCacheBudget();
+  const managedLimit = budgetLimit(budget, "trash");
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const value = await readTrash(await fetch("image/trash", { signal }));
@@ -284,6 +291,7 @@ export const TrashSettings: React.FC = () => {
             type="number"
             min={0}
             value={draft.maxSizeGiB}
+            disabled={managedLimit !== undefined}
             onChange={(e) =>
               setDraft({
                 ...draft,
@@ -292,6 +300,9 @@ export const TrashSettings: React.FC = () => {
             }
           />
         </Form.Label>
+        {managedLimit !== undefined && (
+          <CacheBudgetNote limitBytes={managedLimit} />
+        )}
         <Button
           className="mb-3"
           disabled={!changed || busy}

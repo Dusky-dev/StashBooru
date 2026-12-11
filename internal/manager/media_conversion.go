@@ -3,20 +3,29 @@ package manager
 import (
 	"context"
 	"fmt"
+	"github.com/stashapp/stash/pkg/cachebudget"
 	"path/filepath"
 
 	"github.com/stashapp/stash/pkg/mediaconvert"
 )
 
 func (s *Manager) MediaConversionStore() mediaconvert.Store {
-	return mediaconvert.Store{Root: filepath.Join(s.Config.GetConfigPath(), "media-conversions"), Repository: mediaconvert.ModelRepository{Repository: s.Repository}}
+	return mediaconvert.Store{Root: filepath.Join(s.Config.GetConfigPath(), "media-conversions"), Repository: mediaconvert.ModelRepository{Repository: s.Repository},
+		Limits: func() (int64, int64, bool) {
+			limits, ok := CacheBudget(s.Config)
+			return limits[cachebudget.ConversionRestore], limits[cachebudget.ConversionTrials], ok
+		}}
 }
 
 // MediaUpscalingStore deliberately uses a different root from media conversions.
 // Destructive "replace current image" upscales therefore have an independent
 // restore limit, manifest history and original-file cache.
 func (s *Manager) MediaUpscalingStore() mediaconvert.Store {
-	return mediaconvert.Store{Root: filepath.Join(s.Config.GetConfigPath(), "media-upscaling-restores"), Repository: mediaconvert.ModelRepository{Repository: s.Repository}}
+	return mediaconvert.Store{Root: filepath.Join(s.Config.GetConfigPath(), "media-upscaling-restores"), Repository: mediaconvert.ModelRepository{Repository: s.Repository},
+		Limits: func() (int64, int64, bool) {
+			limits, ok := CacheBudget(s.Config)
+			return limits[cachebudget.UpscaleRestore], -1, ok
+		}}
 }
 
 // Recover before scanning/cleaning so interrupted activations cannot be indexed

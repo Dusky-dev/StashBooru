@@ -139,7 +139,7 @@ func PurgeTrash(c *config.Config) {
 		return
 	}
 	retention := time.Duration(c.GetTrashRetentionDays()) * 24 * time.Hour
-	removed, err := store.Purge(time.Now(), retention, c.GetTrashMaxBytes())
+	removed, err := store.Purge(time.Now(), retention, TrashMaxBytes(c))
 	if err != nil {
 		logger.Warnf("Emptying old trash items: %v", err)
 	}

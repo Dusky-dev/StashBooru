@@ -70,6 +70,8 @@ func (rs imageRoutes) Routes() chi.Router {
 	r.Get("/trash", handleTrashGet)
 	r.Post("/trash", handleTrashPost)
 	r.Get("/trash/thumbnail", handleTrashThumbnail)
+	r.Get("/cache-budget", handleCacheBudgetGet)
+	r.Post("/cache-budget", handleCacheBudgetPost)
 	r.Get("/converter", handleMediaConversionGet)
 	r.Post("/converter", handleMediaConversionPost)
 	r.Get("/restoration", handleImageRestorationGet)

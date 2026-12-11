@@ -1,4 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  CacheBudgetNote,
+  budgetLimit,
+  useCacheBudget,
+} from "./CacheBudgetSettings";
 import { FieldHelp } from "./ProcessingSwitch";
 import { Alert, Button, Card, Form, Spinner, Table } from "react-bootstrap";
 import { useIntl } from "react-intl";
@@ -52,6 +57,7 @@ export const MediaConversionSettings: React.FC = () => {
     minimumSavedPercent: 0,
   });
   const [trialCacheGiB, setTrialCacheGiB] = useState(10);
+  const budget = useCacheBudget();
   const [trialTTLHours, setTrialTTLHours] = useState(24);
 
   const loadSettings = useCallback(() => {
@@ -291,9 +297,18 @@ export const MediaConversionSettings: React.FC = () => {
                     min={0}
                     step={0.25}
                     value={trialCacheGiB}
-                    disabled={saving || !settings}
+                    disabled={
+                      saving ||
+                      !settings ||
+                      budgetLimit(budget, "conversion_trials") !== undefined
+                    }
                     onChange={(e) => setTrialCacheGiB(Number(e.target.value))}
                   />
+                  {budgetLimit(budget, "conversion_trials") !== undefined && (
+                    <CacheBudgetNote
+                      limitBytes={budgetLimit(budget, "conversion_trials")}
+                    />
+                  )}
                 </Form.Group>
                 <Form.Group controlId="converter-trial-expiry">
                   <Form.Label>Trial expiry (hours)</Form.Label>

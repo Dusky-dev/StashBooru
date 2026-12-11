@@ -1,3 +1,24 @@
+## StashBooru 1.37.0: Unified cache sizes — 2026-12-11
+
+- Baseline: `develop` `629892c` (#460, 1.36.0). Owner: one universal cache size with optional
+  per-cache sizes; "main cache too small" error; unset caches share the rest.
+  Scope (owner): caches that have limits today (conversion restore copies and
+  trials, upscaling restore copies, trash).
+- Server: `pkg/cachebudget` allocator; `cache_total_gib` and
+  `cache_size_gib_<name>`, with no total meaning each cache's own limit as before; the
+  budget applies only where limits are enforced. `GET/POST /image/cache-budget`
+  returns 400 for sizes that do not fit and 409 listing trims until confirmed,
+  then trims in a job. Old per-cache inputs are read-only (and ignored by the
+  server) while the budget is on.
+- Checks: `pkg/cachebudget`, `pkg/mediaconvert`, `pkg/trash`,
+  `internal/manager`, `internal/api` (with `TestBooruLibraryDownload…` skipped:
+  it panics locally "config not initialized" without these changes too);
+  `pnpm run validate`; mocked `settings-maintenance` (desktop+mobile,
+  screenshots), `conversion-review`, `upscaling-output`,
+  `processing-job-resume`, `tasks-navigation`.
+- Not verified: real trimming against a populated cache on disk.
+- Next: trash follow-ups (Videos, restore merge with scan links).
+
 ## StashBooru 1.36.0: Trash gallery — 2026-12-11
 
 - Baseline: `develop` `60c2a21` (#459, 1.35.0). Owner: "i want the trash to

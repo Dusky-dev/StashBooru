@@ -3,6 +3,7 @@ import * as GQL from "src/core/generated-graphql";
 import { LoadingIndicator } from "src/components/Shared/LoadingIndicator";
 import { SettingSection } from "./SettingSection";
 import { TrashSettings } from "./TrashSettings";
+import { CacheBudgetSettings } from "./CacheBudgetSettings";
 import { SettingsDisclosure } from "./SettingsDisclosure";
 import { SettingsSecurityPanel } from "./SettingsSecurityPanel";
 import {
@@ -240,6 +241,12 @@ export const SettingsConfigurationPanel: React.FC = () => {
             value={general.deleteTrashPath ?? undefined}
             onChange={(v) => saveGeneral({ deleteTrashPath: v })}
           />
+        </SettingSection>
+        <SettingSection
+          headingID="config.cache_budget.heading"
+          id="cache-sizes"
+        >
+          <CacheBudgetSettings />
         </SettingSection>
         <SettingSection headingID="config.trash.heading" id="trash">
           <TrashSettings />
