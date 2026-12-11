@@ -47,6 +47,12 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     anchor: "tasks-plugins",
   },
   {
+    tab: "tasks",
+    label: "Trash",
+    anchor: "trash",
+    keywords: "deleted restore recycle bin retention",
+  },
+  {
     tab: "experimental",
     label: "Following",
     anchor: "experimental-following",
@@ -191,7 +197,7 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     keywords: "encode mp4 jxl av1 codec defaults quality enabled",
   },
   {
-    tab: "processing",
+    tab: "experimental",
     label: "Upscaling",
     anchor: "media-upscaling",
     keywords: "waifu2x video image restoration",

@@ -10,6 +10,8 @@ import { PluginTasks } from "./PluginTasks";
 import { JobTable } from "./JobTable";
 import { SettingsDisclosure } from "../SettingsDisclosure";
 import { SettingsTools } from "../SettingsToolsPanel";
+import { SettingSection } from "../SettingSection";
+import { TrashSettings } from "../TrashSettings";
 
 const sections = defineMessages({
   library: {
@@ -106,6 +108,10 @@ export const SettingsTasksPanel: React.FC = () => {
           <MediaBackupTask />
           <hr />
           <DataManagementTasks setIsAnonymiseRunning={setIsAnonymiseRunning} />
+          <hr />
+          <SettingSection headingID="config.trash.heading" id="trash">
+            <TrashSettings />
+          </SettingSection>
         </SettingsDisclosure>
         <SettingsDisclosure
           id="tasks-tools"

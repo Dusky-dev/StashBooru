@@ -48,6 +48,8 @@ Already running jobs retain the settings selected when they started. Older conve
 
 ## Image upscaling
 
+Upscaling settings are in **Settings › Experimental**.
+
 Select **waifu2x** or **SeedVR2**, scale, hardware and output format for new upscaling jobs. These job defaults are stored in your browser; the optional local model paths are stored on the server. New upscaled copies preserve source metadata and the source Image. Replacing an Image is a separate action in the job dialog, with its own restore cache. Converter compression savings thresholds do not apply to upscaling.
 
 **Local model setup:** The optional path fields configure this StashBooru server, not a remote worker. Leave fields blank to use process-environment or worker defaults. When remote processing is selected, configure equivalent paths on the remote machine.

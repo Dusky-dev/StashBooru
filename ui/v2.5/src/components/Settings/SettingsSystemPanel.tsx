@@ -2,7 +2,6 @@ import React from "react";
 import * as GQL from "src/core/generated-graphql";
 import { LoadingIndicator } from "src/components/Shared/LoadingIndicator";
 import { SettingSection } from "./SettingSection";
-import { TrashSettings } from "./TrashSettings";
 import { CacheBudgetSettings } from "./CacheBudgetSettings";
 import { SettingsDisclosure } from "./SettingsDisclosure";
 import { SettingsSecurityPanel } from "./SettingsSecurityPanel";
@@ -247,9 +246,6 @@ export const SettingsConfigurationPanel: React.FC = () => {
           id="cache-sizes"
         >
           <CacheBudgetSettings />
-        </SettingSection>
-        <SettingSection headingID="config.trash.heading" id="trash">
-          <TrashSettings />
         </SettingSection>
         <SettingSection headingID="config.general.database">
           <StringSetting

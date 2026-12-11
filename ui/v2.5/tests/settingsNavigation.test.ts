@@ -10,9 +10,19 @@ import {
 
 test("old processing and inheritance bookmarks follow their moved sections", () => {
   assert.equal(
-    resolveSettingsTab("?tab=system", "#media-upscaling"),
+    resolveSettingsTab("?tab=system", "#media-converter"),
     "processing"
   );
+  // Upscaling moved on to Experimental and Trash to Tasks.
+  assert.equal(
+    resolveSettingsTab("?tab=system", "#media-upscaling"),
+    "experimental"
+  );
+  assert.equal(
+    resolveSettingsTab("?tab=processing", "#media-upscaling"),
+    "experimental"
+  );
+  assert.equal(resolveSettingsTab("?tab=system", "#trash"), "tasks");
   assert.equal(resolveSettingsTab("", "#visual-similarity"), "processing");
   assert.equal(
     resolveSettingsTab("?tab=system", "#association-inheritance-settings"),

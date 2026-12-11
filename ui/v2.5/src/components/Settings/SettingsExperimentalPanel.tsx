@@ -16,6 +16,7 @@ import { SettingsThumbnailCompression } from "./SettingsThumbnailCompression";
 import { useSettings } from "./context";
 import { BooleanSetting, SelectSetting } from "./Inputs";
 import { SettingsPixai } from "./PixaiModelSettings";
+import { MediaUpscalingSettings } from "./MediaUpscalingSettings";
 
 // Following is not finished: off by default, and its automatic checks stop
 // while off. Follows and the check schedule are kept.
@@ -133,6 +134,7 @@ function SettingsMoreLikeThis() {
 }
 
 export function SettingsExperimentalPanel() {
+  const intl = useIntl();
   const location = useLocation();
   const tasksLink = (hash: string) => ({
     pathname: location.pathname,
@@ -153,6 +155,15 @@ export function SettingsExperimentalPanel() {
       <SettingsStacking />
       <SettingsPixai />
       <SettingsMaskRestoration />
+      <SettingsDisclosure
+        id="experimental-upscaling"
+        title={intl.formatMessage({ id: "config.processing.groups.upscaling" })}
+        description={intl.formatMessage({
+          id: "config.processing.groups.upscaling_help",
+        })}
+      >
+        <MediaUpscalingSettings />
+      </SettingsDisclosure>
       <SettingsDisclosure
         id="experimental-video-overlap"
         title="Video overlap / containment"

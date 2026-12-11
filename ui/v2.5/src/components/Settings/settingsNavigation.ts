@@ -17,7 +17,6 @@ const movedSections: Record<string, SettingsTab> = {
   "#inference-worker": "processing",
   "#visual-similarity": "processing",
   "#media-converter": "processing",
-  "#media-upscaling": "processing",
   "#association-inheritance-settings": "library",
 };
 
@@ -61,9 +60,17 @@ export function foldedTabHash(search: string, hash: string): string {
   return hash || !folded ? hash : folded.anchor;
 }
 
+// Sections that moved again. Their anchors are unique, so a link from any
+// earlier tab follows them.
+const relocatedSections: Record<string, SettingsTab> = {
+  "#trash": "tasks",
+  "#media-upscaling": "experimental",
+};
+
 // Keep bookmarks from before processing settings moved out of System.
 export function resolveSettingsTab(search: string, hash: string): SettingsTab {
   const tab = new URLSearchParams(search).get("tab");
+  if (relocatedSections[hash]) return relocatedSections[hash];
   const folded = tab ? foldedTabs[tab] : undefined;
   if (folded) return folded.tab;
   if ((!tab || tab === "tasks") && experimentalAnchors.has(hash)) {

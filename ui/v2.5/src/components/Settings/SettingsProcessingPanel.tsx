@@ -4,10 +4,9 @@ import { ManualLink } from "../Help/context";
 import { InferenceWorkerSettings } from "./InferenceWorkerSettings";
 import { VisualSimilaritySettings } from "./VisualSimilaritySettings";
 import { MediaConversionSettings } from "./MediaConversionSettings";
-import { MediaUpscalingSettings } from "./MediaUpscalingSettings";
 import { SettingsDisclosure } from "./SettingsDisclosure";
 
-const groups = ["worker", "similarity", "conversion", "upscaling"] as const;
+const groups = ["worker", "similarity", "conversion"] as const;
 
 export function SettingsProcessingPanel() {
   const intl = useIntl();
@@ -15,7 +14,6 @@ export function SettingsProcessingPanel() {
     worker: <InferenceWorkerSettings />,
     similarity: <VisualSimilaritySettings />,
     conversion: <MediaConversionSettings />,
-    upscaling: <MediaUpscalingSettings />,
   };
   return (
     <div id="processing-settings" className="processing-settings">

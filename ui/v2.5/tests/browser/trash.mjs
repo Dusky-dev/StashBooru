@@ -151,7 +151,7 @@ async function check(viewport, label) {
   assert.equal((await findImages()).length, 0);
 
   // Settings › System › Trash links to the Trash page.
-  await page.goto(url + "/settings?tab=system#trash", {
+  await page.goto(url + "/settings?tab=tasks#trash", {
     waitUntil: "networkidle",
   });
   await page.locator("#trash .trash-usage").getByText("3 items").waitFor();

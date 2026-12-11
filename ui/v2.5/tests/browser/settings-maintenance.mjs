@@ -964,11 +964,6 @@ try {
     // before trimming, and the trash size then follows the main size.
     const caches = page.locator("#cache-sizes");
     await caches.locator(".cache-budget-table tbody tr").nth(3).waitFor();
-    assert.equal(
-      await page.locator("#trash-max-size").isDisabled(),
-      false,
-      "Trash size is editable while the main size is off"
-    );
     await caches.locator("#cache-budget-total").fill("10");
     await caches
       .getByLabel("Size of Conversion restore copies in GiB")
@@ -983,10 +978,15 @@ try {
       trimPrompt = dialog.message();
       return dialog.accept();
     });
-    await caches.locator(".cache-budget-save").click();
-    await page.waitForFunction(
-      () => !document.querySelector("#trash-max-size:not([disabled])")
-    );
+    await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/image/cache-budget") &&
+          r.request().method() === "POST" &&
+          r.status() === 200
+      ),
+      caches.locator(".cache-budget-save").click(),
+    ]);
     assert.match(trimPrompt, /Trash: 3 GiB used, limit 1 GiB/);
     assert.deepEqual(budgetRequests.at(-1), {
       totalGiB: 10,
@@ -998,15 +998,17 @@ try {
       },
       confirm: true,
     });
+    await caches.scrollIntoViewIfNeeded();
+    if (shots)
+      await page.screenshot({ path: `${shots}/cache-sizes-${name}.png` });
+    // Trash options sit in Tasks › Backup & maintenance and link to the
+    // page; a tighter limit asks before deleting anything.
+    await chooseSection(page, "tasks");
+    await page.locator("#tasks-maintenance > summary").click();
     await page
       .locator("#trash")
       .getByText(/Set by the main cache size/)
       .waitFor();
-    await caches.scrollIntoViewIfNeeded();
-    if (shots)
-      await page.screenshot({ path: `${shots}/cache-sizes-${name}.png` });
-    // Settings › System › Trash keeps the options and links to the page;
-    // a tighter limit asks before deleting anything.
     const trashOptions = page.locator("#trash");
     await trashOptions.locator(".trash-usage").getByText("4 items").waitFor();
     await page.locator("#trash-retention-days").fill("7");
@@ -1109,6 +1111,8 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/trash-${name}.png` });
     await page.goBack();
     await page.locator("#trash .trash-usage").waitFor();
+    await page.locator("#tasks-maintenance > summary").click();
+    await chooseSection(page, "system");
     await page.locator("#system-group-storage > summary").click();
     await chooseSection(page, "interface");
     await page.locator("#interface-group-general > summary").click();
@@ -1316,9 +1320,8 @@ try {
       .getByRole("button", { name: "Save tagging defaults", exact: true })
       .waitFor();
     await page.locator("#inference-worker-url:enabled").waitFor();
-    await page.locator("#upscaling-default-scale").waitFor();
     if (shots)
-      for (const group of ["worker", "similarity", "conversion", "upscaling"])
+      for (const group of ["worker", "similarity", "conversion"])
         await shootProcessingGroup(
           page,
           group,
@@ -1330,10 +1333,7 @@ try {
         .count(),
       1
     );
-    assert.equal(
-      await page.locator("#media-upscaling details[open]").count(),
-      0
-    );
+    assert.equal(await active(page).locator("#media-upscaling").count(), 0);
     // Optional taggers are one compact row each: status, one action, help
     // icon to the manual, and closed details. Refresh status covers all.
     // PixAI setup lives on Experimental and is not checked from here.
@@ -1509,7 +1509,6 @@ try {
     await page
       .getByLabel("EVA02 tagging threshold", { exact: true })
       .fill("0.55");
-    await page.getByLabel("Scale", { exact: true }).selectOption("2");
     releaseConverterConfig();
     await converter.locator("#converter-default-backend:enabled").waitFor();
     if (shots)
@@ -1556,10 +1555,6 @@ try {
         .getByLabel("EVA02 tagging threshold", { exact: true })
         .inputValue(),
       "0.55"
-    );
-    assert.equal(
-      await page.getByLabel("Scale", { exact: true }).inputValue(),
-      "2"
     );
     await converter
       .getByLabel("Minimum saved bytes", { exact: true })
@@ -1722,7 +1717,10 @@ try {
     );
     await page.getByLabel("Per-category limit", { exact: true }).fill("50");
 
-    // Browser defaults and server setup have separate save actions and effects.
+    // Upscaling lives on Experimental. Browser defaults and server setup
+    // have separate save actions and effects.
+    await chooseSection(page, "experimental");
+    await page.locator("#experimental-upscaling > summary").click();
     await page.getByLabel("Scale", { exact: true }).selectOption("4");
     await page
       .getByRole("button", { name: "Save upscaling defaults", exact: true })
@@ -1851,6 +1849,8 @@ try {
         path: `${shots}/upscaling-settings-${name}.png`,
       });
 
+    await page.locator("#experimental-upscaling > summary").click();
+    await chooseSection(page, "processing");
     // Repeated navigation preserves local drafts; returning from a queued job re-enables controls.
     await page
       .getByLabel("EVA02 tagging threshold", { exact: true })
@@ -1933,34 +1933,30 @@ try {
 
     // Direct old bookmarks, unrelated parameters, hash positioning and browser refresh.
     await page.goto(
-      `${baseURL}/settings?tab=system&return=images%2F42#media-upscaling`
+      `${baseURL}/settings?tab=system&return=images%2F42#media-converter`
     );
-    await page.waitForURL(/tab=processing.*#media-upscaling$/);
-    await page.locator("#upscaling-default-scale").waitFor();
+    await page.waitForURL(/tab=processing.*#media-converter$/);
+    await page.locator("#converter-default-backend").waitFor();
     assert.equal(new URL(page.url()).searchParams.get("return"), "images/42");
     assert.equal(await chooser.inputValue(), "processing");
     await page.reload();
-    await page.locator("#upscaling-default-scale").waitFor();
+    await page.locator("#converter-default-backend").waitFor();
     assert.equal(await chooser.inputValue(), "processing");
     await page.waitForFunction(() => {
       const y = document
-        .querySelector("#media-upscaling")
+        .querySelector("#media-converter")
         ?.getBoundingClientRect().y;
       const atBottom =
         window.scrollY + window.innerHeight >=
         document.documentElement.scrollHeight - 2;
       return y >= 0 && (y < 180 || (atBottom && y < window.innerHeight));
     });
-    assert.equal(
-      await page.getByLabel("Scale", { exact: true }).inputValue(),
-      "4"
-    );
     await chooseSection(page, "library");
     await openSettingsGroups(page);
     assert.equal(new URL(page.url()).hash, "");
     assert.equal(new URL(page.url()).searchParams.get("return"), "images/42");
     await page.goBack();
-    await page.waitForURL(/tab=processing.*#media-upscaling$/);
+    await page.waitForURL(/tab=processing.*#media-converter$/);
     assert.equal(await chooser.inputValue(), "processing");
     await page.goto(
       `${baseURL}/settings?tab=system#association-inheritance-settings`
@@ -1978,8 +1974,8 @@ try {
         }
       return saved;
     });
-    await page.goto(`${baseURL}/settings?tab=processing#media-upscaling`);
-    await page.locator("#upscaling-default-scale").waitFor();
+    await page.goto(`${baseURL}/settings?tab=processing#media-converter`);
+    await page.locator("#converter-default-backend").waitFor();
     assert.equal(
       await page.locator("#processing-group-worker").evaluate((d) => d.open),
       false,
@@ -2003,7 +1999,11 @@ try {
         localStorage.setItem(key, value);
     }, savedGroups);
     failLocal = true;
+    // An old Processing bookmark follows Upscaling to Experimental, which
+    // asks for Advanced mode first.
     await page.goto(`${baseURL}/settings?tab=processing#media-upscaling`);
+    await page.waitForURL(/tab=experimental.*#media-upscaling$/);
+    await page.getByRole("button", { name: "Turn on Advanced mode" }).click();
     await page
       .getByRole("button", { name: "Save upscaling defaults", exact: true })
       .waitFor();
