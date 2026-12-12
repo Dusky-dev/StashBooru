@@ -37,6 +37,17 @@ func selectIDCounts(ctx context.Context, ids []int, query string, args ...interf
 	return ret, nil
 }
 
+// restricting returns base, or nil when it selects every record. Link rows
+// always point at existing media, so an unrestricted base adds nothing, and
+// "IN (all ids)" makes SQLite probe each id instead of using the link index.
+func restricting(base *queryBuilder) *queryBuilder {
+	if base == nil || (len(base.joins) == 0 && len(base.whereClauses) == 0 &&
+		len(base.havingClauses) == 0 && len(base.withClauses) == 0) {
+		return nil
+	}
+	return base
+}
+
 // tagRootValues is the VALUES clause getHierarchicalValues builds for a Tag
 // criterion without depth: each Tag is its own root.
 func tagRootValues(ids []int) string {
@@ -67,9 +78,14 @@ func countEffectiveTagMedia(ctx context.Context, primaryTable string, base *quer
 		return nil, err
 	}
 	matches := effectiveMediaTagMatches(primaryTable, tagRootValues(ids), settings, links)
-	query := "SELECT root_id AS id, COUNT(DISTINCT media_id) AS count FROM (" + matches + ") WHERE media_id IN (" +
-		base.toSQL(false) + ") GROUP BY root_id"
-	return selectIDCounts(ctx, ids, query, base.allArgs()...)
+	query := "SELECT root_id AS id, COUNT(DISTINCT media_id) AS count FROM (" + matches + ")"
+	var args []interface{}
+	if base = restricting(base); base != nil {
+		query += " WHERE media_id IN (" + base.toSQL(false) + ")"
+		args = base.allArgs()
+	}
+	query += " GROUP BY root_id"
+	return selectIDCounts(ctx, ids, query, args...)
 }
 
 // countPerformerMedia counts, per Character, the media linked to it or to any
@@ -87,7 +103,7 @@ INNER JOIN performers child ON child.parent_performer_id = parent.id
 SELECT d.root_id AS id, COUNT(DISTINCT j.` + mediaFK + `) AS count
 FROM performer_descendants d INNER JOIN ` + joinTable + ` j ON j.performer_id = d.id`
 	var args []interface{}
-	if base != nil {
+	if base = restricting(base); base != nil {
 		query += " WHERE j." + mediaFK + " IN (" + base.toSQL(false) + ")"
 		args = base.allArgs()
 	}
