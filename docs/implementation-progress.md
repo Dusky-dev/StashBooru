@@ -1,3 +1,16 @@
+## StashBooru 1.45.0: linked cache limits — 2026-12-12
+
+- Baseline: 1.44.0. Ports the cache-limit part of the stale release PR 466
+  (its settings moves landed in 1.40.0 via PR 465); conversion trials left out.
+- Server: with the main size off, POST /image/cache-budget saves each row as
+  that cache's own limit (`ownLimitUpdates`, `saveOwnCacheLimits`; an empty
+  Trash row is no limit, Trash in whole GiB).
+- UI: Trash and the converter/upscaler restore limits show and save their
+  Cache sizes row while the main size is on (`BudgetCacheSizeField`); off,
+  they keep their own limit with the link to Cache sizes. Trash save errors
+  now point to Settings › Tasks › Trash.
+- Checks: `TestPlanCacheBudget`, `TestOwnLimitUpdates`; `pnpm run validate`;
+  browser `settings-maintenance`, `conversion-review`, desktop+mobile.
 ## StashBooru 1.44.0: "Also on" in the Booru browser — 2026-12-12
 
 - Baseline: 1.43.0. Fourth step of the owner-approved Identities plan.
