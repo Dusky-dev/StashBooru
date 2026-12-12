@@ -8,7 +8,7 @@ import (
 	"github.com/stashapp/stash/internal/manager/config"
 )
 
-// List pages show counts for every card. Counting one Tag or Character at a
+// List pages show counts and related records for every card. Counting one Tag or Character at a
 // time compiles and runs a hierarchy query per card and field, so these
 // methods count a whole page in one statement. Each returns counts in ids
 // order and matches the single-id count for the same id.
@@ -130,4 +130,72 @@ func (qb *GalleryStore) CountByPerformerIDs(ctx context.Context, ids []int) ([]i
 		return nil, err
 	}
 	return countPerformerMedia(ctx, performersGalleriesTable, galleryIDColumn, base, ids)
+}
+
+// relatedIDs runs query, which selects (media_id, id) pairs in the wanted
+// order, for many media and groups the ids per media, in mediaIDs order.
+func relatedIDs(ctx context.Context, mediaIDs []int, query string) ([][]int, error) {
+	ret := make([][]int, len(mediaIDs))
+	if len(mediaIDs) == 0 {
+		return ret, nil
+	}
+	// A query may list the media ids more than once, as %[1]s.
+	lists := max(strings.Count(query, "%[1]s"), 1)
+	args := make([]interface{}, 0, len(mediaIDs)*lists)
+	for range lists {
+		for _, id := range mediaIDs {
+			args = append(args, id)
+		}
+	}
+	var rows []struct {
+		MediaID int `db:"media_id"`
+		ID      int `db:"id"`
+	}
+	if err := dbWrapper.Select(ctx, &rows, fmt.Sprintf(query, getInBinding(len(mediaIDs))), args...); err != nil {
+		return nil, err
+	}
+	byMedia := make(map[int][]int, len(rows))
+	for _, row := range rows {
+		byMedia[row.MediaID] = append(byMedia[row.MediaID], row.ID)
+	}
+	for i, id := range mediaIDs {
+		ret[i] = byMedia[id]
+	}
+	return ret, nil
+}
+
+// StackIDsByImageIDs returns each Image's stack id, if it is in one.
+func (s *VisualStackStore) StackIDsByImageIDs(ctx context.Context, imageIDs []int) ([][]int, error) {
+	return relatedIDs(ctx, imageIDs, "SELECT image_id AS media_id, stack_id AS id FROM visual_stack_members WHERE image_id IN %s")
+}
+
+// ArtistIDsByImageIDs returns each Image's Artist ids in FindByImageID order:
+// linked Artists by position, then the native Studio, without repeats.
+func (s *ImageArtistStore) ArtistIDsByImageIDs(ctx context.Context, imageIDs []int) ([][]int, error) {
+	ret, err := relatedIDs(ctx, imageIDs, `SELECT media_id, id FROM (
+  SELECT image_id AS media_id, studio_id AS id, 0 AS source, position, studio_id AS tie FROM images_artists WHERE image_id IN %[1]s
+  UNION ALL
+  SELECT id, studio_id, 1, 0, 0 FROM images WHERE studio_id IS NOT NULL AND id IN %[1]s
+) ORDER BY media_id, source, position, tie`)
+	if err != nil {
+		return nil, err
+	}
+	for i, ids := range ret {
+		ret[i] = uniqueArtistIDs(ids)
+	}
+	return ret, nil
+}
+
+// CopyrightIDsByImageIDs returns each Image's Copyright ids in FindByImageID
+// order.
+func (s *CopyrightStore) CopyrightIDsByImageIDs(ctx context.Context, imageIDs []int) ([][]int, error) {
+	return relatedIDs(ctx, imageIDs, `SELECT j.image_id AS media_id, c.id FROM copyrights c
+INNER JOIN images_copyrights j ON j.copyright_id = c.id WHERE j.image_id IN %s
+ORDER BY j.image_id, COALESCE(NULLIF(c.sort_name, ''), c.name) COLLATE NOCASE, c.id ASC`)
+}
+
+// PrimaryCopyrightIDsByImageIDs returns each Image's primary Copyright id, if
+// it has one.
+func (s *CopyrightStore) PrimaryCopyrightIDsByImageIDs(ctx context.Context, imageIDs []int) ([][]int, error) {
+	return relatedIDs(ctx, imageIDs, "SELECT image_id AS media_id, copyright_id AS id FROM image_primary_copyrights WHERE image_id IN %s")
 }

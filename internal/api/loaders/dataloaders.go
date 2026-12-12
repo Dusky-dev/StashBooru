@@ -22,6 +22,7 @@
 //go:generate go run github.com/vektah/dataloaden ScenePlayHistoryLoader int []time.Time
 //go:generate go run github.com/vektah/dataloaden SceneLastPlayedLoader int *time.Time
 //go:generate go run github.com/vektah/dataloaden CountLoader int int
+//go:generate go run github.com/vektah/dataloaden RelatedIDsLoader int []int
 package loaders
 
 import (
@@ -63,6 +64,12 @@ type Loaders struct {
 	ImageByID           *ImageLoader
 	ImageIDsByFileID    *FileIDsRelatedIDsLoader
 	ImageCustomFields   *CustomFieldsLoader
+	// Ids behind each Image card's stack, Artists and Copyrights. A nil
+	// loader means the store cannot batch; resolve one Image at a time.
+	ImageVisualStackIDs      *RelatedIDsLoader
+	ImageArtistIDs           *RelatedIDsLoader
+	ImageCopyrightIDs        *RelatedIDsLoader
+	ImagePrimaryCopyrightIDs *RelatedIDsLoader
 
 	PerformerByID         *PerformerLoader
 	PerformerCustomFields *CustomFieldsLoader
@@ -97,6 +104,7 @@ type Middleware struct {
 func (m Middleware) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
+		related := newImageRelatedIDs(m.Repository)
 		ldrs := Loaders{
 			SceneByID: &SceneLoader{
 				wait:     wait,
@@ -138,11 +146,15 @@ func (m Middleware) Middleware(next http.Handler) http.Handler {
 				maxBatch: maxBatch,
 				fetch:    m.fetchImageCustomFields(ctx),
 			},
-			TagImageCount:         m.countLoader(ctx, tagCounts(m.Repository.Image)),
-			TagSceneCount:         m.countLoader(ctx, tagCounts(m.Repository.Scene)),
-			PerformerSceneCount:   m.countLoader(ctx, performerCounts(m.Repository.Scene)),
-			PerformerImageCount:   m.countLoader(ctx, performerCounts(m.Repository.Image)),
-			PerformerGalleryCount: m.countLoader(ctx, performerCounts(m.Repository.Gallery)),
+			ImageVisualStackIDs:      m.relatedIDsLoader(ctx, related.stacks),
+			ImageArtistIDs:           m.relatedIDsLoader(ctx, related.artists),
+			ImageCopyrightIDs:        m.relatedIDsLoader(ctx, related.copyrights),
+			ImagePrimaryCopyrightIDs: m.relatedIDsLoader(ctx, related.primaryCopyrights),
+			TagImageCount:            m.countLoader(ctx, tagCounts(m.Repository.Image)),
+			TagSceneCount:            m.countLoader(ctx, tagCounts(m.Repository.Scene)),
+			PerformerSceneCount:      m.countLoader(ctx, performerCounts(m.Repository.Scene)),
+			PerformerImageCount:      m.countLoader(ctx, performerCounts(m.Repository.Image)),
+			PerformerGalleryCount:    m.countLoader(ctx, performerCounts(m.Repository.Gallery)),
 			PerformerByID: &PerformerLoader{
 				wait:     wait,
 				maxBatch: maxBatch,
@@ -260,8 +272,12 @@ func (m Middleware) Middleware(next http.Handler) http.Handler {
 	})
 }
 
+// From returns the request's loaders. Outside the HTTP middleware, as in
+// some tests, it returns empty Loaders, so optional batch loaders are nil and
+// their resolvers query one record at a time.
 func From(ctx context.Context) Loaders {
-	return ctx.Value(loadersCtxKey).(Loaders)
+	ldrs, _ := ctx.Value(loadersCtxKey).(Loaders)
+	return ldrs
 }
 
 func toErrorSlice(err error) []error {
@@ -403,8 +419,21 @@ func (m Middleware) fetchCopyrights(ctx context.Context) func(keys []int) ([]*mo
 	return func(keys []int) (ret []*models.Copyright, errs []error) {
 		err := m.Repository.WithDB(ctx, func(ctx context.Context) error {
 			var err error
-			ret, err = m.Repository.Copyright.FindMany(ctx, keys)
-			return err
+			found, err := m.Repository.Copyright.FindMany(ctx, keys)
+			if err != nil {
+				return err
+			}
+			// FindMany sorts by name and skips missing ids; a loader
+			// needs one result per key, in key order.
+			byID := make(map[int]*models.Copyright, len(found))
+			for _, c := range found {
+				byID[c.ID] = c
+			}
+			ret = make([]*models.Copyright, len(keys))
+			for i, key := range keys {
+				ret[i] = byID[key]
+			}
+			return nil
 		})
 		return ret, toErrorSlice(err)
 	}
@@ -649,6 +678,54 @@ func (m Middleware) countLoader(ctx context.Context, count batchCounter) *CountL
 			err := m.Repository.WithDB(ctx, func(ctx context.Context) error {
 				var err error
 				ret, err = count(ctx, keys)
+				return err
+			})
+			return ret, toErrorSlice(err)
+		},
+	}
+}
+
+type relatedIDsBatch func(ctx context.Context, ids []int) ([][]int, error)
+
+// imageRelatedIDs holds the stores' many-Image lookups. A store without one,
+// such as a test mock, leaves it nil.
+type imageRelatedIDs struct {
+	stacks, artists, copyrights, primaryCopyrights relatedIDsBatch
+}
+
+func newImageRelatedIDs(r models.Repository) imageRelatedIDs {
+	var ret imageRelatedIDs
+	if s, ok := r.VisualStack.(interface {
+		StackIDsByImageIDs(ctx context.Context, ids []int) ([][]int, error)
+	}); ok {
+		ret.stacks = s.StackIDsByImageIDs
+	}
+	if s, ok := r.ImageArtist.(interface {
+		ArtistIDsByImageIDs(ctx context.Context, ids []int) ([][]int, error)
+	}); ok {
+		ret.artists = s.ArtistIDsByImageIDs
+	}
+	if s, ok := r.Copyright.(interface {
+		CopyrightIDsByImageIDs(ctx context.Context, ids []int) ([][]int, error)
+		PrimaryCopyrightIDsByImageIDs(ctx context.Context, ids []int) ([][]int, error)
+	}); ok {
+		ret.copyrights = s.CopyrightIDsByImageIDs
+		ret.primaryCopyrights = s.PrimaryCopyrightIDsByImageIDs
+	}
+	return ret
+}
+
+func (m Middleware) relatedIDsLoader(ctx context.Context, fetch relatedIDsBatch) *RelatedIDsLoader {
+	if fetch == nil {
+		return nil
+	}
+	return &RelatedIDsLoader{
+		wait:     wait,
+		maxBatch: maxBatch,
+		fetch: func(keys []int) (ret [][]int, errs []error) {
+			err := m.Repository.WithDB(ctx, func(ctx context.Context) error {
+				var err error
+				ret, err = fetch(ctx, keys)
 				return err
 			})
 			return ret, toErrorSlice(err)

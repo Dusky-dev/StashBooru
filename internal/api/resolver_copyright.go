@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stashapp/stash/internal/api/loaders"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/utils"
 )
@@ -370,6 +371,23 @@ func (r *copyrightResolver) Performers(ctx context.Context, obj *models.Copyrigh
 }
 
 func (r *imageResolver) Copyrights(ctx context.Context, obj *models.Image) (ret []*models.Copyright, err error) {
+	if l := loaders.From(ctx).ImageCopyrightIDs; l != nil {
+		ids, err := l.Load(obj.ID)
+		if err != nil {
+			return nil, err
+		}
+		copyrights, errs := loaders.From(ctx).CopyrightByID.LoadAll(ids)
+		if err := firstError(errs); err != nil {
+			return nil, err
+		}
+		ret = make([]*models.Copyright, 0, len(copyrights))
+		for _, copyright := range copyrights {
+			if copyright != nil {
+				ret = append(ret, copyright)
+			}
+		}
+		return ret, nil
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = r.repository.Copyright.FindByImageID(ctx, obj.ID)
 		return err
