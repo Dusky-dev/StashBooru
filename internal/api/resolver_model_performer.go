@@ -198,6 +198,9 @@ func performerCriterion(performerID int) *models.MultiCriterionInput {
 }
 
 func (r *performerResolver) SceneCount(ctx context.Context, obj *models.Performer, filter *models.SceneFilterType) (ret int, err error) {
+	if l := loaders.From(ctx).PerformerSceneCount; filter == nil && l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		if filter == nil {
 			ret, err = r.repository.Scene.CountByPerformerID(ctx, obj.ID)
@@ -217,6 +220,9 @@ func (r *performerResolver) SceneCount(ctx context.Context, obj *models.Performe
 }
 
 func (r *performerResolver) ImageCount(ctx context.Context, obj *models.Performer, filter *models.ImageFilterType) (ret int, err error) {
+	if l := loaders.From(ctx).PerformerImageCount; filter == nil && l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		if filter == nil {
 			ret, err = image.CountByPerformerID(ctx, r.repository.Image, obj.ID)
@@ -236,6 +242,9 @@ func (r *performerResolver) ImageCount(ctx context.Context, obj *models.Performe
 }
 
 func (r *performerResolver) GalleryCount(ctx context.Context, obj *models.Performer, filter *models.GalleryFilterType) (ret int, err error) {
+	if l := loaders.From(ctx).PerformerGalleryCount; filter == nil && l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		if filter == nil {
 			ret, err = gallery.CountByPerformerID(ctx, r.repository.Gallery, obj.ID)
@@ -290,6 +299,13 @@ func (r *performerResolver) PerformerCount(ctx context.Context, obj *models.Perf
 }
 
 func (r *performerResolver) OCounter(ctx context.Context, obj *models.Performer) (ret *int, err error) {
+	if l := loaders.From(ctx).PerformerOCount; l != nil {
+		res, err := l.Load(obj.ID)
+		if err != nil {
+			return nil, err
+		}
+		return &res, nil
+	}
 	var res_scene int
 	var res_image int
 	var res int

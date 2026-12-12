@@ -299,7 +299,7 @@ func TestP08MigrationUpgrades95AndPreservesNativeRecords(t *testing.T) {
 	require.Error(t, database.Open(path))
 	migrator, err := sqlite.NewMigrator(database)
 	require.NoError(t, err)
-	require.Equal(t, uint(106), migrator.RequiredSchemaVersion())
+	require.Equal(t, uint(107), migrator.RequiredSchemaVersion())
 	require.NoError(t, migrator.RunMigration(context.Background(), 96))
 	require.NoError(t, migrator.RunMigration(context.Background(), 97))
 	require.NoError(t, migrator.RunMigration(context.Background(), 98))
@@ -311,6 +311,7 @@ func TestP08MigrationUpgrades95AndPreservesNativeRecords(t *testing.T) {
 	require.NoError(t, migrator.RunMigration(context.Background(), 104))
 	require.NoError(t, migrator.RunMigration(context.Background(), 105))
 	require.NoError(t, migrator.RunMigration(context.Background(), 106))
+	require.NoError(t, migrator.RunMigration(context.Background(), 107))
 	migrator.Close()
 	require.NoError(t, database.Open(path))
 	defer database.Close()
@@ -519,4 +520,30 @@ func TestP08PHashVariantMatchStillShowsRepresentative(t *testing.T) {
 		require.Equal(t, []int{1}, result.IDs, "a matching variant must show its representative even if the reference itself is excluded")
 		return nil
 	}))
+}
+
+func TestP08CollapseWithoutStacksMatchesPlainListing(t *testing.T) {
+	r := p07Fixture(t)
+	collapse, plain := true, false
+	sort := "id"
+	direction := models.SortDirectionEnumAsc
+	images := func(c *bool) []int {
+		var ids []int
+		require.NoError(t, r.WithReadTxn(context.Background(), func(ctx context.Context) error {
+			result, err := r.Image.Query(ctx, models.ImageQueryOptions{
+				QueryOptions: models.QueryOptions{FindFilter: &models.FindFilterType{Sort: &sort, Direction: &direction}, Count: true},
+				ImageFilter:  &models.ImageFilterType{CollapseStacks: c},
+			})
+			ids = result.IDs
+			return err
+		}))
+		return ids
+	}
+	require.NotEmpty(t, images(&plain))
+	require.Equal(t, images(&plain), images(&collapse))
+	mediaSort := "created_at"
+	all := p07Query(t, r, &models.MediaFilterType{CollapseStacks: &collapse}, &models.FindFilterType{Sort: &mediaSort, Direction: &direction})
+	none := p07Query(t, r, &models.MediaFilterType{CollapseStacks: &plain}, &models.FindFilterType{Sort: &mediaSort, Direction: &direction})
+	require.Equal(t, p07Keys(none), p07Keys(all))
+	require.Equal(t, none.Count, all.Count)
 }

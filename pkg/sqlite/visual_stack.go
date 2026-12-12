@@ -16,6 +16,20 @@ const maxVisualStackMembers = 200
 
 type VisualStackStore struct{ files models.FileReader }
 
+// visualStackMembersExist reports whether any visual stack has a member in
+// column ("image_id" or "scene_id"), or any member at all when column is
+// empty. Without members, collapsing stacks cannot change a result, so list
+// queries skip the collapse SQL, which costs as much as the listing itself.
+func visualStackMembersExist(ctx context.Context, column string) (bool, error) {
+	query := "SELECT EXISTS(SELECT 1 FROM visual_stack_members)"
+	if column != "" {
+		query = "SELECT EXISTS(SELECT 1 FROM visual_stack_members WHERE " + column + " IS NOT NULL)"
+	}
+	var exists bool
+	err := dbWrapper.Get(ctx, &exists, query)
+	return exists, err
+}
+
 func stackMediaColumn(ref models.MediaReference) (string, string, error) {
 	if !ref.Kind.IsValid() || ref.ID < 1 {
 		return "", "", fmt.Errorf("invalid media reference")
