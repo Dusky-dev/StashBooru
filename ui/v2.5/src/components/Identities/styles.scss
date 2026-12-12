@@ -85,6 +85,36 @@
     }
   }
 
+  // Find on another site: matching names, then a few posts to check.
+  .identity-find-names > div {
+    margin-bottom: 0.25rem;
+  }
+
+  .identity-find-posts {
+    display: grid;
+    gap: 0.5rem;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    li {
+      align-items: center;
+      aspect-ratio: 1;
+      background: #30404d;
+      border-radius: 0.25rem;
+      display: flex;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    img {
+      height: 100%;
+      object-fit: cover;
+      width: 100%;
+    }
+  }
+
   .identity-more-help {
     max-width: 20rem;
     white-space: normal;

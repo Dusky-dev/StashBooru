@@ -1,3 +1,16 @@
+## StashBooru 1.42.0: Find an artist on another site — 2026-12-12
+
+- Baseline: 1.41.0 (#467). Second step of the owner-approved Identities plan.
+- UI: `IdentityFindOnSite` replaces the exact-text "Add source name" form in
+  `IdentityConnectionsDialog` (record mode). Site, then any name (prefilled
+  with the record's); Pawchive/Kemono artists use `booru-browser/creators`
+  (`creator:service:id`), others `booru-browser/autocomplete` (this kind
+  first, plain tags after, "Use exactly"). Picking shows six posts from
+  `booru-browser/search`; Link runs `observe` then `link`. A note shows when
+  the site is already linked (one per site is advised, not enforced).
+- Checks: `tsc`, Biome, stylelint; browser `identities` (Link a site with
+  Gelbooru suggestions and the Pawchive creator, held write), desktop+mobile.
+- Not verified: live provider directories and autocomplete.
 ## StashBooru 1.41.0: Identities starts from your artists — 2026-12-12
 
 - Baseline: `develop` `170102a` (1.40.0). Owner: "to connect… shows me artists

@@ -137,6 +137,35 @@ try {
         ]),
       })
     );
+    // Finding an artist on another site: the archive's creator directory,
+    // tag autocomplete elsewhere, and a few posts to check.
+    const searches = [];
+    await page.route("**/booru-browser/creators?*", (route) =>
+      reply(route, {
+        creators: [{ id: "49481727", name: "Waligner", service: "patreon" }],
+        page: 1,
+        hasMore: false,
+      })
+    );
+    await page.route("**/booru-browser/autocomplete?*", (route) =>
+      reply(route, {
+        suggestions: [
+          { name: "lowres", category: "general", count: 900 },
+          { name: "wal_draws", category: "artist", count: 12 },
+        ],
+        mode: "live",
+      })
+    );
+    await page.route("**/booru-browser/search?*", (route) => {
+      searches.push(new URL(route.request().url()).searchParams.get("q"));
+      return reply(route, {
+        sourceID: "pawchive",
+        posts: [{ id: "p1", sourceID: "pawchive", postURL: "", tags: [] }],
+        page: 1,
+        limit: 6,
+        hasMore: false,
+      });
+    });
     await page.route("**/booru-browser/sources", (route) =>
       reply(route, [
         {
@@ -366,7 +395,7 @@ try {
       .click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Add source name", exact: true })
+      .getByRole("button", { name: "Link a site", exact: true })
       .waitFor();
     await page
       .getByRole("dialog")
@@ -557,37 +586,45 @@ try {
     rows[2].entityName = "";
     await page.getByRole("button", { name: "Manage connections" }).click();
     await connections
-      .getByRole("button", { name: "Add source name", exact: true })
+      .getByRole("button", { name: "Link a site", exact: true })
       .click();
-    await connections
-      .getByLabel("Site", { exact: true })
-      .selectOption("pawchive");
-    // Artist account-key sites never match a plain name, so no shortcut there.
-    const useName = connections.getByRole("button", {
-      name: "Use “Waligner”",
-      exact: true,
-    });
-    assert.equal(await useName.count(), 0);
-    // The profile's own name can be added without retyping it on tag sites.
-    const sourceName = connections.getByLabel(
-      "Exact provider tag or creator expression"
-    );
+    // Tag sites suggest names of this kind (plain tags too), whatever the
+    // profile is called, and note a site that is already linked.
     await connections
       .getByLabel("Site", { exact: true })
       .selectOption("gelbooru");
-    await useName.click();
-    assert.equal(await sourceName.inputValue(), "Waligner");
+    const findName = connections.getByLabel("Their name on Gelbooru");
+    assert.equal(await findName.inputValue(), "Waligner");
+    await findName.fill("wal");
+    await connections
+      .getByRole("button", { name: "wal draws", exact: true })
+      .waitFor();
+    await connections
+      .getByText("Already linked on Gelbooru as waligner.", { exact: false })
+      .waitFor();
+    assert.equal(
+      await connections.getByRole("button", { name: "lowres" }).count(),
+      1,
+      "plain tags are offered after artist names"
+    );
+    // The archive's directory finds the creator account by name; a few of
+    // its posts are shown before anything is linked.
     await connections
       .getByLabel("Site", { exact: true })
       .selectOption("pawchive");
-    assert.equal(await useName.count(), 0);
-    await sourceName.fill("creator:patreon:49481727");
+    await connections.getByLabel("Their name on Pawchive").fill("Waligner");
+    await connections
+      .getByRole("button", { name: "Waligner", exact: true })
+      .click();
+    await connections.getByRole("list", { name: "Posts" }).waitFor();
+    assert.equal(searches.at(-1), "creator:patreon:49481727");
+    assert.equal(rows[2].entityID, 0, "choosing a name links nothing");
     holdObserve = true;
     const heldObservation = new Promise((resolve) => {
       observed = resolve;
     });
     await connections
-      .getByRole("button", { name: "Review connection", exact: true })
+      .getByRole("button", { name: "Link Waligner to Waligner", exact: true })
       .click();
     await heldObservation;
     assert.equal(
@@ -597,17 +634,6 @@ try {
         .isDisabled(),
       true
     );
-    assert.equal(
-      await connections
-        .getByRole("button", { name: "Cancel adding source name", exact: true })
-        .isDisabled(),
-      true
-    );
-    assert.equal(
-      await connections.count(),
-      1,
-      "Write dialog exists before Escape"
-    );
     await page.keyboard.press("Escape");
     assert.equal(
       await connections.count(),
@@ -615,17 +641,6 @@ try {
       "A submitted write cannot be closed mid-flight"
     );
     releaseObserve();
-    await connections
-      .getByRole("button", { name: "Connect to Waligner", exact: true })
-      .waitFor();
-    assert.equal(
-      rows[2].entityID,
-      0,
-      "Observation does not connect automatically"
-    );
-    await connections
-      .getByRole("button", { name: "Connect to Waligner", exact: true })
-      .click();
     await connections
       .getByText("Connected to Waligner.", { exact: true })
       .waitFor();
