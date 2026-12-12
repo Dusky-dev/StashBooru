@@ -2178,9 +2178,15 @@ export default function BooruBrowser() {
   const unsupportedRating =
     !!active.favorites ||
     selected.some((id) =>
-      ["shimmie", "pixiv", "pawchive", "kemono", "twitter", "nitter"].includes(
-        sources?.find((source) => source.id === id)?.engine ?? ""
-      )
+      [
+        "shimmie",
+        "pixiv",
+        "pawchive",
+        "kemono",
+        "twitter",
+        "nitter",
+        "xweb",
+      ].includes(sources?.find((source) => source.id === id)?.engine ?? "")
     );
   function searchTag(name: string, mode: "add" | "replace" = "replace") {
     const value =
@@ -2592,6 +2598,7 @@ export default function BooruBrowser() {
                       "kemono",
                       "twitter",
                       "nitter",
+                      "xweb",
                     ].includes(selectedSource?.engine ?? ""),
                 },
                 {
@@ -2606,6 +2613,7 @@ export default function BooruBrowser() {
                       "kemono",
                       "twitter",
                       "nitter",
+                      "xweb",
                     ].includes(selectedSource?.engine ?? ""),
                 },
                 {
@@ -2620,6 +2628,7 @@ export default function BooruBrowser() {
                       "kemono",
                       "twitter",
                       "nitter",
+                      "xweb",
                     ].includes(selectedSource?.engine ?? ""),
                 },
                 {
@@ -2634,6 +2643,7 @@ export default function BooruBrowser() {
                       "kemono",
                       "twitter",
                       "nitter",
+                      "xweb",
                     ].includes(selectedSource?.engine ?? ""),
                 },
                 {

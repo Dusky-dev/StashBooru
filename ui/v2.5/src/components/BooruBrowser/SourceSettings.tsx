@@ -44,6 +44,9 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
   const nitterEnabled =
     useConfigurationContextOptional()?.configuration?.ui
       ?.nitterSourceEnabled === true;
+  const xCookiesEnabled =
+    useConfigurationContextOptional()?.configuration?.ui?.xCookiesEnabled ===
+    true;
   const [settings, setSettings] = useState<SettingsResponse>();
   const [draft, setDraft] = useState<SourceSetting>();
   const [hosts, setHosts] = useState("");
@@ -321,6 +324,13 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
                           })}
                         </option>
                       )}
+                      {(xCookiesEnabled || draft.engine === "xweb") && (
+                        <option value="xweb">
+                          {intl.formatMessage({
+                            id: "booru_browser.source_engine_xweb",
+                          })}
+                        </option>
+                      )}
                       <option value="pawchive">Pawchive</option>
                       <option value="kemono">Kemono</option>
                     </Form.Control>
@@ -385,6 +395,13 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
                   </p>
                 ) : (
                   <>
+                    {draft.engine === "xweb" && (
+                      <Alert variant="warning">
+                        {intl.formatMessage({
+                          id: "booru_browser.xweb_warning",
+                        })}
+                      </Alert>
+                    )}
                     <div className="booru-settings-fields">
                       {(draft.engine === "danbooru" ||
                         draft.engine === "e621") && (
@@ -425,11 +442,15 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
                         <Form.Label>
                           {draft.engine === "pixiv"
                             ? "Pixiv OAuth access token"
-                            : draft.engine === "twitter"
-                              ? "X API bearer token (optional for single posts)"
-                              : draft.engine === "pawchive"
-                                ? "File-host session cookie value (optional)"
-                                : "API key"}
+                            : draft.engine === "xweb"
+                              ? intl.formatMessage({
+                                  id: "booru_browser.xweb_key_label",
+                                })
+                              : draft.engine === "twitter"
+                                ? "X API bearer token (optional for single posts)"
+                                : draft.engine === "pawchive"
+                                  ? "File-host session cookie value (optional)"
+                                  : "API key"}
                         </Form.Label>
                         <Form.Control
                           className="text-input"
@@ -445,6 +466,10 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
                           }
                         />
                         <Form.Text muted>
+                          {draft.engine === "xweb" &&
+                            `${intl.formatMessage({
+                              id: "booru_browser.xweb_key_help",
+                            })} `}
                           Saved keys are never returned. Changing the URL
                           requires re-entering or removing the key.
                         </Form.Text>

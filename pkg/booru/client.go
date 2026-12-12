@@ -111,6 +111,7 @@ type Client struct {
 	rule34CategoryMu    sync.Mutex
 	rule34CategoryCache map[string]rule34CategoryEntry
 	twitter             twitterCursors
+	xweb                xwebState
 }
 
 func NewClient() *Client {
@@ -228,6 +229,9 @@ func (c *Client) SearchFiltered(ctx context.Context, source Source, query string
 	}
 	if source.isRule34() && (source.APIKey == "" || source.UserID == "") {
 		return Result{}, &Error{Code: "authentication", Message: "Rule34.xxx requires an API key and user ID. Sign in at rule34.xxx, open Account > Options > API Access Credentials, generate a key if needed, then save both values in Booru Settings > Sources."}
+	}
+	if source.Engine == "xweb" {
+		return c.searchXWeb(ctx, source, query, page, limit, options)
 	}
 	if source.Engine == "nitter" {
 		return c.searchNitter(ctx, source, query, page, limit, options)
@@ -362,6 +366,7 @@ func (c *Client) fetchProviderResponse(ctx context.Context, source Source, req *
 			}
 			gate.retryUntil = time.Now().Add(time.Duration(failure.RetryAfter) * time.Second)
 		}
+		failure.status = response.StatusCode
 		if source.Engine == "twitter" {
 			// X explains refusals (credits, enrolment, IP allowlist) only in
 			// its problem body; keep that for the source's error message.

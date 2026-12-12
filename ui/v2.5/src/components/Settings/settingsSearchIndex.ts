@@ -66,6 +66,12 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
   },
   {
     tab: "experimental",
+    label: "X login cookies source",
+    anchor: "experimental-xweb",
+    keywords: "twitter x cookies auth_token ct0 booru source login",
+  },
+  {
+    tab: "experimental",
     label: "Stacking",
     anchor: "experimental-stacking",
     keywords: "stacks visual stack group similar duplicates variants",

@@ -269,6 +269,7 @@
         "more_like_this": "More like this",
         "nitter_source": "Nitter source",
         "stacking": "Stacking",
+        "x_login_cookies_source": "X login cookies source",
         "video_overlap_containment": "Video overlap / containment",
         "media_uploads": "Media uploads",
         "opt_in_thumbnail_compression": "Opt-in thumbnail compression",
@@ -2327,6 +2328,16 @@
     "source_engine_twitter": "X (Twitter) API v2 (experimental)",
     "source_engine_nitter": "Nitter server (experimental)",
     "nitter_help": "Enter the address of a Nitter server you run or trust, with RSS turned on. Public Nitter servers shut down in 2026, and a Nitter server needs its own X accounts to work. Pictures load from X's image servers, and single posts from X's public embed data or FxTwitter.",
+    "source_engine_xweb": "X with your login cookies (experimental)",
+    "xweb_warning": "Unofficial: this signs in to X as you, the way X's own web app does. X may lock or suspend an account it catches doing this, so use a spare account. It stops working whenever X changes its web app, until StashBooru is updated. Anyone with these cookies controls the account; StashBooru stores them like other API keys and sends them only to x.com.",
+    "xweb_key_label": "X login cookies: auth_token=…; ct0=…",
+    "xweb_key_help": "In a browser signed in to X, open the developer tools, find the x.com cookies, and copy the auth_token and ct0 values. Site URL must be https://x.com.",
+    "xweb_experimental": {
+      "title": "X login cookies source",
+      "description": "Browse X accounts and searches for free using your own X login cookies. Unofficial and off by default: X may lock or suspend the account.",
+      "enable": "Offer X login cookies in Booru source settings",
+      "enable_help": "Adds an X login cookies option to the API engine list. Use a spare X account: X can lock or suspend accounts it sees using this, and it breaks whenever X changes its web app. While off, sources you already saved keep working."
+    },
     "nitter_experimental": {
       "title": "Nitter source",
       "description": "Browse X accounts and searches through a Nitter server instead of the paid X API. Off by default while experimental.",

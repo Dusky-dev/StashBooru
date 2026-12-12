@@ -72,6 +72,33 @@ function SettingsNitter() {
   );
 }
 
+// The X login cookies engine in Booru source settings: off by default, with
+// the account risk spelled out; saved sources keep working while off.
+function SettingsXCookies() {
+  const intl = useIntl();
+  const { ui, saveUI, loading } = useSettings();
+  return (
+    <SettingsDisclosure
+      id="experimental-xweb"
+      title={intl.formatMessage({
+        id: "booru_browser.xweb_experimental.title",
+      })}
+      description={intl.formatMessage({
+        id: "booru_browser.xweb_experimental.description",
+      })}
+    >
+      <BooleanSetting
+        id="experimental-xweb-enabled"
+        headingID="booru_browser.xweb_experimental.enable"
+        subHeadingID="booru_browser.xweb_experimental.enable_help"
+        checked={ui.xCookiesEnabled ?? false}
+        disabled={loading}
+        onChange={(value) => saveUI({ xCookiesEnabled: value })}
+      />
+    </SettingsDisclosure>
+  );
+}
+
 // The Stacking tab on the Duplicates page: off by default; it only groups
 // Images into stacks and never deletes or merges.
 function SettingsStacking() {
@@ -264,6 +291,7 @@ export function SettingsExperimentalPanel() {
       <SettingsFollowing />
       <SettingsMoreLikeThis />
       <SettingsNitter />
+      <SettingsXCookies />
       <SettingsStacking />
       <SettingsPixai />
       <SettingsMaskRestoration />

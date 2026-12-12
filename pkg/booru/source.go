@@ -110,7 +110,7 @@ func (s Source) Validate() error {
 	if !sourceID.MatchString(s.ID) || strings.TrimSpace(s.Name) == "" || len(s.Name) > 120 {
 		return fmt.Errorf("invalid source ID or name")
 	}
-	if !slices.Contains([]string{"danbooru", "gelbooru", "moebooru", "e621", "philomena", "shimmie", "pixiv", "pawchive", "kemono", "twitter", "nitter"}, s.Engine) {
+	if !slices.Contains([]string{"danbooru", "gelbooru", "moebooru", "e621", "philomena", "shimmie", "pixiv", "pawchive", "kemono", "twitter", "nitter", "xweb"}, s.Engine) {
 		return fmt.Errorf("unsupported API engine")
 	}
 	if err := validateBlacklistTags(s.BlacklistTags); err != nil {
@@ -139,8 +139,16 @@ func (s Source) Validate() error {
 	if slices.Contains([]string{"shimmie", "kemono", "nitter"}, s.Engine) && (s.APIKey != "" || s.Login != "" || s.UserID != "") {
 		return fmt.Errorf("this engine supports anonymous API access only")
 	}
-	if slices.Contains([]string{"pixiv", "pawchive", "twitter"}, s.Engine) && s.Login != "" {
+	if slices.Contains([]string{"pixiv", "pawchive", "twitter", "xweb"}, s.Engine) && s.Login != "" {
 		return fmt.Errorf("this engine does not use a login field")
+	}
+	if s.Engine == "xweb" {
+		if u.Hostname() != "x.com" {
+			return fmt.Errorf("the X login cookies engine uses https://x.com")
+		}
+		if _, _, ok := xwebCookies(s.APIKey); s.APIKey != "" && !ok {
+			return fmt.Errorf("enter the auth_token and ct0 cookies as auth_token=…; ct0=…")
+		}
 	}
 	if s.Engine == "pawchive" && s.APIKey != "" && (&http.Cookie{Name: "session", Value: s.APIKey}).Valid() != nil {
 		return fmt.Errorf("enter only the session cookie value")
@@ -212,6 +220,9 @@ func (s Source) Public() PublicSource {
 	case "nitter":
 		help = "Experimental. @handle for an account's posts with images or videos, id:123 or a pasted post link for one post, or words to search. Reads the RSS feeds of the Nitter server in Site URL; videos load with id:123."
 		auth = "No key. Uses the Nitter server in Site URL, which needs its own X accounts; public Nitter servers shut down in 2026. Single posts come from X's public embed data or FxTwitter."
+	case "xweb":
+		help = "Experimental. @handle for an account's media, id:123 or a pasted post link for one post, or words for a Latest search. Uses X's own web app requests with your login cookies."
+		auth = "Your X auth_token and ct0 cookies in API key (auth_token=…; ct0=…), copied from a browser signed in to X. Unofficial: X may lock or suspend the account, so use a spare one. It breaks whenever X changes its web app. Cookies go only to x.com."
 	case "pawchive":
 		help = "Search Pawchive posts with at least three characters using native q= search, or * for recent posts; Find an artist browses a creator. Append keywords after creator:service:id to search that creator's posts only. Pawchive may rate limit API access and some deployments may ignore q filters. StashBooru caches repeated global searches briefly and links to the site when an API request fails."
 		auth = "Public API; site access restrictions apply. Optional file-host session cookie value in API key."
@@ -276,7 +287,7 @@ func (s Source) mediaURL(raw string) string {
 	}
 	host := strings.ToLower(u.Hostname())
 	hosts := append([]string{base.Hostname()}, s.MediaHosts...)
-	if s.Engine == "nitter" {
+	if s.Engine == "nitter" || s.Engine == "xweb" {
 		// Nitter pictures are rewritten to their twimg.com originals.
 		hosts = append(hosts, "twimg.com")
 	}
