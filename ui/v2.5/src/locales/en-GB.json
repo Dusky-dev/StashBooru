@@ -1730,15 +1730,19 @@
     "resize": "Resize details panel",
     "customize": {
       "button": "Customize details",
-      "help": "Remove (×) or bring back (eye) any part of the details. Drag the panel's edge to resize it.",
+      "help": "Remove (×) or bring back (eye) any part of the details. Move parts with the arrows or by dragging them. Drag the panel's edge to resize it.",
       "remove": "Remove {item}",
       "restore": "Bring back {item}",
       "reset": "{count, plural, =0 {Nothing removed} one {Bring back # removed item} other {Bring back # removed items}}",
+      "reset_order": "Reset to default position",
+      "move_up": "Move {item} up",
+      "move_down": "Move {item} down",
       "done": "Done",
       "items": {
         "summary": "Date and file summary",
         "toolbar": "Rating and actions",
-        "sources": "Association sources"
+        "sources": "Association sources",
+        "file_info": "File info"
       }
     },
     "filename_tokens": {

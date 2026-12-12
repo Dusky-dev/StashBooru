@@ -1,3 +1,15 @@
+## StashBooru 1.47.0: rearrange the Image details panel — 2026-12-12
+
+- Baseline: 1.45.0 (1.46.0 is the upscaling switch, PR 475).
+- UI: `DetailsGroup` (ImageDetailsCustomize.tsx) renders parts in the user's
+  order; groups `header` (title, summary, rating row), `details` (Booru parts
+  via `useBooruSections`, galleries … More like this, File info) and `file`
+  (file info rows). Move arrows skip parts with nothing to show; drag works
+  within a group. Order in localStorage `stashbooru.imageDetails.order`;
+  `arrangeDetails` (detailsOrder.ts) places parts the user never moved after
+  their default neighbour. Reset to default position clears it.
+- Checks: `tests/imageDetailsOrder.test.ts`; browser `image-details-panel`.
+
 ## StashBooru 1.45.0: linked cache limits — 2026-12-12
 
 - Baseline: 1.44.1. Ports the cache-limit part of the stale release PR 466
