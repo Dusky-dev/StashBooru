@@ -102,6 +102,11 @@ func handleImageUpscaleRestorePost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// Replacing is a new upscale; every other action works on existing
+	// backups and stays available while the switch is off.
+	if request.Action == "replace" && rejectWhenUpscalingDisabled(w) {
+		return
+	}
 	mgr := manager.GetInstance()
 	if request.Action == "cancel" {
 		if !upscalingRestoreJobs.cancel(request.JobID, request.JobBatch, mgr.JobManager.CancelJob) {

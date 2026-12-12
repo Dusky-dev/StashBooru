@@ -299,8 +299,26 @@ async function check(viewport, label) {
     name: "Mask restoration…",
     exact: true,
   });
+  // Experimental Upscaling: a new library has it off, so Operations offers
+  // no upscale until its switch is on.
+  const upscale = page.getByRole("button", { name: "Upscale image…" });
   await page.locator("#operation-menu").click();
-  await page.getByRole("button", { name: "Upscale image…" }).waitFor();
+  await page.getByRole("button", { name: "Convert media…" }).waitFor();
+  assert.equal(await upscale.count(), 0);
+  assert.equal(await restoration.count(), 0);
+  await page.keyboard.press("Escape");
+  const refused = await page.request.post(url + "/image/upscale", {
+    data: {},
+  });
+  assert.equal(refused.status(), 403);
+  await call(
+    page,
+    url,
+    'mutation { configureUISetting(key: "upscalingEnabled", value: true) }'
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator("#operation-menu").click();
+  await upscale.waitFor();
   assert.equal(await restoration.count(), 0);
   await page.keyboard.press("Escape");
   await call(

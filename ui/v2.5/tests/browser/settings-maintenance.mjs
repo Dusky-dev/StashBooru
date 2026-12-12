@@ -109,13 +109,29 @@ async function showUpscaling(page) {
   const turnOn = page
     .locator(".tab-pane.active")
     .getByRole("button", { name: "Turn on Advanced mode", exact: true });
-  const scale = page.locator("#upscaling-default-scale");
+  const enabled = page.locator("#experimental-upscaling-enabled");
   await Promise.race([
     turnOn.waitFor().catch(() => {}),
-    scale.waitFor().catch(() => {}),
+    enabled.waitFor().catch(() => {}),
   ]);
   if (await turnOn.isVisible()) await turnOn.click();
-  await scale.waitFor();
+  await enableUpscaling(page);
+}
+// A new library has upscaling off: only the switch shows, and turning it on
+// brings back the worker paths and defaults.
+async function enableUpscaling(page) {
+  const enabled = page.locator("#experimental-upscaling-enabled");
+  await enabled.waitFor();
+  if (!(await enabled.isChecked())) {
+    assert.equal(await page.locator("#upscaling-default-scale").count(), 0);
+    // Original backups stay restorable while upscaling is off.
+    await page
+      .locator("#experimental-upscaling-restore")
+      .getByText("2 original backups", { exact: true })
+      .waitFor();
+    await enabled.check({ force: true });
+  }
+  await page.locator("#upscaling-default-scale").waitFor();
 }
 // Open Experimental › Upscaling unless it is already open.
 async function openUpscaling(page) {
@@ -123,7 +139,7 @@ async function openUpscaling(page) {
   await group.waitFor({ state: "attached" });
   if (!(await group.evaluate((d) => d.open)))
     await group.locator(":scope > summary").click();
-  await page.locator("#upscaling-default-scale").waitFor();
+  await enableUpscaling(page);
 }
 async function openSettingsGroups(page) {
   const closed = page.locator(
@@ -779,6 +795,8 @@ try {
         data = status;
       } else if (/\/(index|download|pixai\/install)$/.test(url.pathname))
         data = { jobID: 71 };
+      else if (url.pathname.endsWith("/upscale-restore"))
+        data = { historyTotal: 2 };
       else if (url.pathname.endsWith("/upscaler-config")) {
         if (failLocal) {
           await route.fulfill({ status: 503, body: "Local setup unavailable" });
