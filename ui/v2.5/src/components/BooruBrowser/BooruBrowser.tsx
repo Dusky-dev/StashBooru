@@ -6,6 +6,7 @@ import {
 import { MarkSeenOnViewSwitch } from "../Following/FollowScheduleSettings";
 import { useFollowingEnabled } from "../Following/enabled";
 import { IdentityLink } from "../Identities/identity";
+import { IdentityAlsoOn } from "../Identities/IdentityAlsoOn";
 import {
   Fragment,
   type ReactNode,
@@ -1715,6 +1716,7 @@ function SourceResults({
       )}
       {result && (
         <>
+          <IdentityAlsoOn source={source} query={query} />
           {result.searchNotice && (
             <Alert variant="info">{result.searchNotice}</Alert>
           )}

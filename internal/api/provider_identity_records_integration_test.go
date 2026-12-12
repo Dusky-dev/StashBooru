@@ -104,3 +104,36 @@ func TestProviderIdentitySplitRecordsMatchAccountDisplayName(t *testing.T) {
 		return nil
 	}))
 }
+
+// Searching a linked name lists the record's names on the other sites.
+func TestProviderIdentityAlsoListsOtherSites(t *testing.T) {
+	rs, db, _ := identityTestRoutes(t)
+	defer db.Close()
+	dan, gel := booru.Defaults()[0], booru.Defaults()[2]
+	a := identityTestObserve(t, rs, dan, "artist", "waligner")
+	created := identityTestDecide(t, rs, "create", "artist", []models.IdentityDecision{{ID: a.ID, Version: a.Version}}, "Waligner", 200)[0]
+	b := identityTestObserve(t, rs, gel, "artist", "totally_different")
+	identityTestDecide(t, rs, "link", "artist", []models.IdentityDecision{{ID: b.ID, Version: b.Version, EntityID: created.EntityID}}, "", 200)
+	identityTestObserve(t, rs, dan, "artist", "stranger")
+
+	also := func(source booru.Source, q string) []identityAlso {
+		t.Helper()
+		w := httptest.NewRecorder()
+		values := url.Values{"source": {source.ID}, "instance": {source.Instance()}, "q": {q}}
+		rs.IdentityAlso(w, httptest.NewRequest("GET", "/identities/also?"+values.Encode(), nil))
+		require.Equal(t, 200, w.Code, w.Body.String())
+		var page struct {
+			Items []identityAlso `json:"items"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+		return page.Items
+	}
+	items := also(dan, "waligner rating:safe -stranger")
+	require.Len(t, items, 1)
+	require.Equal(t, "Waligner", items[0].EntityName)
+	require.Len(t, items[0].Links, 1)
+	require.Equal(t, "totally_different", items[0].Links[0].Target)
+	require.Equal(t, gel.Instance(), items[0].Links[0].Instance)
+	require.Empty(t, also(dan, "stranger"), "unlinked names offer nothing")
+	require.Equal(t, "waligner", also(gel, "totally_different")[0].Links[0].Target)
+}

@@ -224,6 +224,21 @@ try {
           : q.get("kind") === "character"
             ? "Character A"
             : "Waligner";
+      if (endpoint === "also")
+        return reply(route, {
+          items:
+            q.get("q") === "waligner_(artist)" && q.get("instance") === "gel"
+              ? [
+                  {
+                    kind: "artist",
+                    target: "waligner_(artist)",
+                    entityID: 7,
+                    entityName: "Waligner",
+                    links: [{ ...rows[2], entityID: 7 }],
+                  },
+                ]
+              : [],
+        });
       if (endpoint === "split")
         return reply(route, {
           items:
@@ -892,6 +907,22 @@ try {
       await page.reload();
       assert.equal(page.url(), retainedURL);
     }
+    // Searching a linked name shows where else the artist is linked.
+    await page.goto(`${origin}${prefix}/booru?q=waligner_(artist)`);
+    const alsoOn = page.getByRole("note");
+    await alsoOn.getByText("is also on", { exact: false }).waitFor();
+    assert.equal(
+      new URL(
+        await alsoOn
+          .getByRole("link", { name: "Pawchive as Waligner" })
+          .getAttribute("href"),
+        origin
+      ).search,
+      "?source=pawchive&q=creator%3Apatreon%3A49481727"
+    );
+    await page.goto(`${origin}${prefix}/booru?q=stranger`);
+    await page.getByRole("button", { name: "Provider tag" }).waitFor();
+    assert.equal(await page.getByRole("note").count(), 0);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
