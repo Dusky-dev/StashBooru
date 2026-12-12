@@ -194,7 +194,8 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     tab: "experimental",
     label: "Upscaling",
     anchor: "media-upscaling",
-    keywords: "waifu2x seedvr2 video image restoration",
+    keywords:
+      "waifu2x seedvr2 video image restoration enable disable turn off hide upscale",
   },
   {
     tab: "tasks",

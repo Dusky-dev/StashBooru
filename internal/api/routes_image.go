@@ -38,6 +38,7 @@ func (rs imageRoutes) Routes() chi.Router {
 	} else {
 		applyMediaUpscalingConfig(config)
 	}
+	resolveUpscalingDefault()
 
 	r := chi.NewRouter()
 	r.Get("/thumbnail-compression", rs.ThumbnailCompressionStatus)

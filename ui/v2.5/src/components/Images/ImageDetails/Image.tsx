@@ -61,7 +61,10 @@ import { goBackOrReplace } from "src/utils/history";
 import { FormattedDate } from "src/components/Shared/Date";
 import { GenerateDialog } from "src/components/Dialogs/GenerateDialog";
 import { MediaConversionDialog } from "src/components/Shared/MediaConversionDialog";
-import { useMaskRestorationEnabled } from "src/components/Tagging/experimentalTagging";
+import {
+  useMaskRestorationEnabled,
+  useUpscalingEnabled,
+} from "src/components/Tagging/experimentalTagging";
 import { ImageRestorationDialog } from "src/components/Shared/ImageRestorationDialog";
 import { MediaUpscalingDialog } from "src/components/Shared/MediaUpscalingDialog";
 
@@ -107,6 +110,7 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
   const [isUpscalerOpen, setIsUpscalerOpen] = useState(false);
   const [isRestorationOpen, setIsRestorationOpen] = useState(false);
   const maskRestorationEnabled = useMaskRestorationEnabled();
+  const upscalingEnabled = useUpscalingEnabled();
   const [isKnowledgeTagDialogOpen, setIsKnowledgeTagDialogOpen] =
     useState(false);
   const [failedShadowURL, setFailedShadowURL] = useState("");
@@ -260,13 +264,15 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
           >
             <FormattedMessage id="media_tagging.action_image" />
           </Dropdown.Item>
-          <Dropdown.Item
-            key="upscale-image"
-            className="bg-secondary text-white"
-            onClick={() => setIsUpscalerOpen(true)}
-          >
-            Upscale image…
-          </Dropdown.Item>
+          {upscalingEnabled && (
+            <Dropdown.Item
+              key="upscale-image"
+              className="bg-secondary text-white"
+              onClick={() => setIsUpscalerOpen(true)}
+            >
+              Upscale image…
+            </Dropdown.Item>
+          )}
           {maskRestorationEnabled && (
             <Dropdown.Item
               key="restore-image"
@@ -474,7 +480,7 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
         {maybeRenderDeleteDialog()}
         {maybeRenderSceneGenerateDialog()}
         {maybeRenderKnowledgeTagDialog()}
-        {isUpscalerOpen && (
+        {upscalingEnabled && isUpscalerOpen && (
           <MediaUpscalingDialog
             selectedIds={[image.id]}
             onHide={() => {

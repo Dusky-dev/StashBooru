@@ -58,6 +58,8 @@ through code or fixtures.
 
 ## Done
 
+- 1.46.0 (2026-12-12, owner): Settings › Experimental › Upscaling has an
+  on/off switch that hides every upscale action while off.
 - 1.45.0 (2026-12-12, owner): a cache's limit in its menu and its Cache
   sizes row are the same number.
 - 1.44.0 (2026-12-12, owner): the Booru browser shows "Also on <site> as

@@ -1,3 +1,22 @@
+## StashBooru 1.46.0: Upscaling on/off switch — 2026-12-12
+
+- Baseline: 1.45.0. Design reviewed by two advisors (UX; jobs and data safety).
+- Switch: UI config key `upscalingEnabled` (absent = off, server and UI).
+  At startup the server saves `true` once when the key is absent and the
+  library already used upscaling (saved `media-upscaling.json`,
+  `STASH_WAIFU2X`/`STASH_SEEDVR2_CLI` in the environment, or restore records).
+- Server: while off, `POST /image/upscale` and `upscale-restore` action
+  `replace` answer 403. Restore, recover, configure, cancel and the upscaler
+  config stay open; running jobs finish; nothing is purged; startup
+  recovery and the restore-cache budget are unchanged.
+- UI: off hides Image operations "Upscale image…", the Images and Media
+  bulk actions, and the worker paths (values kept; old `#media-upscaling`
+  links still land on the section). "Original backups" row opens the
+  dialog in restore-only mode whenever restore records exist.
+- Checks: `TestUpscalingSwitchGatesNewUpscalesOnly`,
+  `TestUpscalingPreviouslyUsed`; `tsc`, Biome; browser
+  `settings-maintenance` (switch hides paths, old links) and
+  `image-details-panel` (menu item and 403), desktop+mobile.
 ## StashBooru 1.45.0: linked cache limits — 2026-12-12
 
 - Baseline: 1.44.1. Ports the cache-limit part of the stale release PR 466
