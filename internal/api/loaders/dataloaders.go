@@ -21,6 +21,7 @@
 //go:generate go run github.com/vektah/dataloaden SceneOHistoryLoader int []time.Time
 //go:generate go run github.com/vektah/dataloaden ScenePlayHistoryLoader int []time.Time
 //go:generate go run github.com/vektah/dataloaden SceneLastPlayedLoader int *time.Time
+//go:generate go run github.com/vektah/dataloaden CountLoader int int
 package loaders
 
 import (
@@ -72,6 +73,12 @@ type Loaders struct {
 
 	TagByID         *TagLoader
 	TagCustomFields *CustomFieldsLoader
+	// Counts for list cards, one query per page instead of one per card.
+	TagImageCount         *CountLoader
+	TagSceneCount         *CountLoader
+	PerformerSceneCount   *CountLoader
+	PerformerImageCount   *CountLoader
+	PerformerGalleryCount *CountLoader
 
 	GroupByID         *GroupLoader
 	GroupCustomFields *CustomFieldsLoader
@@ -131,6 +138,11 @@ func (m Middleware) Middleware(next http.Handler) http.Handler {
 				maxBatch: maxBatch,
 				fetch:    m.fetchImageCustomFields(ctx),
 			},
+			TagImageCount:         m.countLoader(ctx, tagCounts(m.Repository.Image)),
+			TagSceneCount:         m.countLoader(ctx, tagCounts(m.Repository.Scene)),
+			PerformerSceneCount:   m.countLoader(ctx, performerCounts(m.Repository.Scene)),
+			PerformerImageCount:   m.countLoader(ctx, performerCounts(m.Repository.Image)),
+			PerformerGalleryCount: m.countLoader(ctx, performerCounts(m.Repository.Gallery)),
 			PerformerByID: &PerformerLoader{
 				wait:     wait,
 				maxBatch: maxBatch,
@@ -597,5 +609,49 @@ func (m Middleware) fetchScenesLastPlayed(ctx context.Context) func(keys []int) 
 			return err
 		})
 		return ret, toErrorSlice(err)
+	}
+}
+
+type batchCounter func(ctx context.Context, ids []int) ([]int, error)
+
+type tagCounter interface {
+	CountByTagIDs(ctx context.Context, ids []int) ([]int, error)
+}
+
+type performerCounter interface {
+	CountByPerformerIDs(ctx context.Context, ids []int) ([]int, error)
+}
+
+func tagCounts(store interface{}) batchCounter {
+	if s, ok := store.(tagCounter); ok {
+		return s.CountByTagIDs
+	}
+	return nil
+}
+
+func performerCounts(store interface{}) batchCounter {
+	if s, ok := store.(performerCounter); ok {
+		return s.CountByPerformerIDs
+	}
+	return nil
+}
+
+// countLoader batches a many-id count. A store without one, such as a test
+// mock, leaves the loader nil and the resolver counts one id at a time.
+func (m Middleware) countLoader(ctx context.Context, count batchCounter) *CountLoader {
+	if count == nil {
+		return nil
+	}
+	return &CountLoader{
+		wait:     wait,
+		maxBatch: maxBatch,
+		fetch: func(keys []int) (ret []int, errs []error) {
+			err := m.Repository.WithDB(ctx, func(ctx context.Context) error {
+				var err error
+				ret, err = count(ctx, keys)
+				return err
+			})
+			return ret, toErrorSlice(err)
+		},
 	}
 }
