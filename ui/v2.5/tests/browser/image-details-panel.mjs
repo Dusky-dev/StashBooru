@@ -184,6 +184,107 @@ async function check(viewport, label) {
   await done.click();
   assert.equal(await md5Label.count(), 1, "a removed part comes back");
 
+  // Parts move with the arrows or by dragging, within their group, and the
+  // order is remembered until reset.
+  const order = (group) =>
+    page.evaluate(
+      (name) =>
+        [...document.querySelectorAll(`[data-details-group="${name}"]`)]
+          .filter((item) => item.offsetParent !== null)
+          .map((item) => item.dataset.detailsItem),
+      group
+    );
+  const firstLabel = async () =>
+    (await page.locator(".image-file-info dt").first().innerText()).trim();
+  const resetOrder = page.getByRole("button", {
+    name: "Reset to default position",
+  });
+  await customize.click();
+  assert.equal(await resetOrder.isDisabled(), true, "nothing moved yet");
+  const defaultDetails = await order("details");
+  assert.equal(defaultDetails.at(-1), "file_info");
+  await page.getByRole("button", { name: "Move Path down" }).click();
+  assert.equal(await firstLabel(), "MD5 Checksum:", "Path moved below MD5");
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Move MD5 Checksum up" })
+      .isDisabled(),
+    true,
+    "the first part cannot move up"
+  );
+  // Both ends of a drag on screen: the page does not scroll mid-drag.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page
+    .locator('[data-details-item="toolbar"]')
+    .dragTo(page.locator('[data-details-item="subheader"]'), {
+      targetPosition: { x: 20, y: 3 },
+    });
+  const header = await order("header");
+  assert.ok(
+    header.indexOf("toolbar") >= 0 &&
+      header.indexOf("toolbar") < header.indexOf("subheader"),
+    `Rating and actions dragged above the summary: ${header}`
+  );
+  await page.screenshot({
+    path: join(artifacts, `image-details-${label}-moved.png`),
+  });
+  await done.click();
+  assert.equal(
+    await firstLabel(),
+    "MD5 Checksum:",
+    "the order applies after Done"
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator(".image-file-info dt").first().waitFor();
+  assert.equal(await firstLabel(), "MD5 Checksum:", "the order is remembered");
+  await customize.click();
+  assert.deepEqual(await order("header"), header);
+  await resetOrder.click();
+  assert.equal(await firstLabel(), "Path:", "reset puts Path back first");
+  assert.deepEqual(await order("details"), defaultDetails);
+  assert.equal(await resetOrder.isDisabled(), true, "nothing moved now");
+  await done.click();
+
+  // Details tab parts move among themselves: once a tag is added there is
+  // more than File info to show.
+  const { tagCreate } = await call(
+    page,
+    url,
+    'mutation { tagCreate(input: {name: "blue sky"}) { id } }'
+  );
+  await call(
+    page,
+    url,
+    "mutation($id: ID!, $tag: ID!) { imageUpdate(input: {id: $id, tag_ids: [$tag]}) { id } }",
+    { id: tagged.id, tag: tagCreate.id }
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator(".image-file-info dt").first().waitFor();
+  await customize.click();
+  const withTag = await order("details");
+  assert.ok(withTag.includes("tags"), `${withTag}`);
+  assert.equal(withTag.at(-1), "file_info");
+  await page.getByRole("button", { name: "Move File info up" }).click();
+  const upOne = await order("details");
+  assert.deepEqual(upOne.slice(-2), ["file_info", withTag.at(-2)], `${upOne}`);
+  await page
+    .locator('[data-details-item="tags"]')
+    .dragTo(page.locator('[data-details-item="file_info"]'), {
+      targetPosition: { x: 20, y: 3 },
+    });
+  const dragged = await order("details");
+  assert.equal(
+    dragged.indexOf("tags"),
+    dragged.indexOf("file_info") - 1,
+    `Tags dragged above File info: ${dragged}`
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  await customize.click();
+  assert.deepEqual(await order("details"), dragged, "remembered");
+  await resetOrder.click();
+  assert.deepEqual(await order("details"), withTag);
+  await done.click();
+
   if (viewport.width >= 1200) {
     await customize.click();
     const before = (await tabs.boundingBox()).width;
@@ -366,7 +467,7 @@ async function check(viewport, label) {
   await instance.stop();
   instance = undefined;
   console.log(
-    `Image details ${label}: path first, filename tokens setting, no cut-off values, customize (remove, bring back, resize only while customizing), hide in place, remembered layout, More like this (not indexed) and stacking clusters passed.`
+    `Image details ${label}: path first, filename tokens setting, no cut-off values, customize (remove, bring back, move, reset positions, resize only while customizing), hide in place, remembered layout, More like this (not indexed) and stacking clusters passed.`
   );
 }
 try {
