@@ -94,13 +94,7 @@ func countPerformerMedia(ctx context.Context, joinTable, mediaFK string, base *q
 	if len(ids) == 0 {
 		return []int{}, nil
 	}
-	query := `WITH RECURSIVE performer_descendants(root_id, id) AS (
-SELECT column1, column1 FROM (` + performerRootValues(ids) + `)
-UNION
-SELECT parent.root_id, child.id FROM performer_descendants parent
-INNER JOIN performers child ON child.parent_performer_id = parent.id
-)
-SELECT d.root_id AS id, COUNT(DISTINCT j.` + mediaFK + `) AS count
+	query := performerRootsCTE(ids) + `SELECT d.root_id AS id, COUNT(DISTINCT j.` + mediaFK + `) AS count
 FROM performer_descendants d INNER JOIN ` + joinTable + ` j ON j.performer_id = d.id`
 	var args []interface{}
 	if base = restricting(base); base != nil {
@@ -218,4 +212,38 @@ ORDER BY j.image_id, COALESCE(NULLIF(c.sort_name, ''), c.name) COLLATE NOCASE, c
 // it has one.
 func (s *CopyrightStore) PrimaryCopyrightIDsByImageIDs(ctx context.Context, imageIDs []int) ([][]int, error) {
 	return relatedIDs(ctx, imageIDs, "SELECT image_id AS media_id, copyright_id AS id FROM image_primary_copyrights WHERE image_id IN %s")
+}
+
+// performerRootsCTE maps each requested Character to itself and every nested
+// variant, like performerDescendantsCTE does for one.
+func performerRootsCTE(ids []int) string {
+	return `WITH RECURSIVE performer_descendants(root_id, id) AS (
+SELECT column1, column1 FROM (` + performerRootValues(ids) + `)
+UNION
+SELECT parent.root_id, child.id FROM performer_descendants parent
+INNER JOIN performers child ON child.parent_performer_id = parent.id
+)
+`
+}
+
+// OCountByPerformerIDs is OCountByPerformerID for many Characters.
+func (qb *SceneStore) OCountByPerformerIDs(ctx context.Context, ids []int) ([]int, error) {
+	if len(ids) == 0 {
+		return []int{}, nil
+	}
+	return selectIDCounts(ctx, ids, performerRootsCTE(ids)+`SELECT m.root_id AS id, COUNT(*) AS count
+FROM (SELECT DISTINCT d.root_id, j.scene_id FROM performer_descendants d
+  INNER JOIN performers_scenes j ON j.performer_id = d.id) m
+INNER JOIN scenes_o_dates o ON o.scene_id = m.scene_id GROUP BY m.root_id`)
+}
+
+// OCountByPerformerIDs is OCountByPerformerID for many Characters.
+func (qb *ImageStore) OCountByPerformerIDs(ctx context.Context, ids []int) ([]int, error) {
+	if len(ids) == 0 {
+		return []int{}, nil
+	}
+	return selectIDCounts(ctx, ids, performerRootsCTE(ids)+`SELECT m.root_id AS id, COALESCE(SUM(i.o_counter), 0) AS count
+FROM (SELECT DISTINCT d.root_id, j.image_id FROM performer_descendants d
+  INNER JOIN performers_images j ON j.performer_id = d.id) m
+INNER JOIN images i ON i.id = m.image_id GROUP BY m.root_id`)
 }

@@ -72,7 +72,7 @@ func TestBatchedListFieldsMatchPerRecordResolvers(t *testing.T) {
     artists { id name } copyrights { id name } primary_copyright { id }
     visual_stack { id member_count } } }
   findTags(filter:{per_page:-1}) { tags { id image_count scene_count } }
-  findPerformers(filter:{per_page:-1}) { performers { id scene_count image_count gallery_count } }
+  findPerformers(filter:{per_page:-1}) { performers { id scene_count image_count gallery_count o_counter } }
 }`
 	perRecord := p07GraphQL(t, r, query, nil)
 

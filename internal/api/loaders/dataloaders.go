@@ -86,6 +86,7 @@ type Loaders struct {
 	PerformerSceneCount   *CountLoader
 	PerformerImageCount   *CountLoader
 	PerformerGalleryCount *CountLoader
+	PerformerOCount       *CountLoader
 
 	GroupByID         *GroupLoader
 	GroupCustomFields *CustomFieldsLoader
@@ -663,6 +664,34 @@ func performerCounts(store interface{}) batchCounter {
 		return s.CountByPerformerIDs
 	}
 	return nil
+}
+
+type performerOCounter interface {
+	OCountByPerformerIDs(ctx context.Context, ids []int) ([]int, error)
+}
+
+// performerOCounts adds each Character's Video and Image O counts, as the
+// o_counter field does.
+func performerOCounts(r models.Repository) batchCounter {
+	scenes, okScenes := r.Scene.(performerOCounter)
+	images, okImages := r.Image.(performerOCounter)
+	if !okScenes || !okImages {
+		return nil
+	}
+	return func(ctx context.Context, ids []int) ([]int, error) {
+		ret, err := scenes.OCountByPerformerIDs(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		imageCounts, err := images.OCountByPerformerIDs(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for i := range ret {
+			ret[i] += imageCounts[i]
+		}
+		return ret, nil
+	}
 }
 
 // countLoader batches a many-id count. A store without one, such as a test

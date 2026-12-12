@@ -35,6 +35,10 @@ func TestBatchedCountsMatchSingleCounts(t *testing.T) {
 		require.NoError(t, err)
 		galleries, err := db.Gallery.CountByPerformerIDs(ctx, performerIDs)
 		require.NoError(t, err)
+		sceneOCounts, err := db.Scene.OCountByPerformerIDs(ctx, performerIDs)
+		require.NoError(t, err)
+		imageOCounts, err := db.Image.OCountByPerformerIDs(ctx, performerIDs)
+		require.NoError(t, err)
 		nonZero := 0
 		for i, id := range performerIDs {
 			want, err := db.Scene.CountByPerformerID(ctx, id)
@@ -47,6 +51,12 @@ func TestBatchedCountsMatchSingleCounts(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, want, galleries[i], "gallery count for performer %d", id)
 			nonZero += scenes[i] + images[i] + galleries[i]
+			sceneO, err := db.Scene.OCountByPerformerID(ctx, id)
+			require.NoError(t, err)
+			require.Equal(t, sceneO, sceneOCounts[i], "scene o count for performer %d", id)
+			imageO, err := db.Image.OCountByPerformerID(ctx, id)
+			require.NoError(t, err)
+			require.Equal(t, imageO, imageOCounts[i], "image o count for performer %d", id)
 		}
 		require.Positive(t, nonZero)
 

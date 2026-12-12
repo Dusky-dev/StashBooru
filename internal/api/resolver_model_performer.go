@@ -299,6 +299,13 @@ func (r *performerResolver) PerformerCount(ctx context.Context, obj *models.Perf
 }
 
 func (r *performerResolver) OCounter(ctx context.Context, obj *models.Performer) (ret *int, err error) {
+	if l := loaders.From(ctx).PerformerOCount; l != nil {
+		res, err := l.Load(obj.ID)
+		if err != nil {
+			return nil, err
+		}
+		return &res, nil
+	}
 	var res_scene int
 	var res_image int
 	var res int
