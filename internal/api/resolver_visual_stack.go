@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
-	"github.com/stashapp/stash/pkg/models"
 	"strconv"
+
+	"github.com/stashapp/stash/internal/api/loaders"
+	"github.com/stashapp/stash/pkg/models"
 )
 
 type visualStackResolver struct{ *Resolver }
@@ -39,6 +41,13 @@ func (r *queryResolver) VisualStackProposals(ctx context.Context, media []*model
 	return
 }
 func (r *imageResolver) VisualStack(ctx context.Context, obj *models.Image) (*models.VisualStack, error) {
+	if l := loaders.From(ctx).ImageVisualStackIDs; l != nil {
+		// Most Images are in no stack; only those that are load a summary.
+		ids, err := l.Load(obj.ID)
+		if err != nil || len(ids) == 0 {
+			return nil, err
+		}
+	}
 	return readVisualStack(ctx, r.Resolver, func(ctx context.Context) (*models.VisualStack, error) {
 		return r.repository.VisualStack.FindByMedia(ctx, models.MediaReference{Kind: models.MediaKindImage, ID: obj.ID})
 	})
