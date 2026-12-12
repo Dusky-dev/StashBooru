@@ -222,7 +222,7 @@ func (s Source) Public() PublicSource {
 		auth = "No key. Uses the Nitter server in Site URL, which needs its own X accounts; public Nitter servers shut down in 2026. Single posts come from X's public embed data or FxTwitter."
 	case "xweb":
 		help = "Experimental. @handle for an account's media, id:123 or a pasted post link for one post, or words for a Latest search. Uses X's own web app requests with your login cookies."
-		auth = "Your X auth_token and ct0 cookies in API key (auth_token=…; ct0=…), copied from a browser signed in to X. Unofficial: X may lock or suspend the account, so use a spare one. It breaks whenever X changes its web app. Cookies go only to x.com."
+		auth = "Untested against real X so far. Your X auth_token and ct0 cookies in API key (auth_token=…; ct0=…), copied from a browser signed in to X. Unofficial: X may lock or suspend the account, so use a spare one. It breaks whenever X changes its web app. Cookies go only to x.com."
 	case "pawchive":
 		help = "Search Pawchive posts with at least three characters using native q= search, or * for recent posts; Find an artist browses a creator. Append keywords after creator:service:id to search that creator's posts only. Pawchive may rate limit API access and some deployments may ignore q filters. StashBooru caches repeated global searches briefly and links to the site when an API request fails."
 		auth = "Public API; site access restrictions apply. Optional file-host session cookie value in API key."
