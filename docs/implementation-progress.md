@@ -1,6 +1,6 @@
-## StashBooru 1.45.0: Upscaling on/off switch — 2026-12-12
+## StashBooru 1.46.0: Upscaling on/off switch — 2026-12-12
 
-- Baseline: 1.44.0. Design reviewed by two advisors (UX; jobs and data safety).
+- Baseline: 1.45.0. Design reviewed by two advisors (UX; jobs and data safety).
 - Switch: UI config key `upscalingEnabled` (absent = off, server and UI).
   At startup the server saves `true` once when the key is absent and the
   library already used upscaling (saved `media-upscaling.json`,
@@ -17,6 +17,41 @@
   `TestUpscalingPreviouslyUsed`; `tsc`, Biome; browser
   `settings-maintenance` (switch hides paths, old links) and
   `image-details-panel` (menu item and 403), desktop+mobile.
+## StashBooru 1.45.0: linked cache limits — 2026-12-12
+
+- Baseline: 1.44.1. Ports the cache-limit part of the stale release PR 466
+  (its settings moves landed in 1.40.0 via PR 465); conversion trials left out.
+- Server: with the main size off, POST /image/cache-budget saves each row as
+  that cache's own limit (`ownLimitUpdates`, `saveOwnCacheLimits`; an empty
+  Trash row is no limit, Trash in whole GiB).
+- UI: Trash and the converter/upscaler restore limits show and save their
+  Cache sizes row while the main size is on (`BudgetCacheSizeField`); off,
+  they keep their own limit with the link to Cache sizes. Trash save errors
+  now point to Settings › Tasks › Trash.
+- Checks: `TestPlanCacheBudget`, `TestOwnLimitUpdates`; `pnpm run validate`;
+  browser `settings-maintenance`, `conversion-review`, desktop+mobile.
+
+## StashBooru 1.44.1: Faster lists — 2026-12-12
+
+- Baseline: 1.44.0. Owner asked for an upstream vs StashBooru benchmark, then
+  chose all four fixes Fable advisors proposed. Results stay identical.
+- Images/All: skip stack collapsing when no stack has members; with stacks,
+  unfiltered Images use an anti-join and All ranks only stack members.
+- Tags/Characters: per-page `CountLoader`s for Tag Image/Video counts and
+  Character Video/Image/Gallery/O counts (`pkg/sqlite/batch_queries.go`).
+- Image cards: `RelatedIDsLoader`s for stack, Artists, Copyrights, primary
+  Copyright. `CopyrightByID` now returns key order (fixed wrong Character
+  copyright context). `loaders.From` tolerates contexts without loaders.
+- Inherited-Tag SQL omits Character/Artist/Copyright parts when no profile of
+  that kind has Tags. Migration 107 restores `index_studios_on_parent_id`.
+- Checks: `go test -tags "sqlite_stat4 sqlite_math_functions integration" ./...`;
+  new `TestBatchedCountsMatchSingleCounts`, `TestBatchedListFieldsMatchPerRecordResolvers`,
+  `TestP08CollapseWithoutStacksMatchesPlainListing`; 106→107 upgrade on a
+  benchmark DB. Benchmark (synthetic 12k images, project files
+  `benchmarks/stash-vs-stashbooru-2026-12-12/`): Images p40 26→14 ms
+  (upstream 14), All 54→25, Tags 89→34 (upstream 30), Characters 49→22 (19).
+- Not verified: UI checks (no UI change), real libraries with many stacks.
+- Next: scene card loaders if Videos lists grow slow.
 ## StashBooru 1.44.0: "Also on" in the Booru browser — 2026-12-12
 
 - Baseline: 1.43.0. Fourth step of the owner-approved Identities plan.

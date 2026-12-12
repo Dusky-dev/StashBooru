@@ -3,17 +3,34 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/stashapp/stash/internal/manager/config"
 	"github.com/stashapp/stash/pkg/models"
 )
+
+// profileTagLinks records which kinds of profile carry Tags. Media inherit a
+// Tag through a Character, Artist or Copyright only via those links, so a
+// kind with none cannot add matches and its part of the query is left out.
+type profileTagLinks struct {
+	Characters bool `db:"characters"`
+	Artists    bool `db:"artists"`
+	Copyrights bool `db:"copyrights"`
+}
+
+func loadProfileTagLinks(ctx context.Context) (profileTagLinks, error) {
+	var ret profileTagLinks
+	err := dbWrapper.Get(ctx, &ret, `SELECT EXISTS(SELECT 1 FROM performers_tags) AS characters,
+  EXISTS(SELECT 1 FROM studios_tags) AS artists, EXISTS(SELECT 1 FROM copyrights_tags) AS copyrights`)
+	return ret, err
+}
 
 // effectiveMediaTagMatches starts with the requested Tags, then finds the
 // native media links that imply them. Only metadata ancestry is expanded;
 // this does not calculate or materialize every media/Tag pair in the library.
 // UNION keeps diamonds, shared profiles and legacy/multi-Artist links unique
 // and terminates traversal even if an imported hierarchy contains a cycle.
-func effectiveMediaTagMatches(primaryTable, valuesClause string, settings config.AssociationInheritanceSettings) string {
+func effectiveMediaTagMatches(primaryTable, valuesClause string, settings config.AssociationInheritanceSettings, links profileTagLinks) string {
 	mediaFK := imageIDColumn
 	performerLinks := performersImagesTable
 	if primaryTable == sceneTable {
@@ -27,63 +44,62 @@ func effectiveMediaTagMatches(primaryTable, valuesClause string, settings config
 		SELECT v.root_id, r.child_id FROM tag_values v
 		JOIN tags_relations r ON r.parent_id = v.id`
 	}
-	characterParents := ""
-	if settings.Characters {
-		characterParents = `UNION
-		SELECT v.root_id, p.id FROM character_values v
-		JOIN performers p ON p.parent_performer_id = v.id`
-	}
-	artistParents := ""
-	if settings.Artists {
-		artistParents = `UNION
-		SELECT v.root_id, s.id FROM artist_values v
-		JOIN studios s ON s.parent_id = v.id`
-	}
-	copyrightParents := ""
-	if settings.Copyrights {
-		copyrightParents = `UNION
-		SELECT v.root_id, r.child_id FROM copyright_values v
-		JOIN copyright_relations r ON r.parent_id = v.id`
-	}
-
-	return fmt.Sprintf(`WITH RECURSIVE
-		tag_values(root_id, id) AS (
+	ctes := []string{fmt.Sprintf(`tag_values(root_id, id) AS (
 			SELECT column1, column2 FROM (%s)
 			%s
-		),
-		character_values(root_id, id) AS (
+		)`, valuesClause, tagParents)}
+	branches := []string{fmt.Sprintf(`SELECT j.%s AS media_id, v.root_id FROM %s_tags j
+		JOIN tag_values v ON v.id = j.tag_id`, mediaFK, primaryTable)}
+
+	if links.Characters {
+		characterParents := ""
+		if settings.Characters {
+			characterParents = `UNION
+		SELECT v.root_id, p.id FROM character_values v
+		JOIN performers p ON p.parent_performer_id = v.id`
+		}
+		ctes = append(ctes, fmt.Sprintf(`character_values(root_id, id) AS (
 			SELECT v.root_id, p.performer_id FROM tag_values v
 			JOIN performers_tags p ON p.tag_id = v.id
 			%s
-		),
-		artist_values(root_id, id) AS (
+		)`, characterParents))
+		branches = append(branches, fmt.Sprintf(`SELECT j.%s, v.root_id FROM %s j
+		JOIN character_values v ON v.id = j.performer_id`, mediaFK, performerLinks))
+	}
+	if links.Artists {
+		artistParents := ""
+		if settings.Artists {
+			artistParents = `UNION
+		SELECT v.root_id, s.id FROM artist_values v
+		JOIN studios s ON s.parent_id = v.id`
+		}
+		ctes = append(ctes, fmt.Sprintf(`artist_values(root_id, id) AS (
 			SELECT v.root_id, s.studio_id FROM tag_values v
 			JOIN studios_tags s ON s.tag_id = v.id
 			%s
-		),
-		copyright_values(root_id, id) AS (
+		)`, artistParents))
+		branches = append(branches, fmt.Sprintf(`SELECT j.id, v.root_id FROM %s j
+		JOIN artist_values v ON v.id = j.studio_id`, primaryTable),
+			fmt.Sprintf(`SELECT j.%s, v.root_id FROM %s_artists j
+		JOIN artist_values v ON v.id = j.studio_id`, mediaFK, primaryTable))
+	}
+	if links.Copyrights {
+		copyrightParents := ""
+		if settings.Copyrights {
+			copyrightParents = `UNION
+		SELECT v.root_id, r.child_id FROM copyright_values v
+		JOIN copyright_relations r ON r.parent_id = v.id`
+		}
+		ctes = append(ctes, fmt.Sprintf(`copyright_values(root_id, id) AS (
 			SELECT v.root_id, c.copyright_id FROM tag_values v
 			JOIN copyrights_tags c ON c.tag_id = v.id
 			%s
-		)
-		SELECT j.%s AS media_id, v.root_id FROM %s_tags j
-		JOIN tag_values v ON v.id = j.tag_id
-		UNION
-		SELECT j.%s, v.root_id FROM %s j
-		JOIN character_values v ON v.id = j.performer_id
-		UNION
-		SELECT j.id, v.root_id FROM %s j
-		JOIN artist_values v ON v.id = j.studio_id
-		UNION
-		SELECT j.%s, v.root_id FROM %s_artists j
-		JOIN artist_values v ON v.id = j.studio_id
-		UNION
-		SELECT j.%s, v.root_id FROM %s_copyrights j
-		JOIN copyright_values v ON v.id = j.copyright_id`,
-		valuesClause, tagParents, characterParents, artistParents, copyrightParents,
-		mediaFK, primaryTable, mediaFK, performerLinks, primaryTable,
-		mediaFK, primaryTable, mediaFK, primaryTable,
-	)
+		)`, copyrightParents))
+		branches = append(branches, fmt.Sprintf(`SELECT j.%s, v.root_id FROM %s_copyrights j
+		JOIN copyright_values v ON v.id = j.copyright_id`, mediaFK, primaryTable))
+	}
+
+	return "WITH RECURSIVE\n" + strings.Join(ctes, ",\n") + "\n" + strings.Join(branches, "\nUNION\n")
 }
 
 // Hierarchical inclusion/exclusion searches use effective memberships, just
@@ -105,6 +121,11 @@ func effectiveMediaTagsCriterionHandler(primaryTable string, tags *models.Hierar
 
 		criterion := tags.CombineExcludes()
 		settings := config.GetInstance().GetAssociationInheritanceSettings()
+		links, err := loadProfileTagLinks(ctx)
+		if err != nil {
+			f.setError(err)
+			return
+		}
 		match := func(values []string, exclude bool) {
 			if len(values) == 0 {
 				return
@@ -114,7 +135,7 @@ func effectiveMediaTagsCriterionHandler(primaryTable string, tags *models.Hierar
 				f.setError(err)
 				return
 			}
-			matches := effectiveMediaTagMatches(primaryTable, valuesClause, settings)
+			matches := effectiveMediaTagMatches(primaryTable, valuesClause, settings, links)
 			query := "SELECT media_id FROM (" + matches + ")"
 			if !exclude && criterion.Modifier == models.CriterionModifierIncludesAll {
 				query += fmt.Sprintf(" GROUP BY media_id HAVING COUNT(DISTINCT root_id) = %d", len(values))
