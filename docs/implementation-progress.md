@@ -1,3 +1,21 @@
+## StashBooru 1.50.1: List position restores before paint — 2026-12-12
+
+- Baseline: 1.47.0 (version follows the queued 481/482/480).
+- Cause: Back to Images/Videos/All painted the list at the top, then
+  `useListScrollRestoration` applied the saved offset 100–500 ms later (it
+  waited for grid card widths, which `useContainerDimensions` only measured
+  after a 50 ms debounced observer). A wheel/touch in that window cancelled
+  the restore.
+- Fix: `useContainerDimensions` measures in a layout effect before the first
+  paint; the restore runs in a layout effect and re-applies the offset from a
+  ResizeObserver (also before paint) for up to 1 s, ending on the first
+  wheel/touch/key/pointer input.
+- Measured (local 400-image library): desktop and mobile go from post
+  straight to the saved offset; a wheel 60 ms after Back scrolls on from it.
+- Checks: `tsc`, Biome; browser `first-library` (desktop and mobile) now
+  asserts every painted list frame after Back is at the saved offset (fails
+  on 1.47.0: `0,0,0,0,0,0,0,1209`).
+
 ## StashBooru 1.47.0: rearrange the Image details panel — 2026-12-12
 
 - Baseline: 1.46.1.
