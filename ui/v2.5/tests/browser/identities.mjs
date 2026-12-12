@@ -358,9 +358,25 @@ try {
       "waligner",
       "the site's name, without the (artist) suffix"
     );
+    // Its links offer to merge an older record named after a linked name.
     await waligner
       .getByRole("button", { name: "Manage site links for Waligner" })
+      .click();
+    const linksDialog = page.getByRole("dialog");
+    await linksDialog
+      .getByRole("button", { name: "Merge into Waligner…" })
       .waitFor();
+    await linksDialog
+      .getByText("so searching for Waligner finds all of them", {
+        exact: false,
+      })
+      .waitFor();
+    await linksDialog
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await linksDialog.waitFor({ state: "detached" });
+    assert.equal(merges.length, 0, "nothing merges without a confirm");
     if (process.env.STASH_BROWSER_SCREENSHOTS) {
       fs.mkdirSync(process.env.STASH_BROWSER_SCREENSHOTS, { recursive: true });
       await page.screenshot({

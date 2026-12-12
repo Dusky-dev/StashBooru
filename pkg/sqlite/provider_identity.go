@@ -276,8 +276,9 @@ func (s *ProviderIdentityStore) SplitRecords(ctx context.Context, kind string, e
 	rows := []models.IdentityCandidate{}
 	err := dbWrapper.Select(ctx, &rows, fmt.Sprintf(`SELECT n.id,COALESCE(n.name,'') AS name,%s AS disambiguation,0 AS rejected
  FROM %s n WHERE n.id!=? AND EXISTS(SELECT 1 FROM provider_identities p
- WHERE p.%s=? AND lower(trim(replace(p.target,'_',' ')))=lower(%s))
- ORDER BY n.name COLLATE NOCASE,n.id`, disambiguation, table, column, fullName), entityID, entityID)
+ WHERE p.%s=? AND (lower(trim(replace(p.target,'_',' ')))=lower(%s)
+   OR lower(trim(replace(p.label,'_',' ')))=lower(%s)))
+ ORDER BY n.name COLLATE NOCASE,n.id`, disambiguation, table, column, fullName, fullName), entityID, entityID)
 	return rows, err
 }
 
