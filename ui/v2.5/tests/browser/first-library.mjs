@@ -455,7 +455,7 @@ async function checkImpliedTags(page, url, imageID, videoID, directTagID) {
 // menu lists them with labels.
 async function checkNavbar(page, mobile) {
   // Following is experimental and off by default: no navbar link.
-  const paths = ["/identities", "/image-duplicates", "/trash", "/booru"];
+  const paths = ["/identities", "/image-duplicates", "/booru"];
   if (mobile) {
     await page.locator(".nav-menu-toggle").click();
     await page.locator(".navbar-collapse.show").waitFor();
@@ -489,6 +489,28 @@ async function checkNavbar(page, mobile) {
     assert.ok(link.title, `${link.path} needs a tooltip`);
     if (mobile) assert.ok(link.label, `${link.path} needs a menu label`);
   }
+  // Trash is icon-only (tooltip, no label) and sits between Donate and
+  // Statistics. The trash is on by default, so it is a link.
+  const trash = await page.evaluate((scope) => {
+    const items = [...document.querySelectorAll(`${scope} .nav-utility`)];
+    const index = (selector) =>
+      items.findIndex(
+        (item) => item.matches(selector) || item.querySelector(selector)
+      );
+    const link = document.querySelector(`${scope} a.nav-trash[href="/trash"]`);
+    return {
+      link: !!link,
+      title: link?.querySelector(".btn")?.title ?? "",
+      text: link?.textContent.trim() ?? "",
+      donate: index(".donate"),
+      trash: index(".nav-trash"),
+      stats: index('[href="/stats"]'),
+    };
+  }, scope);
+  assert.ok(trash.link && trash.title, JSON.stringify(trash));
+  assert.equal(trash.text, "", "Trash shows its icon only");
+  assert.equal(trash.trash, trash.donate + 1, JSON.stringify(trash));
+  assert.equal(trash.stats, trash.trash + 1, JSON.stringify(trash));
   if (mobile) {
     await page.locator(".nav-menu-toggle").click();
     await page.locator(".navbar-collapse.show").waitFor({ state: "detached" });

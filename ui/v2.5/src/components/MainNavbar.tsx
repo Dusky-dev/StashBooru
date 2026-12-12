@@ -49,6 +49,7 @@ import { PatchComponent } from "src/patch";
 import { GlobalMediaUpload } from "./Shared/GlobalMediaUpload";
 import { useFollowingUnseen } from "./Following/FollowAction";
 import { useFollowingEnabled } from "./Following/enabled";
+import { useTrashEnabled } from "./Trash/useTrash";
 
 interface IMenuItem {
   name: string;
@@ -226,16 +227,6 @@ const utilityLinks: {
     exact: true,
   },
   {
-    to: "/trash",
-    icon: faTrashAlt,
-    label: { id: "navbar_utility.trash", defaultMessage: "Trash" },
-    title: {
-      id: "navbar_utility.trash_title",
-      defaultMessage: "Restore deleted media",
-    },
-    exact: true,
-  },
-  {
     to: "/booru",
     icon: faGlobe,
     label: { id: "booru_browser.nav", defaultMessage: "Booru" },
@@ -375,6 +366,46 @@ export const MainNavbar: React.FC = () => {
   const handleDismiss = useCallback(() => setExpanded(false), []);
   const followingUnseen = useFollowingUnseen();
   const followingEnabled = useFollowingEnabled();
+  // Undefined until the server answers: shown as on, its default.
+  const trashEnabled = useTrashEnabled() !== false;
+
+  // Icon-only, between Donate and Statistics. While the trash is off the
+  // button is greyed out and goes nowhere; leftover items stay reachable
+  // from Settings > Tasks > Trash.
+  function renderTrashButton() {
+    if (!trashEnabled) {
+      return (
+        <span className="nav-utility nav-trash">
+          <Button
+            className="minimal d-flex align-items-center h-100 disabled"
+            aria-disabled="true"
+            aria-label={intl.formatMessage({ id: "navbar_utility.trash" })}
+            title={intl.formatMessage({
+              id: "navbar_utility.trash_disabled_title",
+            })}
+          >
+            <Icon icon={faTrashAlt} />
+          </Button>
+        </span>
+      );
+    }
+    return (
+      <NavLink
+        className="nav-utility nav-trash"
+        exact
+        to="/trash"
+        onClick={handleDismiss}
+      >
+        <Button
+          className="minimal d-flex align-items-center h-100"
+          aria-label={intl.formatMessage({ id: "navbar_utility.trash" })}
+          title={intl.formatMessage({ id: "navbar_utility.trash_title" })}
+        >
+          <Icon icon={faTrashAlt} />
+        </Button>
+      </NavLink>
+    );
+  }
 
   function renderUtilityButtons() {
     return (
@@ -429,6 +460,7 @@ export const MainNavbar: React.FC = () => {
             </span>
           </Button>
         </Nav.Link>
+        {renderTrashButton()}
         <NavLink
           className="nav-utility"
           exact
