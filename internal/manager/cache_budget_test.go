@@ -30,8 +30,8 @@ func TestCacheBudgetOn(t *testing.T) {
 	limits, active := CacheBudget(c)
 	require.True(t, active)
 	require.Equal(t, int64(0), TrashMaxBytes(c), "a set 0 is a real zero, not unlimited")
-	third := cachebudget.Bytes(10) / 3
-	require.Equal(t, third, limits[cachebudget.ConversionRestore])
+	half := cachebudget.Bytes(10) / 2
+	require.Equal(t, half, limits[cachebudget.ConversionRestore])
 
 	// Saved sizes that no longer fit fall back to each cache's own setting.
 	c.SetFloat(config.CacheSizeGiBPrefix+cachebudget.Trash, 50)

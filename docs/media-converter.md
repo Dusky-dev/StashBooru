@@ -4,14 +4,13 @@ Open **Convert media…** from an image or video's operations menu, or
 **Convert selected media…** from a list. The normal workflow is **Output format →
 Convert**. **Revert** restores retained originals for the selected media.
 Convert uses the existing direct conversion backend, including per-file
-validation, disk preflight and saved quality/savings defaults; no trial or
-separate Apply is required. The library entry and metadata remain intact.
+validation, disk preflight and saved quality/savings defaults. The library entry and metadata remain intact.
 Revert verifies that the selected file still matches its latest active conversion,
 and that its original is retained; expired restore-cache copies cannot be reverted.
 Any failed items report their errors. Keep separate backups.
 
-**Advanced tools** reveals optional saved trials, sampling estimates, comparison
-and manual Apply, conversion history, cache controls, and recovery operations.
+**Advanced tools** reveals batch savings minimums, sampling estimates,
+conversion history, cache controls, and recovery operations.
 These are not necessary for a normal Convert or Revert. Jobs continue after
 the window closes.
 
@@ -20,8 +19,8 @@ are under Advanced tools. **Encoding and worker options** expands processor,
 worker checks and temporary
 encoding overrides. It starts collapsed; explicit CPU/GPU choices and custom
 overrides appear in its summary. Resolved per-input plans and errors remain
-visible. Estimates are optional; you can create trials directly. Existing trials
-can be reviewed without starting another job.
+visible. Estimates are optional and their results show under **Estimate
+savings**.
 
 Jobs continue after the dialog closes. A batch continues past individual
 failures; each failed item reports its reason.
@@ -339,7 +338,7 @@ The Processing settings page now shows the format rules in a short table with
 only **Enabled**, **Input format** and **Default output format** visible by default.
 Choose **Show advanced rule options** for quality, effort, decoding speed and
 format-specific overrides. The separate **Advanced conversion defaults** panel
-holds savings thresholds and trial retention. Hiding these controls does not
+holds savings thresholds. Hiding these controls does not
 reset or change their saved values; saving still applies the full configuration.
 
 

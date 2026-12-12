@@ -1,9 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  CacheBudgetNote,
-  budgetLimit,
-  useCacheBudget,
-} from "./CacheBudgetSettings";
 import { FieldHelp } from "./ProcessingSwitch";
 import { Alert, Button, Card, Form, Spinner, Table } from "react-bootstrap";
 import { useIntl } from "react-intl";
@@ -56,9 +51,6 @@ export const MediaConversionSettings: React.FC = () => {
     minimumSavedBytes: 0,
     minimumSavedPercent: 0,
   });
-  const [trialCacheGiB, setTrialCacheGiB] = useState(10);
-  const budget = useCacheBudget();
-  const [trialTTLHours, setTrialTTLHours] = useState(24);
 
   const loadSettings = useCallback(() => {
     loadController.current?.abort();
@@ -73,8 +65,6 @@ export const MediaConversionSettings: React.FC = () => {
         setSettings(value);
         setBackend(value.config.backend);
         setSavings(value.config.savings);
-        setTrialCacheGiB(value.config.trialCacheLimitBytes / 1024 ** 3);
-        setTrialTTLHours(value.config.trialTTLHours || 24);
         setRules(
           value.inputFormats
             .filter((f) => value.config.formatDefaults[f.id])
@@ -206,8 +196,6 @@ export const MediaConversionSettings: React.FC = () => {
           action: "save-defaults",
           backend,
           savings,
-          trialCacheLimitBytes: Math.round(trialCacheGiB * 1024 ** 3),
-          trialTTLHours,
           encodingDefaults: Object.fromEntries(
             rules.map((r) => [
               r.input,
@@ -286,45 +274,6 @@ export const MediaConversionSettings: React.FC = () => {
               disabled={saving || !settings}
               prefix="converter-global"
             />
-            <details className="settings-details mb-3">
-              <summary>Saved trial storage and expiry</summary>
-              <div className="pt-3">
-                <Form.Group controlId="converter-trial-cache">
-                  <Form.Label>Trial cache limit (GiB)</Form.Label>
-                  <Form.Control
-                    className="text-input"
-                    type="number"
-                    min={0}
-                    step={0.25}
-                    value={trialCacheGiB}
-                    disabled={
-                      saving ||
-                      !settings ||
-                      budgetLimit(budget, "conversion_trials") !== undefined
-                    }
-                    onChange={(e) => setTrialCacheGiB(Number(e.target.value))}
-                  />
-                  {budgetLimit(budget, "conversion_trials") !== undefined && (
-                    <CacheBudgetNote
-                      limitBytes={budgetLimit(budget, "conversion_trials")}
-                    />
-                  )}
-                </Form.Group>
-                <Form.Group controlId="converter-trial-expiry">
-                  <Form.Label>Trial expiry (hours)</Form.Label>
-                  <Form.Control
-                    className="text-input"
-                    type="number"
-                    min={1}
-                    max={168}
-                    step={1}
-                    value={trialTTLHours}
-                    disabled={saving || !settings}
-                    onChange={(e) => setTrialTTLHours(Number(e.target.value))}
-                  />
-                </Form.Group>
-              </div>
-            </details>
           </div>
         </details>
         <Form.Group controlId="converter-default-backend">
@@ -747,17 +696,7 @@ export const MediaConversionSettings: React.FC = () => {
               </Button>
               <Button
                 className="mb-2"
-                disabled={
-                  saving ||
-                  !validSavings(savings) ||
-                  !Number.isSafeInteger(
-                    Math.round(trialCacheGiB * 1024 ** 3)
-                  ) ||
-                  trialCacheGiB < 0 ||
-                  !Number.isInteger(trialTTLHours) ||
-                  trialTTLHours < 1 ||
-                  trialTTLHours > 168
-                }
+                disabled={saving || !validSavings(savings)}
                 onClick={() => void save()}
               >
                 {saving ? "Saving…" : "Save conversion defaults"}

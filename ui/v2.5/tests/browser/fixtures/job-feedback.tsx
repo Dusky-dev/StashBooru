@@ -20,11 +20,7 @@ const initial: ProcessingJobItem[] = [
     error: "Image decode failed\nDecoder detail",
   },
   { target: { kind: "scene", id: 1 }, error: "Video decode failed" },
-  {
-    target: { kind: "image", id: 0 },
-    trialID: "trial-a",
-    error: "Missing trial",
-  },
+  { target: { kind: "image", id: 0 }, error: "Missing file" },
 ];
 function Fixture() {
   const [status, setStatus] = useState("complete");

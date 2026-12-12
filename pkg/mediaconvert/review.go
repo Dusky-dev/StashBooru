@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"sort"
-	"time"
 )
 
 // These are server-owned policy, never options sent to an encoder/legacy worker.
@@ -48,21 +47,7 @@ func conversionSkipReason(before, after int64, options Options, savings *Savings
 }
 
 func (c Config) ValidateReview() error {
-	if err := c.Savings.Validate(); err != nil {
-		return err
-	}
-	if c.TrialCacheLimitBytes < 0 || c.TrialTTLHours < 0 || c.TrialTTLHours > 168 {
-		return fmt.Errorf("trial cache must be nonnegative and expiry between 1 and 168 hours")
-	}
-	return nil
-}
-
-func (c Config) TrialTTL() time.Duration {
-	hours := c.TrialTTLHours
-	if hours == 0 {
-		hours = 24
-	}
-	return time.Duration(hours) * time.Hour
+	return c.Savings.Validate()
 }
 
 type SampleCandidate struct {

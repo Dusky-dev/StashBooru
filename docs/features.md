@@ -396,15 +396,14 @@ relationship. Existing saved task options keep Copyrights off until enabled.
 
 | Tool | What it does | What happens to the original |
 | --- | --- | --- |
-| Media converter | Changes file format/encoding; offers estimates, verified trials and reviewed apply. | An estimate/trial leaves the source intact. Applying a replacement uses the converter's original-file restore cache. |
+| Media converter | Changes file format/encoding; offers sample savings estimates. | An estimate leaves the source intact. Converting keeps the original in the converter's original-file restore cache. |
 | Image upscaling | Enlarges Images with an installed waifu2x or SeedVR2 model. | New-copy mode keeps the source and creates a new Image with its metadata. Explicit replacement uses a separate upscaling restore cache. |
 | Mask restoration (Experimental, off by default) | Generates new pixels in selected regions of a non-explicit still Image, with mask/preview review. | Saves a new derivative and preserves the source. Generated content is not recovery of hidden original pixels. |
 
 The converter starts with output format and savings minimums. Expand **Encoding
-and worker options** for temporary codec/processor overrides. Estimates measure
-samples; verified trials retain outputs for comparison; **Review trials & apply**
-activates only the eligible trials you select. Its settings link opens a new tab
-so the current draft stays available.
+and worker options** for temporary codec/processor overrides. **Estimate
+savings** measures samples and deletes their outputs. The settings link opens a
+new tab so the current draft stays available.
 
 Mask restoration shows prepare, paint and review/save stages. Keep the prompt
 and mask tools visible; expand **Generation options** for inference controls and
@@ -412,9 +411,7 @@ an optional starting-pixel reference. **Save as new Image** creates a PNG beside
 the source and copies library metadata. Closing discards unsaved work. It keeps
 the original and does not use conversion/upscaling replacement caches.
 
-Both enabled conversion savings minimums must pass. A saved trial is temporary and
-is revalidated before apply; changed sources/settings need a new trial. Trial space
-and original-file restore space are different. Restore caches can evict old
+Both enabled conversion savings minimums must pass. Restore caches can evict old
 originals, so they do not replace backups. Upscaling may intentionally produce
 larger files and does not use compression-only savings thresholds.
 
@@ -443,7 +440,7 @@ or resetting other Processing drafts. Conversion controls remain disabled until
 the saved defaults load; the other sections keep their own Save actions.
 
 See [converter setup and restore](media-converter.md),
-[conversion trials](p09-conversion-review.md), and
+[conversion estimates](p09-conversion-review.md), and
 [restoration setup](p11-image-restoration.md) for operational detail.
 
 ## Jobs and Video overlap

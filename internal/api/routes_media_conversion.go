@@ -95,15 +95,14 @@ type conversionRequest struct {
 	UseDecodingSpeedDefaults *bool                                    `json:"useDecodingSpeedDefaults,omitempty"`
 	EncodingDefaults         map[string]mediaconvert.EncodingDefaults `json:"encodingDefaults"`
 	Savings                  *mediaconvert.SavingsThresholds          `json:"savings,omitempty"`
-	TrialIDs                 []string                                 `json:"trialIDs,omitempty"`
-	TrialCacheLimitBytes     *int64                                   `json:"trialCacheLimitBytes,omitempty"`
-	TrialTTLHours            *int                                     `json:"trialTTLHours,omitempty"`
+	// Ignored: sent by settings tabs opened before conversion trials were removed.
+	TrialCacheLimitBytes *int64 `json:"trialCacheLimitBytes,omitempty"`
+	TrialTTLHours        *int   `json:"trialTTLHours,omitempty"`
 }
 type conversionItem struct {
 	Target   conversionTarget `json:"target"`
 	RecordID string           `json:"recordID,omitempty"`
 	Error    string           `json:"error,omitempty"`
-	TrialID  string           `json:"trialID,omitempty"`
 	Status   string           `json:"status,omitempty"`
 	// Reason explains a skipped item, such as an output that was not smaller.
 	Reason string `json:"reason,omitempty"`
@@ -197,21 +196,6 @@ func latestRestorableConversion(history []*mediaconvert.Record, fileID models.Fi
 }
 
 func handleMediaConversionGet(w http.ResponseWriter, r *http.Request) {
-	if id := r.URL.Query().Get("trialID"); id != "" {
-		role := r.URL.Query().Get("file")
-		if role != "source" && role != "output" {
-			http.Error(w, "choose source or output", http.StatusBadRequest)
-			return
-		}
-		path, err := conversionStore().TrialFile(r.Context(), id, role == "source")
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusConflict)
-			return
-		}
-		w.Header().Set("Cache-Control", "private, no-store")
-		http.ServeFile(w, r, path)
-		return
-	}
 	if r.URL.Query().Get("config") == "1" {
 		config, err := conversionStore().Config()
 		if err != nil {
@@ -289,20 +273,7 @@ func handleMediaConversionGet(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	trials, err := s.Trials()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	trialStats := mediaconvert.SummarizeTrials(trials)
-	trialTotal := len(trials)
-	for left, right := 0, len(trials)-1; left < right; left, right = left+1, right-1 {
-		trials[left], trials[right] = trials[right], trials[left]
-	}
-	trialOffset, _ := strconv.Atoi(r.URL.Query().Get("trialOffset"))
-	trialOffset = max(0, min(trialOffset, trialTotal))
-	trials = trials[trialOffset:min(trialOffset+50, trialTotal)]
-	writeVisualSimilarityJSON(w, map[string]interface{}{"config": config, "history": history, "historyTotal": historyTotal, "stats": stats, "job": activeJob, "jobUnavailable": id > 0 && activeJob == nil, "batchStats": batchStats, "latestStats": latestStats, "trials": trials, "trialStats": trialStats, "trialTotal": trialTotal})
+	writeVisualSimilarityJSON(w, map[string]interface{}{"config": config, "history": history, "historyTotal": historyTotal, "stats": stats, "job": activeJob, "jobUnavailable": id > 0 && activeJob == nil, "batchStats": batchStats, "latestStats": latestStats})
 }
 
 func handleMediaConversionPost(w http.ResponseWriter, r *http.Request) {
@@ -319,14 +290,6 @@ func handleMediaConversionPost(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-	}
-	if request.TrialCacheLimitBytes != nil && *request.TrialCacheLimitBytes < 0 {
-		http.Error(w, "trial cache cannot be negative", http.StatusBadRequest)
-		return
-	}
-	if request.TrialTTLHours != nil && (*request.TrialTTLHours < 1 || *request.TrialTTLHours > 168) {
-		http.Error(w, "trial expiry must be 1–168 hours", http.StatusBadRequest)
-		return
 	}
 	if request.Action == "cancel" {
 		if !conversionJobs.cancel(request.JobID, request.JobBatch, mgr.JobManager.CancelJob) {
@@ -387,12 +350,6 @@ func handleMediaConversionPost(w http.ResponseWriter, r *http.Request) {
 			}
 			if request.Savings != nil {
 				config.Savings = *request.Savings
-			}
-			if request.TrialCacheLimitBytes != nil && !cacheBudgetActive() {
-				config.TrialCacheLimitBytes = *request.TrialCacheLimitBytes
-			}
-			if request.TrialTTLHours != nil {
-				config.TrialTTLHours = *request.TrialTTLHours
 			}
 			err = conversionStore().Configure(config)
 		}
