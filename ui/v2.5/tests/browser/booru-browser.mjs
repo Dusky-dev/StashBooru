@@ -128,6 +128,16 @@ function result(source, query, page) {
       },
     ];
   }
+  if (query === "dated")
+    response.posts = [
+      source === "pawchive"
+        ? {
+            ...response.posts[0],
+            title: "Chapter 12 <b>bold</b>",
+            postedAt: "2024-01-05T12:34:56Z",
+          }
+        : { ...response.posts[0], updatedAt: "2024-01-05T12:34:56Z" },
+    ];
   // Full blank listings must be tall enough to exercise saved scroll position.
   if (query === "")
     response.posts = Array.from({ length: 24 }, (_, index) => ({
@@ -1882,6 +1892,35 @@ try {
         .inputValue(),
       "unfinished -blue"
     );
+    // Post titles and upload times show on cards and in the inspector.
+    await page.goto(`${baseURL}/booru?source=pawchive&q=dated`);
+    const datedCard = page.locator(".booru-post").first();
+    await datedCard.locator(".booru-post-date").waitFor();
+    assert.equal(
+      await datedCard.locator(".booru-post-title").textContent(),
+      "Chapter 12 <b>bold</b>"
+    );
+    assert.equal(
+      await datedCard.locator(".booru-post-date").getAttribute("datetime"),
+      "2024-01-05T12:34:56Z"
+    );
+    assert.match(
+      await datedCard.locator(".booru-post-date").getAttribute("title"),
+      /^Posted /
+    );
+    await datedCard.locator(".booru-preview-button").click();
+    const inspectionMeta = page.locator(
+      ".booru-browser-inspection .booru-inspection-heading .booru-post-meta"
+    );
+    await inspectionMeta.waitFor();
+    assert.match(await inspectionMeta.textContent(), /Chapter 12/);
+    await page.keyboard.press("Escape");
+    await inspectionMeta.waitFor({ state: "detached" });
+    await page.goto(`${baseURL}/booru?source=gelbooru&q=dated`);
+    const updatedDate = page.locator(".booru-post .booru-post-date").first();
+    await updatedDate.waitFor();
+    assert.match(await updatedDate.textContent(), /^Updated /);
+    assert.equal(await page.locator(".booru-post .booru-post-title").count(), 0);
     await page.goto(`${baseURL}/booru?source=danbooru&q=proxy-fail`);
     await dan.locator("img").first().waitFor();
     await page.waitForFunction(() => {

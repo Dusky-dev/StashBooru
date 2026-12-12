@@ -1,3 +1,20 @@
+## StashBooru 1.49.0: Post titles and dates in the Booru browser — 2026-12-12
+
+- Baseline: 1.46.0. Cards and the inspector header show `title` (2-line
+  clamp on cards) and the upload time in the viewer's zone.
+- Server: `Post` JSON gains `postedAt` (RFC 3339 UTC, or `YYYY-MM-DD` when
+  the site gives a day only) from the raw `createdAt`, via `PostedAt` in
+  `pkg/booru/postdate.go`; zone-less times (Pawchive, Kemono, Paheal) are
+  UTC. Raw `createdAt` is unchanged for media dates and filenames.
+- Paheal: its XML gives `date`, now read into `createdAt`.
+- Gelbooru 0.2 JSON (Safebooru, Rule34) has no upload time, only `change`
+  (last edit, Unix seconds): kept in `changedAt`, sent as `updatedAt` and
+  shown as "Updated …"; never used as a media date.
+- Sources with an upload time: Danbooru, e621/e926, Gelbooru, Yande.re,
+  Konachan, Derpibooru, Paheal, Pixiv, Pawchive, Kemono, X.
+- Checks: `TestPostedAt`, `TestPostJSONDates`, `TestParsePostDateFields`;
+  `tests/booruPostDate.test.ts`; browser `booru-browser.mjs` (dated cards).
+
 ## StashBooru 1.46.0: Upscaling on/off switch — 2026-12-12
 
 - Baseline: 1.45.0. Design reviewed by two advisors (UX; jobs and data safety).
