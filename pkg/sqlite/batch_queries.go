@@ -62,7 +62,11 @@ func countEffectiveTagMedia(ctx context.Context, primaryTable string, base *quer
 		return []int{}, nil
 	}
 	settings := config.GetInstance().GetAssociationInheritanceSettings()
-	matches := effectiveMediaTagMatches(primaryTable, tagRootValues(ids), settings)
+	links, err := loadProfileTagLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	matches := effectiveMediaTagMatches(primaryTable, tagRootValues(ids), settings, links)
 	query := "SELECT root_id AS id, COUNT(DISTINCT media_id) AS count FROM (" + matches + ") WHERE media_id IN (" +
 		base.toSQL(false) + ") GROUP BY root_id"
 	return selectIDCounts(ctx, ids, query, base.allArgs()...)
