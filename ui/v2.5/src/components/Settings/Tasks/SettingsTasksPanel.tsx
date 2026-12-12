@@ -10,6 +10,7 @@ import { PluginTasks } from "./PluginTasks";
 import { JobTable } from "./JobTable";
 import { SettingsDisclosure } from "../SettingsDisclosure";
 import { SettingsTools } from "../SettingsToolsPanel";
+import { TrashSettings } from "../TrashSettings";
 
 const sections = defineMessages({
   library: {
@@ -37,6 +38,15 @@ const sections = defineMessages({
     id: "config.tasks.sections.maintenance_help",
     defaultMessage:
       "Back up the database, import or export metadata, clean generated files and run migrations.",
+  },
+  trash: {
+    id: "config.tasks.sections.trash",
+    defaultMessage: "Trash",
+  },
+  trash_help: {
+    id: "config.tasks.sections.trash_help",
+    defaultMessage:
+      "Choose how long deleted Images are kept and how much space the trash may use, or open the Trash page.",
   },
   tools: {
     id: "config.tasks.sections.tools",
@@ -106,6 +116,16 @@ export const SettingsTasksPanel: React.FC = () => {
           <MediaBackupTask />
           <hr />
           <DataManagementTasks setIsAnonymiseRunning={setIsAnonymiseRunning} />
+        </SettingsDisclosure>
+        <SettingsDisclosure
+          id="tasks-trash"
+          remember
+          title={intl.formatMessage(sections.trash)}
+          description={intl.formatMessage(sections.trash_help)}
+        >
+          <div id="trash">
+            <TrashSettings />
+          </div>
         </SettingsDisclosure>
         <SettingsDisclosure
           id="tasks-tools"

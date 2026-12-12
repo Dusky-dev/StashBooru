@@ -104,9 +104,7 @@ export const TrashSettings: React.FC = () => {
             }
           />
         </Form.Label>
-        {managedLimit !== undefined && (
-          <CacheBudgetNote limitBytes={managedLimit} />
-        )}
+        <CacheBudgetNote limitBytes={managedLimit} />
         <Button className="mb-3" disabled={!changed || busy} onClick={save}>
           <FormattedMessage id="actions.save" />
         </Button>

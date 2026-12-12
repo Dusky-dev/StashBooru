@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { startIsolatedServer } from "./helpers/isolated-server.mjs";
 
 // Trash on a real server and scanner: delete a tagged Image with its file,
-// restore it from Settings › System › Trash, and check the file and the Tag
+// restore it from Settings › Tasks › Trash, and check the file and the Tag
 // are back. A second item is deleted forever.
 assert.ok(process.env.STASH_BROWSER_BINARY, "Set STASH_BROWSER_BINARY");
 const binary = resolve(process.env.STASH_BROWSER_BINARY);
@@ -150,7 +150,8 @@ async function check(viewport, label) {
   assert.equal(await exists(files[2]), true);
   assert.equal((await findImages()).length, 0);
 
-  // Settings › System › Trash links to the Trash page.
+  // Settings › Tasks › Trash links to the Trash page; the old System link
+  // still lands there.
   await page.goto(url + "/settings?tab=system#trash", {
     waitUntil: "networkidle",
   });

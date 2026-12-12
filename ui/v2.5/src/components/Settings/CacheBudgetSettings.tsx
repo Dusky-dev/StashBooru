@@ -59,17 +59,35 @@ export function useCacheBudget(): CacheBudgetStatus | undefined {
   return status;
 }
 
-/** Explains why a per-cache limit input is read-only. */
+/** Where the unified cache sizes are set. */
+export const cacheSizesLink = "/settings?tab=system#cache-sizes";
+
+/**
+ * Links a per-cache limit to the unified cache sizes. With `limitBytes` the
+ * main cache size sets the limit and explains why the input is read-only;
+ * without it the cache keeps its own limit and the note offers the shared one.
+ */
 export const CacheBudgetNote: React.FC<{ limitBytes?: number }> = ({
   limitBytes,
 }) => (
-  <Form.Text muted className="cache-budget-note">
+  <Form.Text
+    muted
+    className={
+      limitBytes === undefined
+        ? "cache-budget-note cache-budget-note-own"
+        : "cache-budget-note"
+    }
+  >
     <FormattedMessage
-      id="config.cache_budget.managed"
+      id={
+        limitBytes === undefined
+          ? "config.cache_budget.own"
+          : "config.cache_budget.managed"
+      }
       values={{
         limit: limitBytes === undefined ? "" : <FileSize size={limitBytes} />,
         link: (
-          <Link to="/settings?tab=system#cache-sizes">
+          <Link to={cacheSizesLink}>
             <FormattedMessage id="config.cache_budget.heading" />
           </Link>
         ),
@@ -77,6 +95,11 @@ export const CacheBudgetNote: React.FC<{ limitBytes?: number }> = ({
     />
   </Form.Text>
 );
+
+/** Settings that hold a cache's own limit, for caches set on a settings page. */
+const ownLimitLinks: Record<string, string> = {
+  trash: "/settings?tab=tasks#trash",
+};
 
 /** The limit in force for one cache, when the main cache size is in use. */
 export function budgetLimit(
@@ -251,7 +274,18 @@ export const CacheBudgetSettings: React.FC = () => {
         <tbody>
           {status.caches.map((cache) => (
             <tr key={cache.id} data-cache={cache.id}>
-              <td>{cacheName(cache.id)}</td>
+              <td>
+                {ownLimitLinks[cache.id] ? (
+                  <Link
+                    to={ownLimitLinks[cache.id]}
+                    className="cache-budget-own-link"
+                  >
+                    {cacheName(cache.id)}
+                  </Link>
+                ) : (
+                  cacheName(cache.id)
+                )}
+              </td>
               <td>
                 <Form.Control
                   size="sm"

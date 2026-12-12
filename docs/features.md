@@ -29,9 +29,9 @@ Fork issues link to the StashBooru repository; upstream help/support links remai
 | **Following** | Browse saved posts first, filter by source or follow type, and open a post in Booru without losing your place. Use **Manage follows** to check new posts or create a follow from a Danbooru tag connection. Other feed adapters remain planned. |
 | **Identities** (navbar page and profile panel) | Review connections between exact provider identifiers and existing native Artists, Characters and Copyrights. |
 | **Settings → Library** | Media folders, scan rules and automatic ancestor/profile associations. Inheritance switches save automatically. |
-| **Settings → Processing** | Shared worker connection, links to the complete version-matched worker ZIP, similarity/tagging defaults, conversion rules and upscaling setup. Use each section's Save button. |
-| **Settings → Tasks** | Jobs, scanning and animation inspection, generated files/hashes, Character merging, original-media backups and database management. |
-| **Settings → Experimental** | Opt-in web uploads and thumbnail formats, Video overlap / containment, and isolated P12/P13 image storage diagnostics and recovery rehearsals. P12/P13 storage is not live storage activation. |
+| **Settings → Processing** | Shared worker connection, links to the complete version-matched worker ZIP, similarity/tagging defaults and conversion rules. Use each section's Save button. |
+| **Settings → Tasks** | Jobs, scanning and animation inspection, generated files/hashes, Character merging, original-media backups, database management and Trash options. |
+| **Settings → Experimental** | Opt-in web uploads and thumbnail formats, Upscaling defaults and model paths, Video overlap / containment, and isolated P12/P13 image storage diagnostics and recovery rehearsals. P12/P13 storage is not live storage activation. |
 | **Settings → Tasks → Tools** | Metadata Health diagnostics, developer tools, and Video duplicate checker. |
 | **Settings → About** | Version and update check, application logs and the changelog. |
 | **Settings → System** | Application paths, FFmpeg, transcodes and other server settings. |
@@ -427,7 +427,7 @@ requires confirmation and uses its separate restore cache. Model, scale and
 format stay visible; **Worker and processing options** reveals processor/setup
 controls. Setup opens in a new tab to retain the current job draft.
 
-In **Settings → Processing → Image upscaling**, job defaults are saved in this
+In **Settings → Experimental → Upscaling**, job defaults are saved in this
 browser; local executable/model paths are saved on the server. Saving paths keeps
 the setup open and confirms the save separately from worker readiness. A failed
 readiness check does not undo the save. **Reload worker setup** explicitly replaces

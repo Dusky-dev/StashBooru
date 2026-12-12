@@ -139,9 +139,17 @@ try {
     await summary(page, "health").waitFor();
     for (const group of ["health", "developer"])
       assert.equal(await isOpen(page, group), false);
-    // Tasks reads the original-media backup status; nothing else may start.
+    // Tasks reads the original-media backup, Trash and cache size status;
+    // nothing else may start.
+    const statusReads = [
+      "/media-backup",
+      "/image/trash",
+      "/image/cache-budget",
+    ];
     const work = () =>
-      requests.filter((r) => r.body || !r.path.endsWith("/media-backup"));
+      requests.filter(
+        (r) => r.body || !statusReads.some((path) => r.path.endsWith(path))
+      );
     assert.deepEqual(
       work(),
       [],

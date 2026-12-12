@@ -13,13 +13,26 @@ export const settingsTabs = [
 
 export type SettingsTab = (typeof settingsTabs)[number];
 
-const movedSections: Record<string, SettingsTab> = {
-  "#inference-worker": "processing",
-  "#visual-similarity": "processing",
-  "#media-converter": "processing",
-  "#media-upscaling": "processing",
-  "#association-inheritance-settings": "library",
-};
+// Sections that moved to another tab. An old link opens the new tab when it
+// names one of the tabs the section used to be on, or no tab at all.
+const movedSections: Record<string, { tab: SettingsTab; from: SettingsTab[] }> =
+  {
+    "#inference-worker": { tab: "processing", from: ["system"] },
+    "#visual-similarity": { tab: "processing", from: ["system"] },
+    "#media-converter": { tab: "processing", from: ["system"] },
+    "#association-inheritance-settings": { tab: "library", from: ["system"] },
+    // Trash options moved from System to Tasks.
+    "#trash": { tab: "tasks", from: ["system"] },
+    // Upscaling moved from System to Processing, then to Experimental.
+    "#media-upscaling": {
+      tab: "experimental",
+      from: ["system", "processing"],
+    },
+    "#processing-group-upscaling": {
+      tab: "experimental",
+      from: ["processing"],
+    },
+  };
 
 // Existing P12/P13 and Video overlap bookmarks should follow their relocated panels.
 // Task Queue and original-media backup remain on the Tasks page.
@@ -69,8 +82,9 @@ export function resolveSettingsTab(search: string, hash: string): SettingsTab {
   if ((!tab || tab === "tasks") && experimentalAnchors.has(hash)) {
     return "experimental";
   }
-  if ((!tab || tab === "system") && movedSections[hash]) {
-    return movedSections[hash];
+  const moved = movedSections[hash];
+  if (moved && (!tab || moved.from.includes(tab as SettingsTab))) {
+    return moved.tab;
   }
   return settingsTabs.includes(tab as SettingsTab)
     ? (tab as SettingsTab)

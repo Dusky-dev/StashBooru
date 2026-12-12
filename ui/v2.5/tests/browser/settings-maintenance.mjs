@@ -103,6 +103,28 @@ async function shootProcessingGroup(page, group, path) {
   console.log(`processing ${group} ${path.split("/").pop()}: ${height}px`);
 }
 // Settings groups start closed; open each in the active pane as a user would.
+// Experimental shows only in Advanced mode: a link to Upscaling offers to
+// turn it on, and the section then opens at the link.
+async function showUpscaling(page) {
+  const turnOn = page
+    .locator(".tab-pane.active")
+    .getByRole("button", { name: "Turn on Advanced mode", exact: true });
+  const scale = page.locator("#upscaling-default-scale");
+  await Promise.race([
+    turnOn.waitFor().catch(() => {}),
+    scale.waitFor().catch(() => {}),
+  ]);
+  if (await turnOn.isVisible()) await turnOn.click();
+  await scale.waitFor();
+}
+// Open Experimental › Upscaling unless it is already open.
+async function openUpscaling(page) {
+  const group = page.locator("#experimental-upscaling");
+  await group.waitFor({ state: "attached" });
+  if (!(await group.evaluate((d) => d.open)))
+    await group.locator(":scope > summary").click();
+  await page.locator("#upscaling-default-scale").waitFor();
+}
 async function openSettingsGroups(page) {
   const closed = page.locator(
     ".tab-pane.active details.settings-disclosure:not([open]) > summary"
@@ -955,12 +977,36 @@ try {
       .waitFor();
     // Cache sizes: a too-small main size is refused, a smaller limit asks
     // before trimming, and the trash size then follows the main size.
-    const caches = page.locator("#cache-sizes");
-    await caches.locator(".cache-budget-table tbody tr").nth(2).waitFor();
+    // Settings › System no longer holds the Trash options; they are on
+    // Tasks, where the size limit links to the shared sizes while it keeps
+    // its own.
+    assert.equal(await active(page).locator("#trash").count(), 0);
+    await chooseSection(page, "tasks");
     assert.equal(
       await page.locator("#trash-max-size").isDisabled(),
       false,
       "Trash size is editable while the main size is off"
+    );
+    assert.equal(
+      await page
+        .locator("#trash .cache-budget-note-own a")
+        .getAttribute("href"),
+      "/settings?tab=system#cache-sizes"
+    );
+    await chooseSection(page, "system");
+    const caches = page.locator("#cache-sizes");
+    await caches.locator(".cache-budget-table tbody tr").nth(2).waitFor();
+    // The Trash row links to its own limit on Tasks.
+    assert.deepEqual(
+      await caches
+        .locator(".cache-budget-own-link")
+        .evaluateAll((links) =>
+          links.map((a) => [
+            a.closest("tr").dataset.cache,
+            a.getAttribute("href"),
+          ])
+        ),
+      [["trash", "/settings?tab=tasks#trash"]]
     );
     await caches.locator("#cache-budget-total").fill("10");
     await caches
@@ -990,14 +1036,17 @@ try {
       },
       confirm: true,
     });
+    await caches.scrollIntoViewIfNeeded();
+    if (shots)
+      await page.screenshot({ path: `${shots}/cache-sizes-${name}.png` });
+    // The Trash row opens the Trash options on Tasks.
+    await caches.locator('tr[data-cache="trash"] a').click();
+    await page.waitForURL(/tab=tasks#trash$/);
     await page
       .locator("#trash")
       .getByText(/Set by the main cache size/)
       .waitFor();
-    await caches.scrollIntoViewIfNeeded();
-    if (shots)
-      await page.screenshot({ path: `${shots}/cache-sizes-${name}.png` });
-    // Settings › System › Trash keeps the options and links to the page;
+    // Settings › Tasks › Trash keeps the options and links to the page;
     // a tighter limit asks before deleting anything.
     const trashOptions = page.locator("#trash");
     await trashOptions.locator(".trash-usage").getByText("4 items").waitFor();
@@ -1023,6 +1072,11 @@ try {
     await page.waitForURL(/\/trash$/, { waitUntil: "commit" });
     const trash = page.locator("#trash-page");
     await trash.locator(".trash-gallery").waitFor();
+    assert.equal(
+      await trash.locator('a[href="/settings?tab=tasks#trash"]').count(),
+      1,
+      "The Trash page links to its options on Tasks"
+    );
     assert.equal(await trash.locator(".trash-card").count(), 4);
     await trash.getByText("move it away first").waitFor();
     // Videos share the page, marked and linked back to the Video.
@@ -1101,6 +1155,12 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/trash-${name}.png` });
     await page.goBack();
     await page.locator("#trash .trash-usage").waitFor();
+    // The old System link still lands on the Trash options.
+    await page.goto(`${baseURL}/settings?tab=system#trash`);
+    await page.waitForURL(/tab=tasks#trash$/);
+    await page.locator("#trash .trash-usage").waitFor();
+    await page.locator("#tasks-trash > summary").click();
+    await chooseSection(page, "system");
     await page.locator("#system-group-storage > summary").click();
     await chooseSection(page, "interface");
     await page.locator("#interface-group-general > summary").click();
@@ -1308,9 +1368,8 @@ try {
       .getByRole("button", { name: "Save tagging defaults", exact: true })
       .waitFor();
     await page.locator("#inference-worker-url:enabled").waitFor();
-    await page.locator("#upscaling-default-scale").waitFor();
     if (shots)
-      for (const group of ["worker", "similarity", "conversion", "upscaling"])
+      for (const group of ["worker", "similarity", "conversion"])
         await shootProcessingGroup(
           page,
           group,
@@ -1322,8 +1381,10 @@ try {
         .count(),
       1
     );
+    // Upscaling moved to Experimental.
+    assert.equal(await active(page).locator("#media-upscaling").count(), 0);
     assert.equal(
-      await page.locator("#media-upscaling details[open]").count(),
+      await active(page).locator("#processing-group-upscaling").count(),
       0
     );
     // Optional taggers are one compact row each: status, one action, help
@@ -1501,7 +1562,6 @@ try {
     await page
       .getByLabel("EVA02 tagging threshold", { exact: true })
       .fill("0.55");
-    await page.getByLabel("Scale", { exact: true }).selectOption("2");
     releaseConverterConfig();
     await converter.locator("#converter-default-backend:enabled").waitFor();
     if (shots)
@@ -1548,10 +1608,6 @@ try {
         .getByLabel("EVA02 tagging threshold", { exact: true })
         .inputValue(),
       "0.55"
-    );
-    assert.equal(
-      await page.getByLabel("Scale", { exact: true }).inputValue(),
-      "2"
     );
     await converter
       .getByLabel("Minimum saved bytes", { exact: true })
@@ -1715,6 +1771,13 @@ try {
     await page.getByLabel("Per-category limit", { exact: true }).fill("50");
 
     // Browser defaults and server setup have separate save actions and effects.
+    // Upscaling lives on Experimental.
+    await chooseSection(page, "experimental");
+    await openUpscaling(page);
+    assert.equal(
+      await page.locator("#media-upscaling details[open]").count(),
+      0
+    );
     await page.getByLabel("Scale", { exact: true }).selectOption("4");
     await page
       .getByRole("button", { name: "Save upscaling defaults", exact: true })
@@ -1842,6 +1905,7 @@ try {
       await page.screenshot({
         path: `${shots}/upscaling-settings-${name}.png`,
       });
+    await chooseSection(page, "processing");
 
     // Repeated navigation preserves local drafts; returning from a queued job re-enables controls.
     await page
@@ -1924,16 +1988,23 @@ try {
     );
 
     // Direct old bookmarks, unrelated parameters, hash positioning and browser refresh.
+    // Upscaling went from System to Processing, then to Experimental.
     await page.goto(
       `${baseURL}/settings?tab=system&return=images%2F42#media-upscaling`
     );
-    await page.waitForURL(/tab=processing.*#media-upscaling$/);
-    await page.locator("#upscaling-default-scale").waitFor();
+    await page.waitForURL(/tab=experimental.*#media-upscaling$/);
+    await showUpscaling(page);
     assert.equal(new URL(page.url()).searchParams.get("return"), "images/42");
-    assert.equal(await chooser.inputValue(), "processing");
+    assert.equal(await chooser.inputValue(), "experimental");
+    await page.goto(
+      `${baseURL}/settings?tab=processing&return=images%2F42#media-upscaling`
+    );
+    await page.waitForURL(/tab=experimental.*#media-upscaling$/);
+    await showUpscaling(page);
+    assert.equal(await chooser.inputValue(), "experimental");
     await page.reload();
-    await page.locator("#upscaling-default-scale").waitFor();
-    assert.equal(await chooser.inputValue(), "processing");
+    await showUpscaling(page);
+    assert.equal(await chooser.inputValue(), "experimental");
     await page.waitForFunction(() => {
       const y = document
         .querySelector("#media-upscaling")
@@ -1952,8 +2023,8 @@ try {
     assert.equal(new URL(page.url()).hash, "");
     assert.equal(new URL(page.url()).searchParams.get("return"), "images/42");
     await page.goBack();
-    await page.waitForURL(/tab=processing.*#media-upscaling$/);
-    assert.equal(await chooser.inputValue(), "processing");
+    await page.waitForURL(/tab=experimental.*#media-upscaling$/);
+    assert.equal(await chooser.inputValue(), "experimental");
     await page.goto(
       `${baseURL}/settings?tab=system#association-inheritance-settings`
     );
@@ -1971,9 +2042,10 @@ try {
       return saved;
     });
     await page.goto(`${baseURL}/settings?tab=processing#media-upscaling`);
-    await page.locator("#upscaling-default-scale").waitFor();
+    await page.waitForURL(/tab=experimental.*#media-upscaling$/);
+    await showUpscaling(page);
     assert.equal(
-      await page.locator("#processing-group-worker").evaluate((d) => d.open),
+      await page.locator("#experimental-following").evaluate((d) => d.open),
       false,
       "groups the bookmark does not target stay closed"
     );
@@ -1996,6 +2068,7 @@ try {
     }, savedGroups);
     failLocal = true;
     await page.goto(`${baseURL}/settings?tab=processing#media-upscaling`);
+    await showUpscaling(page);
     await page
       .getByRole("button", { name: "Save upscaling defaults", exact: true })
       .waitFor();

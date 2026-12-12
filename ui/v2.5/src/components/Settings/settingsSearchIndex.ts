@@ -191,10 +191,22 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     keywords: "encode mp4 jxl av1 codec defaults quality enabled",
   },
   {
-    tab: "processing",
+    tab: "experimental",
     label: "Upscaling",
     anchor: "media-upscaling",
-    keywords: "waifu2x video image restoration",
+    keywords: "waifu2x seedvr2 video image restoration",
+  },
+  {
+    tab: "tasks",
+    label: "Trash",
+    anchor: "trash",
+    keywords: "deleted restore retention bin recycle",
+  },
+  {
+    tab: "system",
+    label: "Cache sizes",
+    anchor: "cache-sizes",
+    keywords: "cache budget limit restore copies trash disk space",
   },
   {
     tab: "interface",

@@ -533,19 +533,18 @@ export const MediaUpscalingDialog: React.FC<{
                   )}
                   {!loading && !selectedUpscaler?.available && (
                     <Alert variant="secondary">
-                      Configure the local executable/model paths in Processing →
-                      Image upscaling, or configure the equivalent
-                      STASH_WAIFU2X_* / STASH_SEEDVR2_* environment variables on
-                      a remote worker.
+                      Configure the local executable/model paths in Experimental
+                      → Upscaling, or configure the equivalent STASH_WAIFU2X_* /
+                      STASH_SEEDVR2_* environment variables on a remote worker.
                     </Alert>
                   )}
                   <p>
                     <Link
-                      to="/settings?tab=processing#media-upscaling"
+                      to="/settings?tab=experimental#media-upscaling"
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Edit upscaler defaults and model paths in Processing
+                      Edit upscaler defaults and model paths in Experimental
                       settings (new tab)
                     </Link>
                   </p>
@@ -629,9 +628,7 @@ export const MediaUpscalingDialog: React.FC<{
                       setCacheGiB(Number(event.target.value))
                     }
                   />
-                  {restoreBudget !== undefined && (
-                    <CacheBudgetNote limitBytes={restoreBudget} />
-                  )}
+                  <CacheBudgetNote limitBytes={restoreBudget} />
                 </Form.Group>
                 <Col className="mb-3">
                   <Button
