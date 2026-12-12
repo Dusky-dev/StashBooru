@@ -110,7 +110,7 @@ func (s Source) Validate() error {
 	if !sourceID.MatchString(s.ID) || strings.TrimSpace(s.Name) == "" || len(s.Name) > 120 {
 		return fmt.Errorf("invalid source ID or name")
 	}
-	if !slices.Contains([]string{"danbooru", "gelbooru", "moebooru", "e621", "philomena", "shimmie", "pixiv", "pawchive", "kemono", "twitter"}, s.Engine) {
+	if !slices.Contains([]string{"danbooru", "gelbooru", "moebooru", "e621", "philomena", "shimmie", "pixiv", "pawchive", "kemono", "twitter", "nitter"}, s.Engine) {
 		return fmt.Errorf("unsupported API engine")
 	}
 	if err := validateBlacklistTags(s.BlacklistTags); err != nil {
@@ -136,7 +136,7 @@ func (s Source) Validate() error {
 	if (s.Engine == "gelbooru" && s.Login != "") || (s.Engine != "gelbooru" && s.UserID != "") || (s.Engine == "philomena" && s.Login != "") {
 		return fmt.Errorf("credentials do not match the selected engine")
 	}
-	if slices.Contains([]string{"shimmie", "kemono"}, s.Engine) && (s.APIKey != "" || s.Login != "" || s.UserID != "") {
+	if slices.Contains([]string{"shimmie", "kemono", "nitter"}, s.Engine) && (s.APIKey != "" || s.Login != "" || s.UserID != "") {
 		return fmt.Errorf("this engine supports anonymous API access only")
 	}
 	if slices.Contains([]string{"pixiv", "pawchive", "twitter"}, s.Engine) && s.Login != "" {
@@ -209,6 +209,9 @@ func (s Source) Public() PublicSource {
 	case "twitter":
 		help = "@handle or user:123 for an account's posts with images or videos, id:123 or a pasted post link for one post, or words for a recent search (X only searches the last 7 days). Retweets and replies are left out."
 		auth = "Single posts (id:123 or a pasted link) work without a token. Accounts and searches need your own X API bearer token in API key; X charges for those reads with credits. This browser does not sign in to X."
+	case "nitter":
+		help = "Experimental. @handle for an account's posts with images or videos, id:123 or a pasted post link for one post, or words to search. Reads the RSS feeds of the Nitter server in Site URL; videos load with id:123."
+		auth = "No key. Uses the Nitter server in Site URL, which needs its own X accounts; public Nitter servers shut down in 2026. Single posts come from X's public embed data or FxTwitter."
 	case "pawchive":
 		help = "Search Pawchive posts with at least three characters using native q= search, or * for recent posts; Find an artist browses a creator. Append keywords after creator:service:id to search that creator's posts only. Pawchive may rate limit API access and some deployments may ignore q filters. StashBooru caches repeated global searches briefly and links to the site when an API request fails."
 		auth = "Public API; site access restrictions apply. Optional file-host session cookie value in API key."
@@ -273,6 +276,10 @@ func (s Source) mediaURL(raw string) string {
 	}
 	host := strings.ToLower(u.Hostname())
 	hosts := append([]string{base.Hostname()}, s.MediaHosts...)
+	if s.Engine == "nitter" {
+		// Nitter pictures are rewritten to their twimg.com originals.
+		hosts = append(hosts, "twimg.com")
+	}
 	// The official Paheal CDN is a single hostname, not an allowed
 	// domain suffix. This check precedes the general MediaHosts rules
 	// even if an older saved configuration explicitly includes the CDN.

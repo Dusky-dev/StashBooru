@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Modal } from "react-bootstrap";
 import { useIntl } from "react-intl";
+import { useConfigurationContextOptional } from "src/hooks/Config";
 import { readBooruResponse } from "./browser";
 import "./styles.scss";
 import { BrowserToolsSettings } from "./BrowserToolsSettings";
@@ -38,6 +39,11 @@ const newSource = (): SourceSetting => ({
 
 export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
   const intl = useIntl();
+  // Experimental: Nitter is offered only while its Experimental switch is
+  // on, or for a source already saved with it.
+  const nitterEnabled =
+    useConfigurationContextOptional()?.configuration?.ui
+      ?.nitterSourceEnabled === true;
   const [settings, setSettings] = useState<SettingsResponse>();
   const [draft, setDraft] = useState<SourceSetting>();
   const [hosts, setHosts] = useState("");
@@ -308,6 +314,13 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
                           id: "booru_browser.source_engine_twitter",
                         })}
                       </option>
+                      {(nitterEnabled || draft.engine === "nitter") && (
+                        <option value="nitter">
+                          {intl.formatMessage({
+                            id: "booru_browser.source_engine_nitter",
+                          })}
+                        </option>
+                      )}
                       <option value="pawchive">Pawchive</option>
                       <option value="kemono">Kemono</option>
                     </Form.Control>
@@ -361,7 +374,11 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
                     Provider totals and pagination remain unchanged.
                   </Form.Text>
                 </Form.Group>
-                {["moebooru", "shimmie", "kemono"].includes(draft.engine) ? (
+                {draft.engine === "nitter" ? (
+                  <p>
+                    {intl.formatMessage({ id: "booru_browser.nitter_help" })}
+                  </p>
+                ) : ["moebooru", "shimmie", "kemono"].includes(draft.engine) ? (
                   <p>
                     This engine supports anonymous browsing. Password login is
                     not supported.

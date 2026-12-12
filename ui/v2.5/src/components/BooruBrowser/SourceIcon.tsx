@@ -6,7 +6,7 @@ export function SourceIcon({ source }: { source: BooruSource }) {
   const origin =
     source.engine === "pixiv"
       ? "https://www.pixiv.net"
-      : source.engine === "twitter"
+      : source.engine === "twitter" || source.engine === "nitter"
         ? "https://x.com"
         : new URL(source.url).origin;
   return failed ? (

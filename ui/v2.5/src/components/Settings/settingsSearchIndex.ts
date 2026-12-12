@@ -60,6 +60,12 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
   },
   {
     tab: "experimental",
+    label: "Nitter source",
+    anchor: "experimental-nitter",
+    keywords: "nitter twitter x rss booru source xcancel fxtwitter",
+  },
+  {
+    tab: "experimental",
     label: "Stacking",
     anchor: "experimental-stacking",
     keywords: "stacks visual stack group similar duplicates variants",

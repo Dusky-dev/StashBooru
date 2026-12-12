@@ -267,6 +267,7 @@
         "plugin_tasks": "Plugin tasks",
         "following": "Following",
         "more_like_this": "More like this",
+        "nitter_source": "Nitter source",
         "stacking": "Stacking",
         "video_overlap_containment": "Video overlap / containment",
         "media_uploads": "Media uploads",
@@ -2324,6 +2325,14 @@
   },
   "booru_browser": {
     "source_engine_twitter": "X (Twitter) API v2 (experimental)",
+    "source_engine_nitter": "Nitter server (experimental)",
+    "nitter_help": "Enter the address of a Nitter server you run or trust, with RSS turned on. Public Nitter servers shut down in 2026, and a Nitter server needs its own X accounts to work. Pictures load from X's image servers, and single posts from X's public embed data or FxTwitter.",
+    "nitter_experimental": {
+      "title": "Nitter source",
+      "description": "Browse X accounts and searches through a Nitter server instead of the paid X API. Off by default while experimental.",
+      "enable": "Offer Nitter in Booru source settings",
+      "enable_help": "Adds a Nitter server option to the API engine list when you add or edit a source. You need your own Nitter server with RSS turned on: public ones shut down in 2026. While off, Nitter sources you already saved keep working."
+    },
     "tag_lists_optional": "Most sources need no list. Danbooru, e621, Yande.re and Konachan send tag categories with each post. Rule34 and Gelbooru download a public community list automatically the first time you search them, and Gelbooru also asks its tag API once its API key and user ID are saved. Install a CSV here only for other sites or for offline autocomplete.",
     "category_list_loading": "Tag categories for {site} are being downloaded automatically from a public community list. Search again in a moment to see them; no CSV upload is needed.",
     "media_gap": "… {count, plural, one {# more file} other {# more files}}",
