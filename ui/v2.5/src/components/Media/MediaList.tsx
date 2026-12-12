@@ -37,6 +37,8 @@ import { SidebarRatingFilter } from "../List/Filters/RatingFilter";
 import { SidebarDurationFilter } from "../List/Filters/SidebarDurationFilter";
 import { SidebarBooleanFilter } from "../List/Filters/BooleanFilter";
 import { SidebarOptionFilter } from "../List/Filters/OptionFilter";
+import { SidebarAgeFilter } from "../List/Filters/SidebarAgeFilter";
+import { PerformerAgeCriterionOption } from "src/models/list-filter/images";
 import { MediaKindCriterionOption } from "src/models/list-filter/criteria/media-types";
 import {
   Sidebar,
@@ -333,6 +335,13 @@ const FilteredMediaListComponent = ({
                 sectionID="organized"
               />
             </OrganizedOnly>
+            <SidebarAgeFilter
+              title={<FormattedMessage id="performer_age" />}
+              option={PerformerAgeCriterionOption}
+              filter={filter}
+              setFilter={setFilter}
+              sectionID="performer_age"
+            />
             <div className="sidebar-footer">
               <Button
                 className="sidebar-close-button"

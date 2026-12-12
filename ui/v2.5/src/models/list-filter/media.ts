@@ -24,13 +24,43 @@ const shared = new Set([
   "performers",
   "studios",
   "copyrights",
+  "code",
+  "url",
+  "checksum",
+  "o_counter",
+  "resolution",
+  "orientation",
+  "file_count",
+  "tag_count",
+  "performer_count",
+  "performer_age",
+  "performer_tags",
+  "galleries",
 ]);
+
+// Sorts that mean the same thing for Images and Videos. The server ranks
+// resolution by the shorter side of the primary file.
+const sortByOptions = [
+  "date",
+  "title",
+  "rating",
+  "path",
+  "file_mod_time",
+  "resolution",
+  "file_count",
+  "tag_count",
+  "performer_count",
+  "random",
+]
+  .map(ListFilterOptions.createSortBy)
+  .concat([
+    { messageID: "files_size", value: "filesize" },
+    { messageID: "o_count", value: "o_counter", sfwMessageID: "o_count_sfw" },
+  ]);
 
 export const MediaListFilterOptions = new ListFilterOptions(
   "date",
-  ["date", "title", "rating", "path", "filesize"].map(
-    ListFilterOptions.createSortBy
-  ),
+  sortByOptions,
   [DisplayMode.Grid, DisplayMode.Wall],
   [
     MediaKindCriterionOption,

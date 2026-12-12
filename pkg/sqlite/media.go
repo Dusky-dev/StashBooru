@@ -3,12 +3,21 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"math/rand"
+	"strconv"
 	"strings"
 
 	"github.com/stashapp/stash/pkg/models"
 )
 
 type MediaStore struct{ stores *storeRepository }
+
+// mediaSortOptions are the sorts that mean the same thing for Images and Videos.
+var mediaSortOptions = map[string]bool{
+	"created_at": true, "updated_at": true, "date": true, "title": true, "rating": true,
+	"filesize": true, "path": true, "file_mod_time": true, "resolution": true, "file_count": true,
+	"tag_count": true, "performer_count": true, "o_counter": true, "random": true,
+}
 
 func (s *MediaStore) Query(ctx context.Context, filter *models.MediaFilterType, find *models.FindFilterType) (*models.MediaQueryResult, error) {
 	if filter == nil {
@@ -42,11 +51,19 @@ func (s *MediaStore) Query(ctx context.Context, filter *models.MediaFilterType, 
 	imageFilter := &models.ImageFilterType{Title: filter.Title, Details: filter.Details, Path: filter.Path,
 		Rating100: filter.Rating100, Date: filter.Date, CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
 		Organized: filter.Organized, PerformerFavorite: filter.PerformerFavorite, Tags: filter.Tags,
-		Performers: filter.Performers, Studios: filter.Studios, Copyrights: filter.Copyrights}
+		Performers: filter.Performers, Studios: filter.Studios, Copyrights: filter.Copyrights,
+		Code: filter.Code, URL: filter.URL, Checksum: filter.Checksum, OCounter: filter.OCounter,
+		Resolution: filter.Resolution, Orientation: filter.Orientation, FileCount: filter.FileCount,
+		TagCount: filter.TagCount, PerformerCount: filter.PerformerCount, PerformerAge: filter.PerformerAge,
+		PerformerTags: filter.PerformerTags, Galleries: filter.Galleries}
 	sceneFilter := &models.SceneFilterType{Title: filter.Title, Details: filter.Details, Path: filter.Path,
 		Rating100: filter.Rating100, Date: filter.Date, CreatedAt: filter.CreatedAt, UpdatedAt: filter.UpdatedAt,
 		Organized: filter.Organized, PerformerFavorite: filter.PerformerFavorite, Tags: filter.Tags,
-		Performers: filter.Performers, Studios: filter.Studios, Copyrights: filter.Copyrights, Duration: filter.Duration}
+		Performers: filter.Performers, Studios: filter.Studios, Copyrights: filter.Copyrights, Duration: filter.Duration,
+		Code: filter.Code, URL: filter.URL, Checksum: filter.Checksum, OCounter: filter.OCounter,
+		Resolution: filter.Resolution, Orientation: filter.Orientation, FileCount: filter.FileCount,
+		TagCount: filter.TagCount, PerformerCount: filter.PerformerCount, PerformerAge: filter.PerformerAge,
+		PerformerTags: filter.PerformerTags, Galleries: filter.Galleries}
 	// Native filters execute inside the same read transaction. They select IDs
 	// without pagination; one UNION applies the global ordering and page boundary.
 	search := &models.FindFilterType{Q: find.Q}
@@ -66,8 +83,18 @@ func (s *MediaStore) Query(ctx context.Context, filter *models.MediaFilterType, 
 	}
 	args := append(iq.allArgs(), sq.allArgs()...)
 	sort := find.GetSort("created_at")
-	allowed := map[string]bool{"created_at": true, "updated_at": true, "date": true, "title": true, "rating": true, "filesize": true, "path": true}
-	if !allowed[sort] {
+	var randomSeed uint64
+	if sort == "random" || strings.HasPrefix(sort, randomSeedPrefix) {
+		randomSeed = rand.Uint64()
+		if strings.HasPrefix(sort, randomSeedPrefix) {
+			if seed, err := strconv.ParseUint(sort[len(randomSeedPrefix):], 10, 64); err == nil {
+				randomSeed = seed
+			}
+		}
+		randomSeed %= 1e8
+		sort = "random"
+	}
+	if !mediaSortOptions[sort] {
 		return nil, fmt.Errorf("unsupported media sort: %s", sort)
 	}
 	if find.Direction != nil && !find.Direction.IsValid() {
@@ -76,13 +103,42 @@ func (s *MediaStore) Query(ctx context.Context, filter *models.MediaFilterType, 
 	projection := func(table, kind, extra string) string {
 		return fmt.Sprintf(`SELECT '%s' AS kind, m.id%s FROM %s m WHERE m.id IN (SELECT id FROM matched_%s)`, kind, extra, table, table)
 	}
-	sortExpression := func(links, fk string) string {
+	type mediaSortSource struct {
+		links, fk, fileDetails, tags, performers string
+		oCount                                   string
+		kindOffset                               int
+	}
+	imageSource := mediaSortSource{links: imagesFilesTable, fk: imageIDColumn, fileDetails: imageFileTable,
+		tags: imagesTagsTable, performers: performersImagesTable, oCount: "m.o_counter", kindOffset: 0}
+	sceneSource := mediaSortSource{links: scenesFilesTable, fk: sceneIDColumn, fileDetails: videoFileTable,
+		tags: scenesTagsTable, performers: performersScenesTable,
+		oCount: fmt.Sprintf("(SELECT COUNT(*) FROM %s o WHERE o.%s=m.id)", scenesODatesTable, sceneIDColumn), kindOffset: 1}
+	sortExpression := func(src mediaSortSource) string {
 		switch sort {
 		case "filesize":
-			return fmt.Sprintf(`(SELECT f.size FROM %s l JOIN files f ON f.id=l.file_id WHERE l.%s=m.id AND l."primary"=1)`, links, fk)
+			return fmt.Sprintf(`(SELECT f.size FROM %s l JOIN files f ON f.id=l.file_id WHERE l.%s=m.id AND l."primary"=1)`, src.links, src.fk)
 		case "path":
 			return fmt.Sprintf(`(SELECT d.path || '/' || f.basename FROM %s l JOIN files f ON f.id=l.file_id
-				LEFT JOIN folders d ON d.id=f.parent_folder_id WHERE l.%s=m.id AND l."primary"=1)`, links, fk)
+				LEFT JOIN folders d ON d.id=f.parent_folder_id WHERE l.%s=m.id AND l."primary"=1)`, src.links, src.fk)
+		case "file_mod_time":
+			return fmt.Sprintf(`(SELECT f.mod_time FROM %s l JOIN files f ON f.id=l.file_id WHERE l.%s=m.id AND l."primary"=1)`, src.links, src.fk)
+		case "resolution":
+			// The shorter side, so portrait and landscape files of the same class rank together.
+			return fmt.Sprintf(`(SELECT MIN(x.width, x.height) FROM %s l JOIN %s x ON x.file_id=l.file_id WHERE l.%s=m.id AND l."primary"=1)`, src.links, src.fileDetails, src.fk)
+		case "file_count":
+			return fmt.Sprintf("(SELECT COUNT(*) FROM %s c WHERE c.%s=m.id)", src.links, src.fk)
+		case "tag_count":
+			return fmt.Sprintf("(SELECT COUNT(*) FROM %s c WHERE c.%s=m.id)", src.tags, src.fk)
+		case "performer_count":
+			return fmt.Sprintf("(SELECT COUNT(*) FROM %s c WHERE c.%s=m.id)", src.performers, src.fk)
+		case "o_counter":
+			return src.oCount
+		case "random":
+			// A seeded hash like getRandomSort's, over an id that keeps an Image and a
+			// Video with equal ids apart. Reducing modulo p after each product keeps the
+			// arithmetic inside 64-bit integers.
+			n := fmt.Sprintf("((m.id*2+%d+%d)%%2147483647)", src.kindOffset, randomSeed)
+			return fmt.Sprintf("((%[1]s*%[1]s%%2147483647*52959209%%2147483647+%[1]s*1047483763%%2147483647)%%2147483647)", n)
 		case "title", "date":
 			return fmt.Sprintf("NULLIF(m.%s, '')", sort)
 		default:
@@ -94,8 +150,8 @@ func (s *MediaStore) Query(ctx context.Context, filter *models.MediaFilterType, 
 	// file/path lookups must not run for every item just to count the library.
 	countWith := matched + projection(imageTable, string(models.MediaKindImage), "") + " UNION ALL " +
 		projection(sceneTable, string(models.MediaKindVideo), "") + ") "
-	pageWith := matched + projection(imageTable, string(models.MediaKindImage), ", "+sortExpression(imagesFilesTable, imageIDColumn)+" AS sort_value") + " UNION ALL " +
-		projection(sceneTable, string(models.MediaKindVideo), ", "+sortExpression(scenesFilesTable, sceneIDColumn)+" AS sort_value") + ") "
+	pageWith := matched + projection(imageTable, string(models.MediaKindImage), ", "+sortExpression(imageSource)+" AS sort_value") + " UNION ALL " +
+		projection(sceneTable, string(models.MediaKindVideo), ", "+sortExpression(sceneSource)+" AS sort_value") + ") "
 	collation := ""
 	if sort == "title" || sort == "path" {
 		collation = " COLLATE NATURAL_CI"

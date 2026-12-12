@@ -137,11 +137,43 @@ func TestP07GlobalPaginationAndStableNullLastOrdering(t *testing.T) {
 		{"created_at", []string{"image:1", "image:2", "image:3", "image:4"}},
 		{"updated_at", []string{"image:1", "image:2", "image:3", "image:4"}},
 		{"rating", []string{"image:2", "image:3", "image:4", "scene:2"}},
+		{"resolution", []string{"image:1", "scene:1"}},
+		{"file_mod_time", []string{"image:1", "scene:1"}},
 	} {
 		t.Run(test.sort, func(t *testing.T) {
 			result := p07Query(t, repository, nil, &models.FindFilterType{Sort: &test.sort})
 			require.Equal(t, test.first, p07Keys(result)[:len(test.first)])
 		})
+	}
+}
+
+func TestP07CountSortsRankMediaWithMoreFirstDescending(t *testing.T) {
+	repository := p07Fixture(t)
+	sort, desc := "file_count", models.SortDirectionEnumDesc
+	result := p07Query(t, repository, nil, &models.FindFilterType{Sort: &sort, Direction: &desc})
+	require.Equal(t, []string{"image:1", "scene:1"}, p07Keys(result)[:2])
+}
+
+func TestP07SeededRandomSortIsStableAcrossPages(t *testing.T) {
+	repository := p07Fixture(t)
+	sort, size := "random_42", 4
+	order := func() []string {
+		var got []string
+		for page := 1; page <= 3; page++ {
+			got = append(got, p07Keys(p07Query(t, repository, nil, &models.FindFilterType{Sort: &sort, Page: &page, PerPage: &size}))...)
+		}
+		return got
+	}
+	first := order()
+	require.Len(t, first, 10)
+	seen := map[string]bool{}
+	for _, key := range first {
+		require.False(t, seen[key], "pages must not repeat an item")
+		seen[key] = true
+	}
+	require.Equal(t, first, order(), "the same seed gives the same order")
+	for _, other := range []string{"tag_count", "performer_count", "o_counter", "random"} {
+		require.Len(t, p07Keys(p07Query(t, repository, nil, &models.FindFilterType{Sort: &other})), 10)
 	}
 }
 
@@ -154,6 +186,8 @@ func TestP07SharedFiltersAndKindCounts(t *testing.T) {
 		{Date: &models.DateCriterionInput{Value: "2026-01-04", Modifier: models.CriterionModifierGreaterThan}},
 		{Organized: &organized},
 		{Path: &models.StringCriterionInput{Value: "item", Modifier: models.CriterionModifierIncludes}},
+		{FileCount: &models.IntCriterionInput{Value: 0, Modifier: models.CriterionModifierGreaterThan}},
+		{Orientation: &models.OrientationCriterionInput{Value: []models.OrientationEnum{models.OrientationSquare}}},
 	} {
 		result := p07Query(t, repository, filter, nil)
 		require.Equal(t, 2, result.Count)
@@ -295,7 +329,7 @@ func TestP07RejectsUnboundedPagesAndUnsupportedSorts(t *testing.T) {
 			return err
 		}), "media page size")
 	}
-	for _, sort := range []string{"random", "duration", "date; DROP TABLE images"} {
+	for _, sort := range []string{"duration", "date; DROP TABLE images"} {
 		require.ErrorContains(t, repository.WithReadTxn(context.Background(), func(ctx context.Context) error {
 			_, err := repository.Media.Query(ctx, nil, &models.FindFilterType{Sort: &sort})
 			return err
