@@ -1,3 +1,24 @@
+## StashBooru 1.44.1: Faster lists — 2026-12-12
+
+- Baseline: 1.44.0. Owner asked for an upstream vs StashBooru benchmark, then
+  chose all four fixes Fable advisors proposed. Results stay identical.
+- Images/All: skip stack collapsing when no stack has members; with stacks,
+  unfiltered Images use an anti-join and All ranks only stack members.
+- Tags/Characters: per-page `CountLoader`s for Tag Image/Video counts and
+  Character Video/Image/Gallery/O counts (`pkg/sqlite/batch_queries.go`).
+- Image cards: `RelatedIDsLoader`s for stack, Artists, Copyrights, primary
+  Copyright. `CopyrightByID` now returns key order (fixed wrong Character
+  copyright context). `loaders.From` tolerates contexts without loaders.
+- Inherited-Tag SQL omits Character/Artist/Copyright parts when no profile of
+  that kind has Tags. Migration 107 restores `index_studios_on_parent_id`.
+- Checks: `go test -tags "sqlite_stat4 sqlite_math_functions integration" ./...`;
+  new `TestBatchedCountsMatchSingleCounts`, `TestBatchedListFieldsMatchPerRecordResolvers`,
+  `TestP08CollapseWithoutStacksMatchesPlainListing`; 106→107 upgrade on a
+  benchmark DB. Benchmark (synthetic 12k images, project files
+  `benchmarks/stash-vs-stashbooru-2026-12-12/`): Images p40 26→14 ms
+  (upstream 14), All 54→25, Tags 89→34 (upstream 30), Characters 49→22 (19).
+- Not verified: UI checks (no UI change), real libraries with many stacks.
+- Next: scene card loaders if Videos lists grow slow.
 ## StashBooru 1.44.0: "Also on" in the Booru browser — 2026-12-12
 
 - Baseline: 1.43.0. Fourth step of the owner-approved Identities plan.

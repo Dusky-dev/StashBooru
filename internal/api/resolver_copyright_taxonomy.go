@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/stashapp/stash/internal/api/loaders"
 	"github.com/stashapp/stash/pkg/models"
 )
 
@@ -160,6 +161,13 @@ func findPrimaryCopyright(ctx context.Context, repository models.Repository, id 
 }
 
 func (r *imageResolver) PrimaryCopyright(ctx context.Context, obj *models.Image) (ret *models.Copyright, err error) {
+	if l := loaders.From(ctx).ImagePrimaryCopyrightIDs; l != nil {
+		ids, err := l.Load(obj.ID)
+		if err != nil || len(ids) == 0 {
+			return nil, err
+		}
+		return loaders.From(ctx).CopyrightByID.Load(ids[0])
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		id, findErr := r.repository.Copyright.PrimaryImageCopyrightID(ctx, obj.ID)
 		if findErr != nil {

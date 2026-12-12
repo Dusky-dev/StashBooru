@@ -61,3 +61,9 @@ func TestSchemaVersionIncludesFingerprintsPending(t *testing.T) {
 		t.Fatalf("schema version %d does not include fingerprints_pending migration 106", appSchemaVersion)
 	}
 }
+
+func TestSchemaVersionIncludesStudioParentIndex(t *testing.T) {
+	if appSchemaVersion < 107 {
+		t.Fatalf("schema version %d does not include studio parent index migration 107", appSchemaVersion)
+	}
+}

@@ -65,6 +65,9 @@ func (r *tagResolver) StashIds(ctx context.Context, obj *models.Tag) ([]*models.
 }
 
 func (r *tagResolver) SceneCount(ctx context.Context, obj *models.Tag, depth *int) (ret int, err error) {
+	if l := loaders.From(ctx).TagSceneCount; depth == nil && l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = scene.CountByTagID(ctx, r.repository.Scene, obj.ID, depth)
 		return err
@@ -87,6 +90,9 @@ func (r *tagResolver) SceneMarkerCount(ctx context.Context, obj *models.Tag, dep
 }
 
 func (r *tagResolver) ImageCount(ctx context.Context, obj *models.Tag, depth *int) (ret int, err error) {
+	if l := loaders.From(ctx).TagImageCount; depth == nil && l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = image.CountByTagID(ctx, r.repository.Image, obj.ID, depth)
 		return err
