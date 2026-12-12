@@ -20,8 +20,10 @@ Both native filters select matching IDs in the same read transaction. One SQL
 selected native records. The count query projects only identities; path/file
 lookups run only when required by the requested sort.
 
-Supported sorts are date, title, rating, path, file size, created and updated
-timestamps. The page defaults to date descending; an API request without a sort
+Supported sorts are date, title, rating, path, file size, file modification
+time, resolution (shorter side of the primary file), file/tag/Character counts,
+O count, seeded random (`random_<seed>`, stable across pages), and created and
+updated timestamps. The page defaults to date descending; an API request without a sort
 uses created ascending, consistent with native `FindFilterType` defaults. All
 sorts end with kind ascending (`IMAGE` before `VIDEO`) then numeric ID ascending.
 Missing values sort last in both directions; empty titles/dates are missing.
@@ -36,8 +38,9 @@ identities remain suitable for future P08 stack members.
 ## Filters and view state
 
 Text search, title, details, path, rating, dates/timestamps, organized status,
-favorite Characters, Tags, Characters, Artists and Copyrights use their existing
-native predicates. Hierarchy depth and P06 inheritance retain native semantics.
+favorite Characters, Tags, Characters, Artists, Copyrights, code, URL, MD5
+checksum, O count, resolution, orientation, file/tag/Character counts, Character
+age, Character Tags and Galleries use their existing native predicates. Hierarchy depth and P06 inheritance retain native semantics.
 The **Media type** sidebar filter and the full Filter dialog can select Images,
 Videos, or both via the native `media_types` GraphQL field. The All filter editor
 persists these criteria in the URL alongside shared metadata filters. Removing

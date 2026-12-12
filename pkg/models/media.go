@@ -45,6 +45,18 @@ type MediaFilterType struct {
 	Copyrights        *HierarchicalMultiCriterionInput `json:"copyrights"`
 	CollapseStacks    *bool                            `json:"collapse_stacks"`
 	Duration          *IntCriterionInput               `json:"duration"`
+	Code              *StringCriterionInput            `json:"code"`
+	URL               *StringCriterionInput            `json:"url"`
+	Checksum          *StringCriterionInput            `json:"checksum"`
+	OCounter          *IntCriterionInput               `json:"o_counter"`
+	Resolution        *ResolutionCriterionInput        `json:"resolution"`
+	Orientation       *OrientationCriterionInput       `json:"orientation"`
+	FileCount         *IntCriterionInput               `json:"file_count"`
+	TagCount          *IntCriterionInput               `json:"tag_count"`
+	PerformerCount    *IntCriterionInput               `json:"performer_count"`
+	PerformerAge      *IntCriterionInput               `json:"performer_age"`
+	PerformerTags     *HierarchicalMultiCriterionInput `json:"performer_tags"`
+	Galleries         *MultiCriterionInput             `json:"galleries"`
 }
 
 type MediaReference struct {

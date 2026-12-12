@@ -22,6 +22,18 @@ input MediaFilterType {
   studios: HierarchicalMultiCriterionInput
   copyrights: HierarchicalMultiCriterionInput
   duration: IntCriterionInput
+  code: StringCriterionInput
+  url: StringCriterionInput
+  checksum: StringCriterionInput
+  o_counter: IntCriterionInput
+  resolution: ResolutionCriterionInput
+  orientation: OrientationCriterionInput
+  file_count: IntCriterionInput
+  tag_count: IntCriterionInput
+  performer_count: IntCriterionInput
+  performer_age: IntCriterionInput
+  performer_tags: HierarchicalMultiCriterionInput
+  galleries: MultiCriterionInput
 }
 
 type MediaItem {
