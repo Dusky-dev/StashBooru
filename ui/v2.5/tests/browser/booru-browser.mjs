@@ -1920,7 +1920,10 @@ try {
     const updatedDate = page.locator(".booru-post .booru-post-date").first();
     await updatedDate.waitFor();
     assert.match(await updatedDate.textContent(), /^Updated /);
-    assert.equal(await page.locator(".booru-post .booru-post-title").count(), 0);
+    assert.equal(
+      await page.locator(".booru-post .booru-post-title").count(),
+      0
+    );
     await page.goto(`${baseURL}/booru?source=danbooru&q=proxy-fail`);
     await dan.locator("img").first().waitFor();
     await page.waitForFunction(() => {
