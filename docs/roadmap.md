@@ -58,6 +58,11 @@ through code or fixtures.
 
 ## Done
 
+- 1.41.0 (2026-12-12, owner): Identities lists the library's own Artists
+  with their site links and a "No link yet" filter; the "To connect" inbox
+  of names seen while browsing is gone (under More). Next: find an artist
+  on another site by any name with a preview, then offer to merge an older
+  duplicate record, then "Also on" in the Booru browser.
 - 1.39.0 (2026-12-11, owner): Videos are kept in the trash and restored
   with their details, markers and cover.
 - 1.38.0 (2026-12-11, owner): the trash is its own page, laid out like

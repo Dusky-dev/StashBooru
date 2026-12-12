@@ -26,7 +26,7 @@
   }
 
   .identity-row,
-  .identity-group,
+  .identity-record,
   .identity-resolution,
   .identity-candidate {
     border: 1px solid #5c7080;
@@ -64,37 +64,24 @@
     }
   }
 
-  // One name to connect: its sites, then the suggestion and its actions.
-  .identity-group {
+  // One of the user's records and the sites linked to it.
+  .identity-record {
     margin-bottom: 0.75rem;
-
-    h5 {
-      margin-bottom: 0.5rem;
-    }
+    max-width: 60rem;
   }
 
-  .identity-group-sites,
-  .identity-group-matches {
-    list-style: none;
-    margin: 0 0 0.5rem;
-    padding: 0;
-  }
-
-  // Site chips sit inline and wrap; matches keep one per line.
-  .identity-group-sites {
+  .identity-record-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 0.75rem;
-  }
+    gap: 0.25rem 1rem;
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0;
 
-  .identity-group-sites,
-  .identity-group-matches {
     li {
       align-items: center;
       display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      margin-bottom: 0.25rem;
+      gap: 0.35rem;
     }
   }
 

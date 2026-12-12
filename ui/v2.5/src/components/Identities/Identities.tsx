@@ -20,11 +20,7 @@ import {
   identityRequest,
 } from "./identityApi";
 import { FollowAction } from "../Following/FollowAction";
-import {
-  type IdentityGroup,
-  type IdentityGroupPage,
-  IdentityGroupCard,
-} from "./IdentityGroupCard";
+import { IdentityRecordList } from "./IdentityRecordList";
 import { IdentityResolution } from "./IdentityResolution";
 import { IdentitySiteLink } from "./IdentitySiteLink";
 import "./styles.scss";
@@ -52,26 +48,25 @@ export default function Identities() {
   const history = useHistory();
   const params = new URLSearchParams(location.search);
   const kind = kinds.find((k) => k === params.get("kind")) ?? "artist";
-  // Links to one site name or record keep the full list; the default view
-  // groups the unconnected names.
+  // The default view lists the user's own records and their site links.
+  // "Names seen while browsing" (view=all) keeps the site-name list and its
+  // deep links; the old "To connect" view (view=connect) now opens the
+  // records view.
   const view =
     params.get("view") === "all" ||
     params.has("identity") ||
     params.has("entity") ||
     params.has("state")
       ? "all"
-      : "connect";
+      : "records";
   const [page, setPage] = useState<IdentityPage>();
-  const [groups, setGroups] = useState<IdentityGroupPage>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState<ReactNode>("");
   const [epoch, setEpoch] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
-  const [other, setOther] = useState<IdentityGroup>();
   // Phones show the decision as a dialog, opened by a button rather than
   // by ticking a row, so several rows can still be ticked first.
   const [dialogOpen, setDialogOpen] = useState(false);
-  const panelChanged = useRef(false);
   const [busy, setBusy] = useState(false);
   const [showRejected, setShowRejected] = useState(false);
   const [scan, setScan] = useState<ScanState>();
@@ -79,10 +74,7 @@ export default function Identities() {
   const resolution = useRef<HTMLElement>(null);
   const autoSelected = useRef("");
   const phone = useMediaQuery("(max-width: 760px)");
-  const chosen =
-    view === "connect"
-      ? (other?.rows ?? [])
-      : (page?.items.filter((row) => selected.includes(row.id)) ?? []);
+  const chosen = page?.items.filter((row) => selected.includes(row.id)) ?? [];
   const anchor = chosen[0];
   const search = location.search;
   const scanning = scan?.status === "queued" || scan?.status === "running";
@@ -90,6 +82,7 @@ export default function Identities() {
   const kindPlural = intl.formatMessage({ id: identityMessages[kind].many });
   const filtered = !!(
     params.get("q") ||
+    params.get("links") ||
     params.get("state") ||
     params.has("identity") ||
     params.has("entity") ||
@@ -102,29 +95,13 @@ export default function Identities() {
   useEffect(() => {
     const controller = new AbortController();
     setPage(undefined);
-    setGroups(undefined);
     setSelected([]);
-    setOther(undefined);
     setDialogOpen(false);
     // An explicit refresh after a decision must reload even with unchanged URL.
     void epoch;
+    // The records view loads its own list.
+    if (view === "records") return () => controller.abort();
     const p = new URLSearchParams(search);
-    if (view === "connect") {
-      const q = new URLSearchParams({ kind });
-      if (p.get("q")) q.set("q", p.get("q") ?? "");
-      if (p.get("after")) q.set("after", p.get("after") ?? "");
-      void identityRequest<IdentityGroupPage>(
-        `identities/groups?${q}`,
-        controller.signal
-      )
-        .then((data) => {
-          if (!controller.signal.aborted) setGroups(data);
-        })
-        .catch((e: unknown) => {
-          if (!controller.signal.aborted) setError(String(e));
-        });
-      return () => controller.abort();
-    }
     p.delete("view");
     if (!p.has("kind")) p.set("kind", kind);
     void identityRequest<IdentityPage>(
@@ -198,11 +175,7 @@ export default function Identities() {
   }
   function closePanel() {
     setSelected([]);
-    setOther(undefined);
     setDialogOpen(false);
-    // A "Not this" inside Other… changes the group's suggestion.
-    if (panelChanged.current && view === "connect") setEpoch((v) => v + 1);
-    panelChanged.current = false;
   }
   async function scanAction(action: string) {
     const controller = new AbortController();
@@ -245,44 +218,6 @@ export default function Identities() {
       if (!controller.signal.aborted) setBusy(false);
     }
   }
-  function connected(group: IdentityGroup, name: string, entityID: number) {
-    setOther(undefined);
-    // The last card of a page is gone but other names remain: show them.
-    if (
-      groups &&
-      groups.total > 1 &&
-      groups.groups.every((item) => item === group)
-    ) {
-      if (groups.next) setEpoch((value) => value + 1);
-      else if (params.has("after"))
-        navigate(
-          params.get("q") ? { kind, q: params.get("q") ?? "" } : { kind }
-        );
-    }
-    setGroups((old) =>
-      old
-        ? {
-            ...old,
-            total: Math.max(0, old.total - 1),
-            groups: old.groups.filter((item) => item !== group),
-          }
-        : old
-    );
-    setNotice(
-      intl.formatMessage(
-        { id: "identity_sources.page.group.connected" },
-        {
-          count: group.rows.length,
-          name: entityID ? (
-            <Link to={`${identityPaths[kind]}/${entityID}`}>{name}</Link>
-          ) : (
-            name
-          ),
-        }
-      )
-    );
-  }
-
   const panel = anchor && (
     <>
       <IdentityResolution
@@ -292,66 +227,56 @@ export default function Identities() {
         showRejected={showRejected}
         onBusyChange={setBusy}
         onChanged={(rows) => {
-          panelChanged.current = true;
           // Keep the new versions after the panel closes.
           const fresh = (row: ProviderIdentity) =>
             rows.find((item) => item.id === row.id) ?? row;
           setPage((old) => old && { ...old, items: old.items.map(fresh) });
-          setGroups(
-            (old) =>
-              old && {
-                ...old,
-                groups: old.groups.map((item) => ({
-                  ...item,
-                  rows: item.rows.map(fresh),
-                })),
-              }
-          );
-          setOther((old) => old && { ...old, rows: old.rows.map(fresh) });
         }}
         onSaved={() => {
           setBusy(false);
           setNotice(m("saved"));
-          panelChanged.current = false;
           closePanel();
           setEpoch((value) => value + 1);
         }}
       />
       <div className="identity-toolbar mt-2">
         <Button variant="link" size="sm" disabled={busy} onClick={closePanel}>
-          {m(view === "connect" ? "panel.close" : "panel.clear_selection")}
+          {m("panel.clear_selection")}
         </Button>
-        {view === "all" && (
-          <Button
-            variant="link"
-            size="sm"
-            disabled={busy}
-            onClick={() => {
-              const same = siteName(anchor, kind).toLowerCase();
-              setSelected(
-                page?.items
-                  .filter(
-                    (row) =>
-                      row.id === anchor.id ||
-                      (same && siteName(row, kind).toLowerCase() === same)
-                  )
-                  .map((row) => row.id) ?? []
-              );
-            }}
-          >
-            {m("panel.select_same")}
-          </Button>
-        )}
+        <Button
+          variant="link"
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            const same = siteName(anchor, kind).toLowerCase();
+            setSelected(
+              page?.items
+                .filter(
+                  (row) =>
+                    row.id === anchor.id ||
+                    (same && siteName(row, kind).toLowerCase() === same)
+                )
+                .map((row) => row.id) ?? []
+            );
+          }}
+        >
+          {m("panel.select_same")}
+        </Button>
       </div>
     </>
   );
 
+  const records = view === "records";
   return (
     <div className="identity-page container-fluid py-3">
       <h2>
         <FormattedMessage id="identity_sources.title" />
       </h2>
-      <p className="identity-intro">{m("intro", { kinds: m("kinds") })}</p>
+      <p className="identity-intro">
+        {records
+          ? m("intro", { kinds: kindPlural.toLowerCase() })
+          : m("seen.intro", { kinds: kindPlural.toLowerCase() })}
+      </p>
       {error && (
         <Alert variant="danger" role="alert">
           {error}
@@ -372,9 +297,7 @@ export default function Identities() {
               disabled={busy}
               onClick={() =>
                 navigate(
-                  view === "all"
-                    ? { kind: value, view: "all" }
-                    : { kind: value }
+                  records ? { kind: value } : { kind: value, view: "all" }
                 )
               }
             >
@@ -382,68 +305,70 @@ export default function Identities() {
             </Button>
           ))}
         </ButtonGroup>
-        <ButtonGroup className="identity-views" aria-label={m("view.label")}>
+        {!records && (
           <Button
-            variant={view === "connect" ? "primary" : "secondary"}
-            aria-pressed={view === "connect"}
+            variant="secondary"
             disabled={busy}
             onClick={() => navigate({ kind })}
           >
-            {groups && !params.get("q")
-              ? m("view.connect_count", { count: groups.total })
-              : m("view.connect")}
+            {m("seen.back", { kinds: kindPlural })}
           </Button>
-          <Button
-            variant={view === "all" ? "primary" : "secondary"}
-            aria-pressed={view === "all"}
-            disabled={busy}
-            onClick={() => navigate({ kind, view: "all" })}
-          >
-            {m("view.all")}
-          </Button>
-        </ButtonGroup>
+        )}
         <Dropdown className="ml-auto">
           <Dropdown.Toggle variant="secondary" disabled={busy}>
             {m("more.label")}
           </Dropdown.Toggle>
           <Dropdown.Menu>
-            <Dropdown.ItemText className="text-muted small identity-more-help">
-              {m("collect.help")}
-            </Dropdown.ItemText>
-            <Dropdown.Item
-              as="button"
-              disabled={scanning}
-              onClick={() => void scanAction("start")}
-            >
-              {m("collect.scan")}
-            </Dropdown.Item>
-            {scanning && (
+            {records ? (
               <Dropdown.Item
                 as="button"
-                onClick={() => void scanAction("cancel")}
+                onClick={() => navigate({ kind, view: "all" })}
               >
-                {m("collect.cancel")}
+                {m("seen.open")}
               </Dropdown.Item>
+            ) : (
+              <>
+                <Dropdown.ItemText className="text-muted small identity-more-help">
+                  {m("collect.help")}
+                </Dropdown.ItemText>
+                <Dropdown.Item
+                  as="button"
+                  disabled={scanning}
+                  onClick={() => void scanAction("start")}
+                >
+                  {m("collect.scan")}
+                </Dropdown.Item>
+                {scanning && (
+                  <Dropdown.Item
+                    as="button"
+                    onClick={() => void scanAction("cancel")}
+                  >
+                    {m("collect.cancel")}
+                  </Dropdown.Item>
+                )}
+                <Dropdown.Item
+                  as="button"
+                  onClick={() => setShowRejected((value) => !value)}
+                >
+                  {m(
+                    showRejected ? "more.hide_rejected" : "more.show_rejected"
+                  )}
+                </Dropdown.Item>
+                <Dropdown.Divider />
+                <Dropdown.Item
+                  as="button"
+                  className="text-danger"
+                  disabled={scanning}
+                  onClick={() => void discard()}
+                >
+                  {m("collect.clear", { kind: kindName })}
+                </Dropdown.Item>
+              </>
             )}
-            <Dropdown.Item
-              as="button"
-              onClick={() => setShowRejected((value) => !value)}
-            >
-              {m(showRejected ? "more.hide_rejected" : "more.show_rejected")}
-            </Dropdown.Item>
-            <Dropdown.Divider />
-            <Dropdown.Item
-              as="button"
-              className="text-danger"
-              disabled={scanning}
-              onClick={() => void discard()}
-            >
-              {m("collect.clear", { kind: kindName })}
-            </Dropdown.Item>
           </Dropdown.Menu>
         </Dropdown>
       </div>
-      {scan && scan.status !== "idle" && (
+      {!records && scan && scan.status !== "idle" && (
         <p className="mb-3" role="status">
           {m(
             `collect.status.${scanStates.includes(scan.status) ? scan.status : "other"}`,
@@ -467,7 +392,10 @@ export default function Identities() {
             kind,
             q: String(data.get("q") ?? ""),
           };
-          if (view === "all") {
+          if (records) {
+            const links = String(data.get("links") ?? "");
+            if (links) values.links = links;
+          } else {
             values.view = "all";
             values.state = String(data.get("state") ?? "");
           }
@@ -475,13 +403,30 @@ export default function Identities() {
         }}
       >
         <Form.Control
-          aria-label={m("filter.label")}
+          aria-label={m(records ? "records.search" : "filter.label", {
+            kinds: kindPlural.toLowerCase(),
+          })}
           name="q"
           defaultValue={params.get("q") ?? ""}
           maxLength={80}
-          placeholder={m("filter.placeholder")}
+          placeholder={m(records ? "records.search" : "filter.placeholder", {
+            kinds: kindPlural.toLowerCase(),
+          })}
         />
-        {view === "all" && (
+        {records ? (
+          <Form.Control
+            as="select"
+            aria-label={m("records.filter")}
+            name="links"
+            defaultValue={params.get("links") ?? ""}
+          >
+            <option value="">
+              {m("records.filter_all", { kinds: kindPlural })}
+            </option>
+            <option value="none">{m("records.filter_none")}</option>
+            <option value="some">{m("records.filter_some")}</option>
+          </Form.Control>
+        ) : (
           <Form.Control
             as="select"
             aria-label={m("filter.state")}
@@ -499,213 +444,156 @@ export default function Identities() {
         {filtered && (
           <Button
             variant="secondary"
-            onClick={() =>
-              navigate(view === "all" ? { kind, view: "all" } : { kind })
-            }
+            onClick={() => navigate(records ? { kind } : { kind, view: "all" })}
           >
             {m("filter.show_all", { kinds: kindPlural })}
           </Button>
         )}
       </Form>
-      {phone && view === "all" && selected.length > 0 && !dialogOpen && (
-        <Button className="mb-3" onClick={() => setDialogOpen(true)}>
-          {m("panel.open_selected", { count: selected.length })}
-        </Button>
-      )}
-      <div className="identity-layout">
-        {view === "connect" ? (
-          <section aria-label={m("group.list_label")}>
-            {!groups && !error && <p>{m("group.loading")}</p>}
-            {groups?.truncated && (
-              <Alert variant="info">{m("group.truncated")}</Alert>
-            )}
-            {groups?.groups.length === 0 && (
-              <p>
-                {params.get("q")
-                  ? m("group.empty_filtered")
-                  : m("group.empty", { kind: kindName })}
-              </p>
-            )}
-            {groups?.groups.map((group) => (
-              <IdentityGroupCard
-                key={group.key || group.rows[0]?.id}
-                group={group}
-                kind={kind}
-                disabled={busy}
-                onBusyChange={setBusy}
-                onConnected={connected}
-                onChanged={(changed) =>
-                  setGroups((old) =>
-                    old
-                      ? {
-                          ...old,
-                          groups: old.groups.map((item) =>
-                            item === group ? changed : item
-                          ),
-                        }
-                      : old
-                  )
-                }
-                onConflict={(message) => {
-                  setError(message);
-                  setEpoch((value) => value + 1);
-                }}
-                onOther={(item) => {
-                  setNotice("");
-                  setError("");
-                  setOther(item);
-                  scrollToPanel();
-                }}
-              />
-            ))}
-            {groups?.next && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => {
-                  const p = new URLSearchParams(search);
-                  p.set("after", groups.next);
-                  history.push(`/identities?${p}`);
-                }}
-              >
-                {m("next_page")}
-              </Button>
-            )}
-          </section>
-        ) : (
-          <section aria-label={m("list_label")}>
-            {!page && !error && <p>{m("loading")}</p>}
-            {page?.items.length === 0 && (
-              <p>
-                {filtered
-                  ? m("empty_filtered")
-                  : m("empty", { kind: kindName })}
-              </p>
-            )}
-            {page?.items.map((row) => {
-              const name = siteName(row, kind) || m("row.unnamed_account");
-              const active = selected.includes(row.id);
-              return (
-                <article
-                  key={row.id}
-                  className={`identity-row${active ? " selected" : ""}`}
-                >
-                  <div className="identity-row-head">
-                    <Form.Check
-                      id={`identity-${row.id}`}
-                      aria-label={m("row.select", {
-                        name,
-                        site: row.sourceName,
-                      })}
-                      checked={active}
-                      disabled={busy}
-                      onChange={(event) => {
-                        // Read now: React clears currentTarget before the
-                        // state updater below runs.
-                        const checked = event.currentTarget.checked;
-                        if (checked && selected.length === 0)
-                          review(row, false);
-                        else
-                          setSelected((old) =>
-                            checked
-                              ? [...old, row.id]
-                              : old.filter((id) => id !== row.id)
-                          );
-                      }}
-                    />
-                    <h5>{name}</h5>
-                    <IdentitySiteLink row={row} />
-                    <span className="ml-auto" />
-                    <FollowAction
-                      instance={row.instance}
-                      engine={row.engine}
-                      kind={kind}
-                      target={row.target}
-                      identityID={row.id}
-                      siteName={row.sourceName}
-                    />
-                    <Button
-                      variant={row.entityID ? "secondary" : "primary"}
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => review(row)}
-                    >
-                      {m(row.entityID ? "row.change" : "row.connect")}
-                    </Button>
-                  </div>
-                  <p className="mb-1">
-                    {row.entityID ? (
-                      <Link to={`${identityPaths[kind]}/${row.entityID}`}>
-                        {m("row.connected", { name: row.entityName })}
-                      </Link>
-                    ) : (
-                      <span className="text-muted">{m("row.unconnected")}</span>
-                    )}
-                  </p>
-                  {kind === "character" && row.context && (
+      {records ? (
+        <IdentityRecordList kind={kind} kindName={kindPlural} disabled={busy} />
+      ) : (
+        <>
+          {phone && selected.length > 0 && !dialogOpen && (
+            <Button className="mb-3" onClick={() => setDialogOpen(true)}>
+              {m("panel.open_selected", { count: selected.length })}
+            </Button>
+          )}
+          <div className="identity-layout">
+            <section aria-label={m("list_label")}>
+              {!page && !error && <p>{m("loading")}</p>}
+              {page?.items.length === 0 && (
+                <p>
+                  {filtered
+                    ? m("empty_filtered")
+                    : m("empty", { kind: kindName })}
+                </p>
+              )}
+              {page?.items.map((row) => {
+                const name = siteName(row, kind) || m("row.unnamed_account");
+                const active = selected.includes(row.id);
+                return (
+                  <article
+                    key={row.id}
+                    className={`identity-row${active ? " selected" : ""}`}
+                  >
+                    <div className="identity-row-head">
+                      <Form.Check
+                        id={`identity-${row.id}`}
+                        aria-label={m("row.select", {
+                          name,
+                          site: row.sourceName,
+                        })}
+                        checked={active}
+                        disabled={busy}
+                        onChange={(event) => {
+                          // Read now: React clears currentTarget before the
+                          // state updater below runs.
+                          const checked = event.currentTarget.checked;
+                          if (checked && selected.length === 0)
+                            review(row, false);
+                          else
+                            setSelected((old) =>
+                              checked
+                                ? [...old, row.id]
+                                : old.filter((id) => id !== row.id)
+                            );
+                        }}
+                      />
+                      <h5>{name}</h5>
+                      <IdentitySiteLink row={row} />
+                      <span className="ml-auto" />
+                      <FollowAction
+                        instance={row.instance}
+                        engine={row.engine}
+                        kind={kind}
+                        target={row.target}
+                        identityID={row.id}
+                        siteName={row.sourceName}
+                      />
+                      <Button
+                        variant={row.entityID ? "secondary" : "primary"}
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => review(row)}
+                      >
+                        {m(row.entityID ? "row.change" : "row.connect")}
+                      </Button>
+                    </div>
                     <p className="mb-1">
-                      {m("row.seen_with", { names: row.context })}
+                      {row.entityID ? (
+                        <Link to={`${identityPaths[kind]}/${row.entityID}`}>
+                          {m("row.connected", { name: row.entityName })}
+                        </Link>
+                      ) : (
+                        <span className="text-muted">
+                          {m("row.unconnected")}
+                        </span>
+                      )}
                     </p>
-                  )}
-                  <details>
-                    <summary>
-                      <FormattedMessage id="identity_sources.source_details" />
-                    </summary>
-                    <p>
-                      {m("row.form", { site: row.sourceName, form: row.form })}
-                    </p>
-                    <code>{row.target}</code>
-                    <p>{m("row.label", { label: row.label })}</p>
-                  </details>
-                </article>
-              );
-            })}
-            {page?.next && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => {
-                  const p = new URLSearchParams(search);
-                  p.set("after", page.next);
-                  history.push(`/identities?${p}`);
-                }}
+                    {kind === "character" && row.context && (
+                      <p className="mb-1">
+                        {m("row.seen_with", { names: row.context })}
+                      </p>
+                    )}
+                    <details>
+                      <summary>
+                        <FormattedMessage id="identity_sources.source_details" />
+                      </summary>
+                      <p>
+                        {m("row.form", {
+                          site: row.sourceName,
+                          form: row.form,
+                        })}
+                      </p>
+                      <code>{row.target}</code>
+                      <p>{m("row.label", { label: row.label })}</p>
+                    </details>
+                  </article>
+                );
+              })}
+              {page?.next && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    const p = new URLSearchParams(search);
+                    p.set("after", page.next);
+                    history.push(`/identities?${p}`);
+                  }}
+                >
+                  {m("next_page")}
+                </Button>
+              )}
+            </section>
+            {!phone && (
+              <aside
+                ref={resolution}
+                className="identity-resolution-panel"
+                aria-label={m("panel.label")}
               >
-                {m("next_page")}
-              </Button>
-            )}
-          </section>
-        )}
-        {!phone && (
-          <aside
-            ref={resolution}
-            className="identity-resolution-panel"
-            aria-label={m("panel.label")}
-          >
-            {panel || (
-              <p className="identity-placeholder text-muted">
-                {m(
-                  view === "connect"
-                    ? "group.placeholder"
-                    : "panel.placeholder",
-                  { kind: kindName }
+                {panel || (
+                  <p className="identity-placeholder text-muted">
+                    {m("panel.placeholder", { kind: kindName })}
+                  </p>
                 )}
-              </p>
+              </aside>
             )}
-          </aside>
-        )}
-      </div>
-      {phone && (
-        <Modal
-          show={!!anchor && (view === "connect" || dialogOpen)}
-          onHide={() => {
-            if (!busy) closePanel();
-          }}
-          className="identity-dialog"
-          backdropClassName="identity-dialog-backdrop"
-          aria-label={m("panel.label")}
-        >
-          <Modal.Body>{panel}</Modal.Body>
-        </Modal>
+          </div>
+          {phone && (
+            <Modal
+              show={!!anchor && dialogOpen}
+              onHide={() => {
+                if (!busy) closePanel();
+              }}
+              className="identity-dialog"
+              backdropClassName="identity-dialog-backdrop"
+              aria-label={m("panel.label")}
+            >
+              <Modal.Body>{panel}</Modal.Body>
+            </Modal>
+          )}
+        </>
       )}
     </div>
   );

@@ -398,3 +398,54 @@ func (s *ProviderIdentityStore) ExactMatches(ctx context.Context, kind, name str
  ORDER BY n.name COLLATE NOCASE,n.id LIMIT ?`, disambiguation, rejected, table, table, nameMatch, aliasColumn, aliases, aliasMatch, column, column, labelMatch, targetMatch), args...)
 	return rows, err
 }
+
+// Records lists a kind's library records by name with their linked site
+// names, so Identities can start from the user's own records.
+func (s *ProviderIdentityStore) Records(ctx context.Context, filter models.IdentityRecordFilter) ([]models.IdentityRecord, error) {
+	if !models.IdentityKind(filter.Kind) || filter.Limit < 1 || filter.Limit > 101 || filter.Offset < 0 || len(filter.Query) > 200 ||
+		(filter.State != "" && filter.State != "linked" && filter.State != "unlinked") {
+		return nil, models.ErrIdentityInvalid
+	}
+	table, column, aliases, aliasColumn := identityNative(filter.Kind)
+	where := []string{"1=1"}
+	args := []any{}
+	linked := fmt.Sprintf("EXISTS(SELECT 1 FROM provider_identities p WHERE p.%s=t.id)", column)
+	switch filter.State {
+	case "linked":
+		where = append(where, linked)
+	case "unlinked":
+		where = append(where, "NOT "+linked)
+	}
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		where = append(where, fmt.Sprintf(`(t.name LIKE ? ESCAPE '!'
+      OR EXISTS(SELECT 1 FROM %s a WHERE a.%s=t.id AND a.alias LIKE ? ESCAPE '!')
+      OR EXISTS(SELECT 1 FROM provider_identities p WHERE p.%s=t.id AND (p.target LIKE ? ESCAPE '!' OR p.label LIKE ? ESCAPE '!')))`,
+			aliases, aliasColumn, column))
+		value := identityLike(q)
+		args = append(args, value, value, value, value)
+	}
+	args = append(args, filter.Limit, filter.Offset)
+	records := []models.IdentityRecord{}
+	if err := dbWrapper.Select(ctx, &records, "SELECT t.id, t.name FROM "+table+" t WHERE "+strings.Join(where, " AND ")+
+		" ORDER BY t.name COLLATE NOCASE, t.id LIMIT ? OFFSET ?", args...); err != nil || len(records) == 0 {
+		return records, err
+	}
+	ids := make([]any, len(records))
+	index := map[int]int{}
+	for i, record := range records {
+		ids[i] = record.ID
+		index[record.ID] = i
+		records[i].Links = []models.ProviderIdentity{}
+	}
+	links := []models.ProviderIdentity{}
+	if err := dbWrapper.Select(ctx, &links, identitySelect+" WHERE p."+column+" IN (?"+strings.Repeat(",?", len(ids)-1)+
+		") ORDER BY p.source_name COLLATE NOCASE, p.id", ids...); err != nil {
+		return nil, err
+	}
+	for _, link := range links {
+		if i, ok := index[link.EntityID]; ok {
+			records[i].Links = append(records[i].Links, link)
+		}
+	}
+	return records, nil
+}

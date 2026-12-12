@@ -75,6 +75,45 @@ func (rs booruBrowserRoutes) IdentityList(w http.ResponseWriter, r *http.Request
 	writeVisualSimilarityJSON(w, map[string]any{"items": rows, "next": next})
 }
 
+// IdentityRecords lists a kind's library records with their site links, 50
+// per page, so Identities starts from the user's own Artists.
+func (rs booruBrowserRoutes) IdentityRecords(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if rs.repository.ProviderIdentity == nil {
+		writeBooruError(w, 503, "identities", "Identity storage is unavailable.")
+		return
+	}
+	q := r.URL.Query()
+	filter := models.IdentityRecordFilter{Kind: q.Get("kind"), State: q.Get("state"), Query: q.Get("q"), Limit: 51}
+	if filter.Kind == "" {
+		filter.Kind = "artist"
+	}
+	if raw := q.Get("after"); raw != "" {
+		offset, err := strconv.Atoi(raw)
+		if err != nil {
+			identityError(w, models.ErrIdentityInvalid)
+			return
+		}
+		filter.Offset = offset
+	}
+	var records []models.IdentityRecord
+	err := rs.repository.WithReadTxn(r.Context(), func(ctx context.Context) error {
+		var err error
+		records, err = rs.repository.ProviderIdentity.Records(ctx, filter)
+		return err
+	})
+	if err != nil {
+		identityError(w, err)
+		return
+	}
+	next := ""
+	if len(records) > 50 {
+		records = records[:50]
+		next = strconv.Itoa(filter.Offset + 50)
+	}
+	writeVisualSimilarityJSON(w, map[string]any{"items": records, "next": next})
+}
+
 func (rs booruBrowserRoutes) IdentityCandidates(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()

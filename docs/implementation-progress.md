@@ -1,3 +1,22 @@
+## StashBooru 1.41.0: Identities starts from your artists — 2026-12-12
+
+- Baseline: `develop` `170102a` (1.40.0). Owner: "to connect… shows me artists
+  i dont know? i only want ones that exist… has one or no connection, find
+  their art on another site". Fable advisors reviewed; owner chose the
+  artist-first plan (one change per PR).
+- Server: `GET /identities/records` (`ProviderIdentityStore.Records`) lists a
+  kind's library records by name, 50 a page, each with its linked rows;
+  `state=linked|unlinked`; search covers name, aliases and linked site names.
+- UI: default view is `IdentityRecordList` (record cards, site chips, Link a
+  site / Manage links open `IdentityConnectionsDialog`), filter `links=none|some`.
+  `?view=connect` opens it. "To connect" groups UI removed
+  (`IdentityGroupCard`); the site-name list is More › Names seen while
+  browsing (`view=all`), which now holds scan, rejected and clear.
+  `/identities/groups` and its Go code stay until a cleanup PR.
+- Checks: `TestProviderIdentityRecordsListLibraryArtistsWithLinks`
+  (integration); `tsc`, Biome, stylelint; browser `identities` (rewritten
+  first half), `following-context`, `booru-browser`, desktop+mobile.
+- Not verified: a real library.
 ## StashBooru 1.40.0: Conversion trials removed — 2026-12-11
 
 - Baseline: `develop` `847dacd` (#462, 1.38.0). Owner request (project setup):
