@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"net/url"
@@ -66,4 +67,40 @@ func TestProviderIdentityRecordsListLibraryArtistsWithLinks(t *testing.T) {
 	w := httptest.NewRecorder()
 	rs.IdentityRecords(w, httptest.NewRequest("GET", "/identities/records?kind=artist&state=nope", nil))
 	require.Equal(t, 400, w.Code)
+}
+
+// A creator account's display name finds the record made from it before the
+// link existed, so the dialog can offer to merge it.
+func TestProviderIdentitySplitRecordsMatchAccountDisplayName(t *testing.T) {
+	rs, db, _ := identityTestRoutes(t)
+	defer db.Close()
+	paw := booru.Source{ID: "paw-test", Name: "Pawchive", Engine: "pawchive", URL: "https://pawchive.pw"}
+	a := identityTestObserve(t, rs, booru.Defaults()[0], "artist", "waligner")
+	created := identityTestDecide(t, rs, "create", "artist", []models.IdentityDecision{{ID: a.ID, Version: a.Version}}, "Waligner", 200)[0]
+	var split int
+	require.NoError(t, rs.repository.WithTxn(context.Background(), func(ctx context.Context) error {
+		rows, err := rs.repository.ProviderIdentity.Observe(ctx, []models.IdentityObservation{
+			identityObservation(paw, "artist", "creator:patreon:49481727", "Kumo Art", "", 2),
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := rs.repository.ProviderIdentity.Decide(ctx, "link", models.IdentityDecision{ID: rows[0].ID, Version: rows[0].Version, EntityID: created.EntityID}); err != nil {
+			return err
+		}
+		other := models.NewStudio()
+		other.Name = "Kumo Art"
+		if err := rs.repository.Studio.Create(ctx, &models.CreateStudioInput{Studio: &other}); err != nil {
+			return err
+		}
+		split = other.ID
+		return nil
+	}))
+	require.NoError(t, rs.repository.WithReadTxn(context.Background(), func(ctx context.Context) error {
+		rows, err := rs.repository.ProviderIdentity.SplitRecords(ctx, "artist", created.EntityID)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, split, rows[0].ID)
+		return nil
+	}))
 }

@@ -1,3 +1,14 @@
+## StashBooru 1.43.0: Offer to merge older records after linking — 2026-12-12
+
+- Baseline: 1.42.0. Third step of the owner-approved Identities plan.
+- Server: `SplitRecords` also compares each linked row's label, so a creator
+  account (`creator:service:id`) finds the record named after its display
+  name.
+- UI: `IdentityConnectionsDialog` (record mode) shows `IdentitySplitRecords`
+  under the links, so linking from Identities offers the existing confirmed
+  merge right away; the description says why.
+- Checks: `TestProviderIdentitySplitRecordsMatchAccountDisplayName`; `tsc`,
+  Biome; browser `identities` (offer in the dialog, no merge without confirm).
 ## StashBooru 1.42.0: Find an artist on another site — 2026-12-12
 
 - Baseline: 1.41.0 (#467). Second step of the owner-approved Identities plan.

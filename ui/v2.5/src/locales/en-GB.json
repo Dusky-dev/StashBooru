@@ -2341,7 +2341,7 @@
     "open_page": "Open all identities",
     "source_details": "Source details",
     "split": {
-      "description": "Other {kind} records are named after a source name connected here. Merge one into {name} to bring its Images and Videos here.",
+      "description": "You also have separate {kind} records named after a site linked here, usually made by downloads before the link existed. Merge one into {name} to move its Images and Videos here, so searching for {name} finds all of them.",
       "merge": "Merge into {name}…",
       "confirm_title": "Merge {source} into {destination}?",
       "confirm_body": "{destination} is kept. {source} is removed, and its Images, Videos and source connections move to {destination}.",

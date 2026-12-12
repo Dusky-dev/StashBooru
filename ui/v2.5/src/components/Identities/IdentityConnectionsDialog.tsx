@@ -12,6 +12,7 @@ import type { BooruSource } from "../BooruBrowser/browser";
 import { IdentityFindOnSite } from "./IdentityFindOnSite";
 import { IdentityResolution } from "./IdentityResolution";
 import { IdentitySiteLink } from "./IdentitySiteLink";
+import { IdentitySplitRecords } from "./IdentitySplitRecords";
 import {
   type IdentityKind,
   type IdentityPage,
@@ -299,6 +300,18 @@ export function IdentityConnectionsDialog({
                 </li>
               ))}
             </ul>
+            {entity && items.length > 0 && (
+              <IdentitySplitRecords
+                kind={kind}
+                entity={entity}
+                items={items}
+                onMerged={() => {
+                  setAfter("");
+                  setEpoch((value) => value + 1);
+                  onSaved?.();
+                }}
+              />
+            )}
             {next && (
               <Button
                 className="mb-3"

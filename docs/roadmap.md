@@ -58,6 +58,8 @@ through code or fixtures.
 
 ## Done
 
+- 1.43.0 (2026-12-12, owner): the links dialog offers to merge older
+  records named after a linked name (creator display names match too).
 - 1.42.0 (2026-12-12, owner): Link a site searches the chosen site by any
   name (archive creator directory or tag autocomplete), previews six posts,
   then observes and links in one step.
