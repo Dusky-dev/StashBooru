@@ -13,5 +13,6 @@ number. There is no database migration.
 
 ## Fixed
 
-- The Trash error message now points to Settings › Tasks › Trash, where the
-  trash options moved in 1.41.0.
+- When a deleted file can't be saved in the trash folder, the error now
+  points to Settings › Tasks › Trash, where the trash options moved in
+  1.41.0.
