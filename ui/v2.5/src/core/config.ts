@@ -86,6 +86,9 @@ export interface IUIConfig {
   stackingEnabled?: boolean;
   // Experimental PixAI tagging buttons and bulk option (off by default).
   pixaiEnabled?: boolean;
+  // Experimental upscaling actions (off for new libraries; the server saves
+  // true once for libraries that already used upscaling).
+  upscalingEnabled?: boolean;
   // Experimental Mask restoration in Image operations (off by default).
   maskRestorationEnabled?: boolean;
   // Experimental server-side compression (saved through ConfigureUI).

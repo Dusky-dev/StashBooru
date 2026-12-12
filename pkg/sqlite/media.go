@@ -161,7 +161,15 @@ func (s *MediaStore) Query(ctx context.Context, filter *models.MediaFilterType, 
 	countSQL := countWith + `SELECT COUNT(*) AS matched_count, COUNT(*) AS count,
   COALESCE(SUM(kind='IMAGE'),0) AS image_count, COALESCE(SUM(kind='VIDEO'),0) AS video_count FROM media`
 	pageSQL := pageWith + "SELECT kind,id,1 AS stack_match_count FROM media" + order + " LIMIT ? OFFSET ?"
-	if filter.CollapseStacks != nil && *filter.CollapseStacks {
+	collapse := filter.CollapseStacks != nil && *filter.CollapseStacks
+	if collapse {
+		// With no stack members the grouped query returns the same rows at
+		// several times the cost, so use the plain one.
+		if collapse, err = visualStackMembersExist(ctx, ""); err != nil {
+			return nil, fmt.Errorf("checking for stacked media: %w", err)
+		}
+	}
+	if collapse {
 		grouped := func(with string) string {
 			return strings.TrimSpace(with) + `, grouped AS (SELECT media.*,
     CASE WHEN sm.stack_id IS NULL THEN media.kind || ':' || media.id ELSE 'stack:' || sm.stack_id END AS group_key,
@@ -175,10 +183,28 @@ func (s *MediaStore) Query(ctx context.Context, filter *models.MediaFilterType, 
    SELECT (SELECT COUNT(*) FROM media) AS matched_count,COUNT(*) AS count,
    COALESCE(SUM(kind='IMAGE'),0) AS image_count,COALESCE(SUM(kind='VIDEO'),0) AS video_count FROM cards`
 		rankOrder := fmt.Sprintf("sort_value IS NULL ASC,sort_value%s %s,kind ASC,id ASC", collation, find.GetDirection())
-		pageSQL = grouped(pageWith) + `, ranked AS (SELECT display_kind,display_id,sort_value,kind,id,
+		// Items outside any stack are their own card, so only stack members go
+		// through the grouping window; the rest skip the join and the ranking.
+		member := func(t string) string {
+			return fmt.Sprintf(`(CASE %[1]s.kind WHEN 'IMAGE' THEN EXISTS(SELECT 1 FROM visual_stack_members WHERE image_id=%[1]s.id)
+      ELSE EXISTS(SELECT 1 FROM visual_stack_members WHERE scene_id=%[1]s.id) END)`, t)
+		}
+		pageSQL = strings.TrimSpace(pageWith) + `, loose AS (SELECT kind,id,sort_value,1 AS stack_match_count,kind AS member_kind,id AS member_id
+    FROM media WHERE NOT ` + member("media") + `),
+  stacked AS (SELECT * FROM media WHERE ` + member("media") + `),
+  grouped AS (SELECT stacked.*, sm.stack_id AS group_key,
+    CASE WHEN rep.scene_id IS NOT NULL THEN 'VIDEO' WHEN rep.image_id IS NOT NULL THEN 'IMAGE' ELSE stacked.kind END AS display_kind,
+    COALESCE(rep.image_id,rep.scene_id,stacked.id) AS display_id
+    FROM stacked JOIN visual_stack_members sm ON sm.rowid = CASE stacked.kind
+      WHEN 'IMAGE' THEN (SELECT rowid FROM visual_stack_members WHERE image_id=stacked.id)
+      ELSE (SELECT rowid FROM visual_stack_members WHERE scene_id=stacked.id) END
+    LEFT JOIN visual_stack_members rep ON rep.stack_id=sm.stack_id AND rep.representative=1),
+  ranked AS (SELECT display_kind,display_id,sort_value,kind,id,
    COUNT(*) OVER(PARTITION BY group_key) AS stack_match_count,
-   ROW_NUMBER() OVER(PARTITION BY group_key ORDER BY ` + rankOrder + `) AS group_rank FROM grouped)
-   SELECT display_kind AS kind,display_id AS id,stack_match_count FROM ranked WHERE group_rank=1 ORDER BY ` + strings.ReplaceAll(strings.ReplaceAll(rankOrder, "kind ASC", "ranked.kind ASC"), "id ASC", "ranked.id ASC") + " LIMIT ? OFFSET ?"
+   ROW_NUMBER() OVER(PARTITION BY group_key ORDER BY ` + rankOrder + `) AS group_rank FROM grouped),
+  cards AS (SELECT kind,id,sort_value,stack_match_count,member_kind,member_id FROM loose
+   UNION ALL SELECT display_kind,display_id,sort_value,stack_match_count,kind,id FROM ranked WHERE group_rank=1)
+   SELECT kind,id,stack_match_count FROM cards ORDER BY ` + strings.ReplaceAll(strings.ReplaceAll(rankOrder, "kind ASC", "member_kind ASC"), "id ASC", "member_id ASC") + " LIMIT ? OFFSET ?"
 	}
 	if err := dbWrapper.Get(ctx, result, countSQL, args...); err != nil {
 		return nil, err

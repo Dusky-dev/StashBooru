@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 
 	"github.com/jmoiron/sqlx"
@@ -940,6 +941,18 @@ func (qb *ImageStore) makeCollapsedQuery(ctx context.Context, imageFilter *model
 	if findFilter != nil {
 		matchFilter.Q = findFilter.Q
 	}
+	if imageFilterOnlyCollapses(imageFilter) && (matchFilter.Q == nil || *matchFilter.Q == "") {
+		// Every member matches an unfiltered listing, so collapsing reduces to
+		// hiding the members that are not their stack's representative Image.
+		// Stacks led by a Video, or without a representative, show no Image,
+		// as in the general query below.
+		query, err := qb.makeQuery(ctx, imageFilter, findFilter)
+		if err != nil {
+			return nil, err
+		}
+		query.addWhere(`images.id NOT IN (SELECT image_id FROM visual_stack_members WHERE image_id IS NOT NULL AND representative = 0)`)
+		return query, nil
+	}
 	matched, err := qb.makeQuery(ctx, imageFilter, matchFilter)
 	if err != nil {
 		return nil, err
@@ -961,12 +974,40 @@ func (qb *ImageStore) makeCollapsedQuery(ctx context.Context, imageFilter *model
 	return &query, nil
 }
 
+// imageFilterOnlyCollapses reports whether the filter sets nothing but
+// collapse_stacks.
+func imageFilterOnlyCollapses(imageFilter *models.ImageFilterType) bool {
+	if imageFilter == nil {
+		return true
+	}
+	rest := *imageFilter
+	rest.CollapseStacks = nil
+	return reflect.ValueOf(rest).IsZero()
+}
+
+// shouldCollapseStacks reports whether the filter asks to collapse stacks and
+// any Image is in one. With no stacked Images the collapsed and plain queries
+// return the same rows, so the cheaper plain query is used.
+func (qb *ImageStore) shouldCollapseStacks(ctx context.Context, imageFilter *models.ImageFilterType) (bool, error) {
+	if imageFilter == nil || imageFilter.CollapseStacks == nil || !*imageFilter.CollapseStacks {
+		return false, nil
+	}
+	exists, err := visualStackMembersExist(ctx, "image_id")
+	if err != nil {
+		return false, fmt.Errorf("checking for stacked images: %w", err)
+	}
+	return exists, nil
+}
+
 func (qb *ImageStore) Query(ctx context.Context, options models.ImageQueryOptions) (*models.ImageQueryResult, error) {
 	similarity, err := getPHashSimilarityOptions(options.FindFilter)
 	if err != nil {
 		return nil, fmt.Errorf("reading perceptual similarity options: %w", err)
 	}
-	collapse := options.ImageFilter != nil && options.ImageFilter.CollapseStacks != nil && *options.ImageFilter.CollapseStacks
+	collapse, err := qb.shouldCollapseStacks(ctx, options.ImageFilter)
+	if err != nil {
+		return nil, err
+	}
 	var query *queryBuilder
 	if collapse && similarity == nil {
 		query, err = qb.makeCollapsedQuery(ctx, options.ImageFilter, options.FindFilter)
@@ -1091,7 +1132,11 @@ func (qb *ImageStore) queryGroupedFields(ctx context.Context, options models.Ima
 func (qb *ImageStore) QueryCount(ctx context.Context, imageFilter *models.ImageFilterType, findFilter *models.FindFilterType) (int, error) {
 	var query *queryBuilder
 	var err error
-	if imageFilter != nil && imageFilter.CollapseStacks != nil && *imageFilter.CollapseStacks {
+	collapse, err := qb.shouldCollapseStacks(ctx, imageFilter)
+	if err != nil {
+		return 0, err
+	}
+	if collapse {
 		query, err = qb.makeCollapsedQuery(ctx, imageFilter, findFilter)
 	} else {
 		query, err = qb.makeQuery(ctx, imageFilter, findFilter)

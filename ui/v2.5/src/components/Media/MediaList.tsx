@@ -49,6 +49,7 @@ import {
 } from "../Shared/Sidebar";
 import { MediaConversionDialog } from "../Shared/MediaConversionDialog";
 import { MediaUpscalingDialog } from "../Shared/MediaUpscalingDialog";
+import { useUpscalingEnabled } from "src/components/Tagging/experimentalTagging";
 import { PatchComponent } from "src/patch";
 import { MediaListContent } from "./MediaListContent";
 import { EditMediaDialog } from "./EditMediaDialog";
@@ -87,6 +88,7 @@ const FilteredMediaListComponent = ({
   view = View.Media,
 }: IFilteredMediaList) => {
   const intl = useIntl();
+  const upscalingEnabled = useUpscalingEnabled();
   const history = useHistory();
   const location = useLocation();
   const searchFocus = useFocus();
@@ -288,7 +290,7 @@ const FilteredMediaListComponent = ({
                 onHide={() => refreshed()}
               />
             ),
-          isDisplayed: () => imageIDs.length > 0,
+          isDisplayed: () => upscalingEnabled && imageIDs.length > 0,
         },
       ]}
     />
