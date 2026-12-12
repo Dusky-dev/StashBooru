@@ -212,7 +212,7 @@ func (t *xTransaction) generate(method, path string, now time.Time, random int) 
 	timeBytes := []byte{byte(elapsed), byte(elapsed >> 8), byte(elapsed >> 16), byte(elapsed >> 24)}
 	payload := method + "!" + path + "!" + strconv.FormatInt(elapsed, 10) + "obfiowerehiring" + t.animationKey
 	sum := sha256.Sum256([]byte(payload))
-	num := byte((random&15)<<4) + byte(now.Nanosecond() * 16 / 1e9)
+	num := byte((random&15)<<4) + byte(now.Nanosecond()*16/1e9)
 	raw := append([]byte{0}, t.keyBytes...)
 	raw = append(raw, timeBytes...)
 	raw = append(raw, sum[:16]...)

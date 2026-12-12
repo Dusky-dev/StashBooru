@@ -40,59 +40,80 @@ const (
 	xwebSearchTimeline   = "/graphql/4fpceYZ6-YQCx_JSl_Cn_A/SearchTimeline"
 )
 
-var xwebUserFeatures = map[string]bool{
-	"hidden_profile_subscriptions_enabled":                              true,
-	"payments_enabled":                                                  false,
-	"rweb_xchat_enabled":                                                false,
-	"profile_label_improvements_pcf_label_in_post_enabled":              true,
-	"rweb_tipjar_consumption_enabled":                                   true,
-	"verified_phone_label_enabled":                                      false,
-	"highlights_tweets_tab_ui_enabled":                                  true,
-	"responsive_web_twitter_article_notes_tab_enabled":                  true,
-	"subscriptions_feature_can_gift_premium":                            true,
-	"creator_subscriptions_tweet_preview_api_enabled":                   true,
-	"responsive_web_graphql_skip_user_profile_image_extensions_enabled": false,
-	"responsive_web_graphql_timeline_navigation_enabled":                true,
-	"subscriptions_verification_info_is_identity_verified_enabled":      true,
-	"subscriptions_verification_info_verified_since_enabled":            true,
-}
+var xwebUserFeatures = xwebFeatures(
+	[]string{
+		"hidden_profile_subscriptions_enabled",
+		"profile_label_improvements_pcf_label_in_post_enabled",
+		"rweb_tipjar_consumption_enabled",
+		"highlights_tweets_tab_ui_enabled",
+		"responsive_web_twitter_article_notes_tab_enabled",
+		"subscriptions_feature_can_gift_premium",
+		"creator_subscriptions_tweet_preview_api_enabled",
+		"responsive_web_graphql_timeline_navigation_enabled",
+		"subscriptions_verification_info_is_identity_verified_enabled",
+		"subscriptions_verification_info_verified_since_enabled",
+	},
+	[]string{
+		"payments_enabled",
+		"rweb_xchat_enabled",
+		"verified_phone_label_enabled",
+		"responsive_web_graphql_skip_user_profile_image_extensions_enabled",
+	},
+)
 
-var xwebTimelineFeatures = map[string]bool{
-	"rweb_video_screen_enabled": false,
-	"payments_enabled":          false,
-	"rweb_xchat_enabled":        false,
-	"profile_label_improvements_pcf_label_in_post_enabled":                    true,
-	"rweb_tipjar_consumption_enabled":                                         true,
-	"verified_phone_label_enabled":                                            false,
-	"creator_subscriptions_tweet_preview_api_enabled":                         true,
-	"responsive_web_graphql_timeline_navigation_enabled":                      true,
-	"responsive_web_graphql_skip_user_profile_image_extensions_enabled":       false,
-	"premium_content_api_read_enabled":                                        false,
-	"communities_web_enable_tweet_community_results_fetch":                    true,
-	"c9s_tweet_anatomy_moderator_badge_enabled":                               true,
-	"responsive_web_grok_analyze_button_fetch_trends_enabled":                 false,
-	"responsive_web_grok_analyze_post_followups_enabled":                      true,
-	"responsive_web_jetfuel_frame":                                            true,
-	"responsive_web_grok_share_attachment_enabled":                            true,
-	"articles_preview_enabled":                                                true,
-	"responsive_web_edit_tweet_api_enabled":                                   true,
-	"graphql_is_translatable_rweb_tweet_is_translatable_enabled":              true,
-	"view_counts_everywhere_api_enabled":                                      true,
-	"longform_notetweets_consumption_enabled":                                 true,
-	"responsive_web_twitter_article_tweet_consumption_enabled":                true,
-	"tweet_awards_web_tipping_enabled":                                        false,
-	"responsive_web_grok_show_grok_translated_post":                           false,
-	"responsive_web_grok_analysis_button_from_backend":                        true,
-	"creator_subscriptions_quote_tweet_preview_enabled":                       false,
-	"freedom_of_speech_not_reach_fetch_enabled":                               true,
-	"standardized_nudges_misinfo":                                             true,
-	"tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled": true,
-	"longform_notetweets_rich_text_read_enabled":                              true,
-	"longform_notetweets_inline_media_enabled":                                true,
-	"responsive_web_grok_image_annotation_enabled":                            true,
-	"responsive_web_grok_imagine_annotation_enabled":                          true,
-	"responsive_web_grok_community_note_auto_translation_is_enabled":          false,
-	"responsive_web_enhance_cards_enabled":                                    false,
+var xwebTimelineFeatures = xwebFeatures(
+	[]string{
+		"profile_label_improvements_pcf_label_in_post_enabled",
+		"rweb_tipjar_consumption_enabled",
+		"creator_subscriptions_tweet_preview_api_enabled",
+		"responsive_web_graphql_timeline_navigation_enabled",
+		"communities_web_enable_tweet_community_results_fetch",
+		"c9s_tweet_anatomy_moderator_badge_enabled",
+		"responsive_web_grok_analyze_post_followups_enabled",
+		"responsive_web_jetfuel_frame",
+		"responsive_web_grok_share_attachment_enabled",
+		"articles_preview_enabled",
+		"responsive_web_edit_tweet_api_enabled",
+		"graphql_is_translatable_rweb_tweet_is_translatable_enabled",
+		"view_counts_everywhere_api_enabled",
+		"longform_notetweets_consumption_enabled",
+		"responsive_web_twitter_article_tweet_consumption_enabled",
+		"responsive_web_grok_analysis_button_from_backend",
+		"freedom_of_speech_not_reach_fetch_enabled",
+		"standardized_nudges_misinfo",
+		"tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled",
+		"longform_notetweets_rich_text_read_enabled",
+		"longform_notetweets_inline_media_enabled",
+		"responsive_web_grok_image_annotation_enabled",
+		"responsive_web_grok_imagine_annotation_enabled",
+	},
+	[]string{
+		"rweb_video_screen_enabled",
+		"payments_enabled",
+		"rweb_xchat_enabled",
+		"verified_phone_label_enabled",
+		"responsive_web_graphql_skip_user_profile_image_extensions_enabled",
+		"premium_content_api_read_enabled",
+		"responsive_web_grok_analyze_button_fetch_trends_enabled",
+		"tweet_awards_web_tipping_enabled",
+		"responsive_web_grok_show_grok_translated_post",
+		"creator_subscriptions_quote_tweet_preview_enabled",
+		"responsive_web_grok_community_note_auto_translation_is_enabled",
+		"responsive_web_enhance_cards_enabled",
+	},
+)
+
+// xwebFeatures builds a GraphQL features map from the flags X's web app
+// turns on and off.
+func xwebFeatures(on, off []string) map[string]bool {
+	features := map[string]bool{}
+	for _, name := range on {
+		features[name] = true
+	}
+	for _, name := range off {
+		features[name] = false
+	}
+	return features
 }
 
 // xwebState caches the transaction-ID ingredients per cookie set; X
@@ -133,7 +154,7 @@ func xwebCookies(raw string) (auth, csrf string, ok bool) {
 			return false
 		}
 		for _, r := range v {
-			if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+			if (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') {
 				return false
 			}
 		}
@@ -268,7 +289,10 @@ func (c *Client) xwebCall(ctx context.Context, s Source, endpoint string, params
 }
 
 func xwebJSON(value any) string {
-	encoded, _ := json.Marshal(value)
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return "null"
+	}
 	return string(encoded)
 }
 
