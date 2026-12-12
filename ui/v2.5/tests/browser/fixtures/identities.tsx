@@ -10,6 +10,7 @@ import {
 } from "../../../src/components/Identities/identity";
 import "../../../src/index.scss";
 import "../../../src/booru-ui.scss";
+import { IdentityAlsoOn } from "../../../src/components/Identities/IdentityAlsoOn";
 import { FollowingEnabled } from "./followingEnabled";
 import { messages } from "./messages";
 
@@ -22,41 +23,59 @@ function ProviderTag() {
       : kind === "copyright"
         ? "series_a"
         : "waligner_(artist)";
+  const source = {
+    id: "gelbooru",
+    instance: "gel",
+    name: "Gelbooru",
+    engine: "gelbooru",
+    url: "https://gelbooru.com",
+    queryHelp: "",
+    authentication: "",
+    credentialsConfigured: false,
+    categorizedTags: true,
+  };
   return (
-    <Dropdown>
-      <Dropdown.Toggle>Provider tag</Dropdown.Toggle>
-      <Dropdown.Menu>
-        <IdentityLink
-          source={{
-            id: "gelbooru",
-            instance: "gel",
-            name: "Gelbooru",
-            engine: "gelbooru",
-            url: "https://gelbooru.com",
-            queryHelp: "",
-            authentication: "",
-            credentialsConfigured: false,
-            categorizedTags: true,
-          }}
-          kind={kind}
-          target={target}
-          identityID={
-            params.has("observe") ? undefined : (params.get("identity") ?? "2")
-          }
-        />
-        <FollowAction
-          as="menu"
-          instance="gel"
-          engine="gelbooru"
-          kind={kind}
-          target={target}
-          identityID={
-            params.has("observe") ? undefined : (params.get("identity") ?? "2")
-          }
-          siteName="Gelbooru"
-        />
-      </Dropdown.Menu>
-    </Dropdown>
+    <>
+      <IdentityAlsoOn source={source} query={params.get("q") ?? ""} />
+      <Dropdown>
+        <Dropdown.Toggle>Provider tag</Dropdown.Toggle>
+        <Dropdown.Menu>
+          <IdentityLink
+            source={{
+              id: "gelbooru",
+              instance: "gel",
+              name: "Gelbooru",
+              engine: "gelbooru",
+              url: "https://gelbooru.com",
+              queryHelp: "",
+              authentication: "",
+              credentialsConfigured: false,
+              categorizedTags: true,
+            }}
+            kind={kind}
+            target={target}
+            identityID={
+              params.has("observe")
+                ? undefined
+                : (params.get("identity") ?? "2")
+            }
+          />
+          <FollowAction
+            as="menu"
+            instance="gel"
+            engine="gelbooru"
+            kind={kind}
+            target={target}
+            identityID={
+              params.has("observe")
+                ? undefined
+                : (params.get("identity") ?? "2")
+            }
+            siteName="Gelbooru"
+          />
+        </Dropdown.Menu>
+      </Dropdown>
+    </>
   );
 }
 

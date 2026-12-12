@@ -58,6 +58,8 @@ through code or fixtures.
 
 ## Done
 
+- 1.44.0 (2026-12-12, owner): the Booru browser shows "Also on <site> as
+  <name>" for a searched name linked to a record.
 - 1.43.0 (2026-12-12, owner): the links dialog offers to merge older
   records named after a linked name (creator display names match too).
 - 1.42.0 (2026-12-12, owner): Link a site searches the chosen site by any

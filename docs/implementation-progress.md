@@ -1,3 +1,15 @@
+## StashBooru 1.44.0: "Also on" in the Booru browser — 2026-12-12
+
+- Baseline: 1.43.0. Fourth step of the owner-approved Identities plan.
+- Server: `GET /identities/also?source&instance&q` (read-only) looks up up
+  to 8 plain terms of the query (skips `-`, `~`, `(` and metatags except
+  `creator:`/`user:`) on that site, for every kind, and lists each linked
+  record's links on other sites.
+- UI: `IdentityAlsoOn` above each source's results links each name to that
+  site's search; failures hide it.
+- Checks: `TestProviderIdentityAlsoListsOtherSites`; `tsc`, Biome; browser
+  `identities` (fixture note and links), `booru-browser` (mock answers
+  `also`), desktop+mobile.
 ## StashBooru 1.43.0: Offer to merge older records after linking — 2026-12-12
 
 - Baseline: 1.42.0. Third step of the owner-approved Identities plan.

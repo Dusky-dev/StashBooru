@@ -414,6 +414,8 @@ try {
     const identityWrites = [];
     await page.route("**/identities/**", async (route) => {
       const endpoint = new URL(route.request().url()).pathname.split("/").pop();
+      // No linked names in this fixture.
+      if (endpoint === "also") return route.fulfill({ json: { items: [] } });
       if (endpoint === "candidates")
         return route.fulfill({
           json: {

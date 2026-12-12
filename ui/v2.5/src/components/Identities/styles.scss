@@ -220,3 +220,9 @@ a.identity-site-link:focus-visible {
   object-fit: contain;
   width: 1rem;
 }
+
+.identity-also-link {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.25rem;
+}
