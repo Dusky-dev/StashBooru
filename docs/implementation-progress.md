@@ -1,6 +1,6 @@
 ## StashBooru 1.47.0: rearrange the Image details panel — 2026-12-12
 
-- Baseline: 1.46.0.
+- Baseline: 1.46.1.
 - UI: `DetailsGroup` (ImageDetailsCustomize.tsx) renders parts in the user's
   order; groups `header` (title, summary, rating row), `details` (Booru parts
   via `useBooruSections`, galleries … More like this, File info) and `file`
@@ -10,6 +10,19 @@
   their default neighbour. Reset to default position clears it.
 - Checks: `tests/imageDetailsOrder.test.ts`; browser `image-details-panel`.
 
+## StashBooru 1.46.1: Hide Trash when the trash is off — 2026-12-12
+
+- Baseline: 1.46.1. Follow-up to PR 468.
+- Navbar: the Trash icon is no longer rendered while `trash.enabled` is
+  false (it was greyed out). Leftovers stay reachable from Settings › Tasks
+  › Trash ("Open the trash").
+- Settings: saving with the trash switched off while items remain opens a
+  confirm dialog; "Empty trash & disable" posts `empty`, then runs the
+  normal save (settings and any cache size change). A failed empty leaves
+  the trash on (`useTrash().act` now resolves to false on failure). An
+  empty trash turns off without asking.
+- Checks: `tsc`, Biome; browser `trash` (desktop: cancel, then empty &
+  disable, icon gone after reload, back on without a prompt).
 ## StashBooru 1.46.0: Upscaling on/off switch — 2026-12-12
 
 - Baseline: 1.45.0. Design reviewed by two advisors (UX; jobs and data safety).
