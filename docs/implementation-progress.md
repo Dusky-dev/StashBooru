@@ -1,3 +1,26 @@
+## StashBooru 1.48.0: RAR archives in the Booru browser — 2026-12-12
+
+- Baseline: 1.46.0. RAR/CBR join ZIP/CBZ/7z on the same path: server media
+  keys, size limit, inflation semaphore, signature-checked image/video
+  responses, per-entry downloads. Nothing is extracted to disk.
+- Reader: `github.com/nwaples/rardecode/v2` v2.4.6 (pure Go, BSD-2-Clause,
+  RAR 1.5–5, solid). No `unrar` executable (its licence forbids reuse in
+  compressors and it is not installed with Stash).
+- Bounds: RAR signature required; 512 entries; entries with unknown size
+  refuse the archive; total declared unpacked size of all members capped at
+  4× the file limit, because reaching a later member of a solid archive
+  decodes the earlier ones; solid dictionary capped at 64 MiB (non-solid
+  windows are already limited to the member size). Encrypted members,
+  directories, links and unsafe names are skipped; encrypted headers and
+  split volumes fail. Listings are cached by SHA-256 (8 entries) since every
+  archive request lists the archive.
+- Sniffing: `Rar!\x1a\x07\x00` / `Rar!\x1a\x07\x01\x00` only with
+  `AllowZIP`; Dropbox single-file shares still refuse archives.
+- Checks: `TestBooruRar*` with RAR5 fixtures made by RAR 7.00 (plain with a
+  symlink, solid, encrypted, encrypted headers, split volume, expansion
+  bomb), `TestRarRemoteMediaRequiresArchiveOptIn`,
+  `TestArchiveSourceKeepsZIPCBZ7zAndRAR`.
+
 ## StashBooru 1.46.0: Upscaling on/off switch — 2026-12-12
 
 - Baseline: 1.45.0. Design reviewed by two advisors (UX; jobs and data safety).
