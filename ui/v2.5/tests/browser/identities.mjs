@@ -72,8 +72,11 @@ try {
       entityName: "",
       context: "",
     }));
-    // Groups per page in the fixture; one shows paging after a Connect.
-    let groupPage = 25;
+    // The library's Artists; site names seen while browsing are separate.
+    const artists = [
+      { id: 7, name: "Waligner" },
+      { id: 11, name: "Zed" },
+    ];
     let rejected = false,
       failNext = false,
       mutations = [];
@@ -154,6 +157,26 @@ try {
       const url = new URL(route.request().url());
       const endpoint = url.pathname.split("/").pop();
       const q = url.searchParams;
+      if (endpoint === "records") {
+        // The library's own records, each with the site names linked to it.
+        const links = (record) =>
+          rows.filter(
+            (row) => row.kind === q.get("kind") && row.entityID === record.id
+          );
+        const items = (q.get("kind") === "artist" ? artists : [])
+          .map((record) => ({ ...record, links: links(record) }))
+          .filter(
+            (record) =>
+              (!q.get("state") ||
+                (q.get("state") === "linked"
+                  ? record.links.length > 0
+                  : record.links.length === 0)) &&
+              (!q.get("q") ||
+                record.name.toLowerCase().includes(q.get("q").toLowerCase()) ||
+                record.links.some((row) => row.target.includes(q.get("q"))))
+          );
+        return reply(route, { items, next: "" });
+      }
       if (endpoint === "list") {
         const items = rows.filter(
           (row) =>
@@ -172,62 +195,6 @@ try {
           : q.get("kind") === "character"
             ? "Character A"
             : "Waligner";
-      if (endpoint === "groups") {
-        // Same grouping as the server: one name across sites; an account
-        // named only by its ID stays alone.
-        const keyOf = (row) =>
-          row.form === "account" && row.label === row.target
-            ? ""
-            : row.label
-                .toLowerCase()
-                .replace(/_/g, " ")
-                .replace(/\s*\(artist\)$/, "")
-                .trim();
-        const byKey = new Map();
-        for (const row of rows) {
-          if (row.kind !== q.get("kind") || row.entityID) continue;
-          const key = keyOf(row);
-          const group = byKey.get(key || `#${row.id}`) ?? {
-            key,
-            name: "",
-            rows: [],
-            more: 0,
-            matches: [],
-            rejectedMatches: 0,
-          };
-          if (!group.name || row.form === "account")
-            group.name = row.label
-              .replace(/_/g, " ")
-              .replace(/\s*\(artist\)$/i, "");
-          group.rows.push(row);
-          byKey.set(key || `#${row.id}`, group);
-        }
-        const sortKey = (group) =>
-          group.key ? `0${group.key}` : `1${group.rows[0].id}`;
-        const all = [...byKey.values()]
-          .sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1))
-          .filter(
-            (group) => !q.get("after") || sortKey(group) > q.get("after")
-          );
-        const groups = all.slice(0, groupPage).map((group) =>
-          group.key !== canonical.toLowerCase()
-            ? group
-            : rejected
-              ? { ...group, rejectedMatches: 1 }
-              : {
-                  ...group,
-                  matches: [
-                    { id: 7, name: canonical, disambiguation: "", rejected },
-                  ],
-                }
-        );
-        return reply(route, {
-          groups,
-          next: all.length > groupPage ? sortKey(groups.at(-1)) : "",
-          total: byKey.size,
-          truncated: false,
-        });
-      }
       if (endpoint === "split")
         return reply(route, {
           items:
@@ -330,128 +297,90 @@ try {
         .getByText(item, { exact: true })
         .click();
     };
-    // To connect: the three sites' spellings form one group with the
-    // existing Artist as its suggestion. Nothing links until Connect.
-    // A second name with no existing Artist offers Create instead.
-    rows.push({
-      ...rows[0],
-      id: "6",
-      target: "new_artist",
-      label: "new_artist",
-    });
+    // Identities lists the library's own Artists with their site links.
+    // Site names seen while browsing (waligner, waligner_(artist), …) are not
+    // listed, and nothing is linked by itself.
     await page.goto(`${origin}${prefix}/identities?kind=artist`);
-    const groups = page.locator(".identity-group");
-    const group = groups.filter({ hasText: "Waligner" });
-    await group
-      .getByRole("heading", { name: "Waligner", exact: true })
+    const records = page.locator(".identity-record");
+    await records
+      .getByRole("link", { name: "Waligner", exact: true })
       .waitFor();
-    assert.equal(await groups.count(), 2, "one group per name across sites");
-    assert.equal(await group.locator(".identity-site-link").count(), 3);
-    await page
-      .getByRole("button", { name: "To connect (2)", exact: true })
-      .waitFor();
-    await group
-      .getByText("Matches the existing Artist", { exact: false })
-      .waitFor();
+    assert.equal(await records.count(), 2, "one card per library Artist");
+    assert.equal(
+      await records.getByText("No site linked yet.", { exact: true }).count(),
+      2
+    );
+    assert.equal(
+      await page.getByText("waligner_(artist)", { exact: false }).count(),
+      0,
+      "names seen while browsing are not listed"
+    );
     assert.equal(mutations.length, 0, "nothing links by itself");
+    // A link shows its site and the name used there.
+    rows[1].entityID = 7;
+    rows[1].entityName = "Waligner";
+    await page.reload();
+    const waligner = records.filter({
+      has: page.getByRole("link", { name: "Waligner", exact: true }),
+    });
+    await waligner.locator(".identity-site-link").waitFor();
+    assert.equal(
+      await waligner.locator(".identity-record-link-name").textContent(),
+      "waligner",
+      "the site's name, without the (artist) suffix"
+    );
+    await waligner
+      .getByRole("button", { name: "Manage site links for Waligner" })
+      .waitFor();
     if (process.env.STASH_BROWSER_SCREENSHOTS) {
       fs.mkdirSync(process.env.STASH_BROWSER_SCREENSHOTS, { recursive: true });
       await page.screenshot({
         path: path.join(
           process.env.STASH_BROWSER_SCREENSHOTS,
-          `identities-to-connect-${viewport.width}.png`
+          `identities-artists-${viewport.width}.png`
         ),
         fullPage: true,
       });
     }
-    await group.getByRole("button", { name: "Not this", exact: true }).click();
-    await group
-      .getByText("You turned down the existing Artist", { exact: false })
+    // "No link yet" shows the Artists still to link.
+    await page.getByLabel("Links", { exact: true }).selectOption("none");
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.waitForURL(/links=none/);
+    await records.getByRole("link", { name: "Zed", exact: true }).waitFor();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".identity-record").length === 1
+    );
+    // A linked site name finds its Artist even when the names differ.
+    await page.goto(`${origin}${prefix}/identities?kind=artist&q=waligner_`);
+    await records
+      .getByRole("link", { name: "Waligner", exact: true })
       .waitFor();
-    assert.equal(mutations.at(-1).action, "reject");
-    assert.equal(mutations.at(-1).changes.length, 3);
-    assert.equal(mutations.at(-1).changes[0].entityID, 7);
-    // The rows' new versions are kept, so the next decision succeeds.
-    await group.getByRole("button", { name: "Choose or create…" }).click();
-    const decision = phone
-      ? page.getByRole("dialog")
-      : page.getByRole("complementary");
-    await decision
-      .getByRole("heading", { name: "Connect 3 site names to an Artist" })
-      .waitFor();
-    if (phone)
-      assert.equal(
-        await page.getByRole("complementary").count(),
-        0,
-        "phones show the decision as a dialog, not beside the list"
-      );
-    await decision.getByRole("button", { name: "Close", exact: true }).click();
-    const fresh = groups.filter({ hasText: "new artist" });
-    await fresh
-      .getByText("No Artist is named “new artist” yet.", { exact: true })
-      .waitFor();
-    await fresh
-      .getByRole("button", { name: "Create Artist", exact: true })
+    assert.equal(await records.count(), 1);
+    // Link a site opens the Artist's links without leaving the page.
+    await page.goto(`${origin}${prefix}/identities?kind=artist&view=connect`);
+    const zed = records.filter({
+      has: page.getByRole("link", { name: "Zed", exact: true }),
+    });
+    await zed
+      .getByRole("button", { name: "Manage site links for Zed" })
       .click();
     await page
-      .getByText("Connected 1 site name to new artist.", { exact: true })
+      .getByRole("dialog")
+      .getByRole("button", { name: "Add source name", exact: true })
       .waitFor();
-    assert.equal(mutations.at(-1).action, "create");
-    assert.equal(mutations.at(-1).name, "new artist");
-    assert.equal(await groups.count(), 1, "the created group leaves the list");
-    assert.ok(
-      await page.getByRole("button", { name: "More", exact: true }).isEnabled(),
-      "a decision that removes its card does not leave the page busy"
-    );
-    rows.splice(
-      rows.findIndex((row) => row.id === "6"),
-      1
-    );
-    rejected = false;
-    await page.reload();
-    await group.getByRole("button", { name: "Connect", exact: true }).click();
     await page
-      .getByText("Connected 3 site names to Waligner.", { exact: true })
-      .waitFor();
-    assert.equal(mutations.at(-1).action, "link");
-    assert.equal(mutations.at(-1).changes.length, 3);
-    assert.equal(await groups.count(), 0, "a connected group leaves the list");
+      .getByRole("dialog")
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.ok(page.url().includes("/identities"));
+    // The site-name list is still one click away, under More.
+    await more("Names seen while browsing");
+    await page.waitForURL(/view=all/);
     await page
-      .getByText("Every Artist site name is connected.", { exact: false })
+      .getByRole("button", { name: "Back to your Artists", exact: true })
       .waitFor();
-    // Connecting the last card of a page shows the next page's names.
-    groupPage = 1;
-    rows.push(
-      {
-        ...rows[0],
-        id: "6",
-        target: "alpha_one",
-        label: "alpha_one",
-        entityID: 0,
-        entityName: "",
-        version: 1,
-      },
-      {
-        ...rows[0],
-        id: "7",
-        target: "beta_two",
-        label: "beta_two",
-        entityID: 0,
-        entityName: "",
-        version: 1,
-      }
-    );
-    await page.reload();
-    await groups.getByRole("heading", { name: "alpha one" }).waitFor();
-    assert.equal(await groups.count(), 1);
-    await groups.getByRole("button", { name: "Create Artist" }).click();
-    await groups.getByRole("heading", { name: "beta two" }).waitFor();
-    await groups.getByRole("button", { name: "Create Artist" }).click();
-    await page
-      .getByText("Every Artist site name is connected.", { exact: false })
-      .waitFor();
-    rows.splice(-2, 2);
-    groupPage = 25;
     for (const row of rows) {
       row.entityID = 0;
       row.entityName = "";

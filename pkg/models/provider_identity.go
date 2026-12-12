@@ -66,6 +66,24 @@ type IdentityCandidate struct {
 	Rejected       bool   `json:"rejected"`
 }
 
+// IdentityRecordFilter lists a kind's library records with their site links.
+// State is "" (all), "linked" or "unlinked". Query matches the record's
+// name, aliases and linked site names.
+type IdentityRecordFilter struct {
+	Kind   string
+	State  string
+	Query  string
+	Offset int
+	Limit  int
+}
+
+// IdentityRecord is a library record and the site names linked to it.
+type IdentityRecord struct {
+	ID    int                `json:"id"`
+	Name  string             `json:"name"`
+	Links []ProviderIdentity `json:"links"`
+}
+
 type IdentityDecision struct {
 	ID       int64 `json:"id,string"`
 	Version  int   `json:"version"`
@@ -88,6 +106,8 @@ type ProviderIdentityReaderWriter interface {
 	Unresolved(ctx context.Context, kind string, limit int) ([]ProviderIdentity, error)
 	// ExactMatches suggests native records named exactly name.
 	ExactMatches(ctx context.Context, kind, name string, identityIDs []int64, limit int) ([]IdentityCandidate, error)
+	// Records lists library records by name, each with its linked site names.
+	Records(ctx context.Context, filter IdentityRecordFilter) ([]IdentityRecord, error)
 }
 
 func IdentityKind(kind string) bool {

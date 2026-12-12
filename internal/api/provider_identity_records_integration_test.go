@@ -1,0 +1,69 @@
+//go:build integration
+
+package api
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+
+	"github.com/stashapp/stash/pkg/booru"
+	"github.com/stashapp/stash/pkg/models"
+	"github.com/stretchr/testify/require"
+)
+
+type identityRecordsPage struct {
+	Items []models.IdentityRecord `json:"items"`
+	Next  string                  `json:"next"`
+}
+
+func identityTestRecords(t *testing.T, rs booruBrowserRoutes, values url.Values) identityRecordsPage {
+	t.Helper()
+	w := httptest.NewRecorder()
+	rs.IdentityRecords(w, httptest.NewRequest("GET", "/identities/records?"+values.Encode(), nil))
+	require.Equal(t, 200, w.Code, w.Body.String())
+	var page identityRecordsPage
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	return page
+}
+
+func TestProviderIdentityRecordsListLibraryArtistsWithLinks(t *testing.T) {
+	rs, db, _ := identityTestRoutes(t)
+	defer db.Close()
+	dan, gel := booru.Defaults()[0], booru.Defaults()[2]
+	a := identityTestObserve(t, rs, dan, "artist", "waligner")
+	created := identityTestDecide(t, rs, "create", "artist", []models.IdentityDecision{{ID: a.ID, Version: a.Version}}, "Waligner", 200)[0]
+	b := identityTestObserve(t, rs, gel, "artist", "totally_different")
+	identityTestDecide(t, rs, "link", "artist", []models.IdentityDecision{{ID: b.ID, Version: b.Version, EntityID: created.EntityID}}, "", 200)
+	z := identityTestObserve(t, rs, dan, "artist", "zed")
+	identityTestDecide(t, rs, "create", "artist", []models.IdentityDecision{{ID: z.ID, Version: z.Version}}, "Zed", 200)
+	identityTestDecide(t, rs, "unlink", "artist", []models.IdentityDecision{{ID: z.ID, Version: z.Version + 1}}, "", 200)
+	// A name only seen while browsing is never listed.
+	identityTestObserve(t, rs, dan, "artist", "stranger")
+
+	page := identityTestRecords(t, rs, url.Values{"kind": {"artist"}})
+	require.Len(t, page.Items, 2)
+	require.Equal(t, "Waligner", page.Items[0].Name)
+	require.Len(t, page.Items[0].Links, 2)
+	require.Equal(t, "Zed", page.Items[1].Name)
+	require.Empty(t, page.Items[1].Links)
+	require.Empty(t, page.Next)
+
+	page = identityTestRecords(t, rs, url.Values{"kind": {"artist"}, "state": {"unlinked"}})
+	require.Len(t, page.Items, 1)
+	require.Equal(t, "Zed", page.Items[0].Name)
+
+	page = identityTestRecords(t, rs, url.Values{"kind": {"artist"}, "state": {"linked"}})
+	require.Len(t, page.Items, 1)
+	require.Equal(t, "Waligner", page.Items[0].Name)
+
+	// A linked site name finds its artist even when the names differ.
+	page = identityTestRecords(t, rs, url.Values{"kind": {"artist"}, "q": {"totally_diff"}})
+	require.Len(t, page.Items, 1)
+	require.Equal(t, "Waligner", page.Items[0].Name)
+
+	w := httptest.NewRecorder()
+	rs.IdentityRecords(w, httptest.NewRequest("GET", "/identities/records?kind=artist&state=nope", nil))
+	require.Equal(t, 400, w.Code)
+}

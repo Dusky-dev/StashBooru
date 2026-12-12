@@ -628,8 +628,8 @@
         "sources_help": "Sites to browse, download from and look up tags on, and Stash-box servers used to identify Videos and Characters.",
         "scrapers": "Scrapers",
         "scrapers_help": "Install and update scrapers, and set the user agent, browser path and Tags to ignore when scraping."
-        },
-        "url_conflict": {
+      },
+      "url_conflict": {
         "confirm_uninstall": "Are you sure you want to uninstall {name}?{siblingCount, plural, =0 {} other { This will also remove: {siblings}}}",
         "description": "These installed scrapers declare URL patterns that overlap, so StashBooru cannot reliably choose between them when scraping by URL. This often happens when a scraper is replaced or consolidated upstream. Uninstalling the one with the older package is usually the correct fix.",
         "heading": "Conflicting URL patterns",
@@ -2351,7 +2351,7 @@
     },
     "open_in_booru": "Search {target} on {source} in the Booru browser",
     "page": {
-      "intro": "Sites often name the same {kinds} differently, for example “jane_doe” on one site and “Jane Doe” on another. Connect each site name to one record in your library so searches, downloads and Following use it. Names to connect are grouped across sites, each with the record it matches; nothing is connected until you choose Connect.",
+      "intro": "Your {kinds}, each with the sites they post on. Link one to its name on another site, even when that name is completely different, and searching for it finds all of its art. Downloads from a linked site are filed under the right record.",
       "kinds": "Artist, Character or Copyright",
       "kind_switcher": "Record type",
       "collect": {
@@ -2386,38 +2386,10 @@
       "empty": "No {kind} site names yet. Browse posts in the Booru browser, or scan saved downloads above.",
       "empty_filtered": "No site names match this search.",
       "next_page": "Next page",
-      "view": {
-        "label": "View",
-        "connect": "To connect",
-        "connect_count": "To connect ({count})",
-        "all": "All site names"
-      },
       "more": {
         "label": "More",
         "show_rejected": "Show rejected matches",
         "hide_rejected": "Hide rejected matches"
-      },
-      "group": {
-        "list_label": "Site names to connect",
-        "loading": "Loading site names to connect…",
-        "empty": "Every {kind} site name is connected. New names appear as you browse posts in the Booru browser, or scan saved downloads from the More menu.",
-        "empty_filtered": "No unconnected site names match this search.",
-        "truncated": "Only the oldest 50,000 unconnected site names are grouped here. Connect or clear some of them to see the rest.",
-        "placeholder": "Each name lists the sites that use it. Connect links all of them to the suggested {kind}; Other… lets you search for or create a different one.",
-        "unnamed": "Unnamed account",
-        "unnamed_help": "This account has no name on its site, so no {kind} is suggested.",
-        "more_rows": "and {count} more",
-        "seen_with": "seen with {names}",
-        "match": "Matches the existing {kind} {name}.",
-        "matches": "Several existing {kinds} have this name. Connect the right one:",
-        "no_match": "No {kind} is named “{name}” yet.",
-        "rejected": "You turned down the existing {kind} with this name.",
-        "connect": "Connect",
-        "not_this": "Not this",
-        "create": "Create {kind}",
-        "other": "Other…",
-        "choose": "Choose or create…",
-        "connected": "Connected {count, plural, one {# site name} other {# site names}} to {name}."
       },
       "row": {
         "select": "Select {name} on {site}",
@@ -2435,10 +2407,21 @@
         "placeholder": "Choose Connect on a site name to pick or create the {kind} it belongs to. Tick several names first to connect them all to the same {kind}.",
         "clear_selection": "Clear selection",
         "select_same": "Also select other sites with this name",
-        "close": "Close",
         "open_selected": "Connect {count, plural, one {# selected site name} other {# selected site names}}"
       },
-      "saved": "Decision saved."
+      "saved": "Decision saved.",
+      "records": {
+        "search": "Search your {kinds} or their site names",
+        "filter": "Links",
+        "filter_all": "All {kinds}",
+        "filter_none": "No link yet",
+        "filter_some": "Linked to a site"
+      },
+      "seen": {
+        "open": "Names seen while browsing",
+        "back": "Back to your {kinds}",
+        "intro": "Every {kinds} name the Booru browser has seen on posts you opened, linked or not. Most of these are not in your library; you never need to work through this list."
+      }
     },
     "resolution": {
       "heading": "Connect {count, plural, one {# site name} other {# site names}} to {kind, select, artist {an Artist} character {a Character} other {a Copyright}}",
@@ -2447,7 +2430,17 @@
     },
     "picture_use": "From {site} profile picture",
     "picture_use_named": "From {site} profile picture ({name})",
-    "picture_loaded": "Loaded the {site} profile picture. Save to keep it."
+    "picture_loaded": "Loaded the {site} profile picture. Save to keep it.",
+    "records": {
+      "list_label": "Your {kinds}",
+      "loading": "Loading…",
+      "empty": "You have no {kind} yet.",
+      "empty_filtered": "Nothing matches this search.",
+      "no_links": "No site linked yet.",
+      "add": "Link a site",
+      "manage": "Manage links",
+      "manage_named": "Manage site links for {name}"
+    }
   },
   "media_card": {
     "implied": "Implied",
