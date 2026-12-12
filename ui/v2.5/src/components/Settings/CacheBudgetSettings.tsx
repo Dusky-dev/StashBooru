@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Form, Table } from "react-bootstrap";
-import { FormattedMessage, useIntl } from "react-intl";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Button, Col, Form, Row, Table } from "react-bootstrap";
+import { FormattedMessage, IntlShape, useIntl } from "react-intl";
 import { Link } from "react-router-dom";
 import { FileSize } from "../Shared/FileSize";
 
@@ -37,6 +37,81 @@ async function readBudget(response: Response): Promise<CacheBudgetStatus> {
     throw new Error("unexpected cache size response");
   }
   return value;
+}
+
+const GiB = 1024 ** 3;
+
+/** Tells every cache size control to read the sizes again. */
+export function notifyCacheBudgetChanged() {
+  window.dispatchEvent(new Event(changedEvent));
+}
+
+function trimMessage(intl: IntlShape, trims: CacheTrim[]) {
+  const list = trims
+    .map((trim) =>
+      intl.formatMessage(
+        { id: "config.cache_budget.trim_item" },
+        {
+          name: intl.formatMessage({
+            id: `config.cache_budget.caches.${trim.id}`,
+          }),
+          usage: intl.formatNumber(trim.usageBytes / GiB, {
+            maximumFractionDigits: 2,
+          }),
+          limit: intl.formatNumber(trim.limitBytes / GiB, {
+            maximumFractionDigits: 2,
+          }),
+        }
+      )
+    )
+    .join("\n");
+  return intl.formatMessage(
+    { id: "config.cache_budget.trim_confirm" },
+    { list }
+  );
+}
+
+/**
+ * Saves cache sizes, asking before caches over their new limit are trimmed.
+ * Resolves to null when the user cancels.
+ */
+export async function postCacheBudget(
+  intl: IntlShape,
+  body: { totalGiB: number; sizes: Record<string, number | null> }
+): Promise<CacheBudgetStatus | null> {
+  let confirm = false;
+  for (;;) {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, confirm }),
+    });
+    if (response.status === 409 && !confirm) {
+      const { trims } = (await response.json()) as { trims: CacheTrim[] };
+      if (!window.confirm(trimMessage(intl, trims))) return null;
+      confirm = true;
+      continue;
+    }
+    const value = await readBudget(response);
+    notifyCacheBudgetChanged();
+    // Trimming runs as a job; show the usage it leaves.
+    window.setTimeout(notifyCacheBudgetChanged, 3000);
+    return value;
+  }
+}
+
+/** Saves one cache's size within the main cache size, keeping the others. */
+export async function saveBudgetCacheSize(
+  intl: IntlShape,
+  id: string,
+  gib: number | null
+): Promise<CacheBudgetStatus | null> {
+  const current = await readBudget(await fetch(endpoint));
+  const sizes: Record<string, number | null> = Object.fromEntries(
+    current.caches.map((cache) => [cache.id, cache.sizeGiB])
+  );
+  sizes[id] = gib;
+  return postCacheBudget(intl, { totalGiB: current.totalGiB, sizes });
 }
 
 /** Reads whether the main cache size governs the per-cache limits. */
@@ -87,16 +162,108 @@ export function budgetLimit(
   return status.caches.find((cache) => cache.id === id)?.limitBytes;
 }
 
+/** One cache's entry, when the main cache size is in use. */
+export function budgetCache(
+  status: CacheBudgetStatus | undefined,
+  id: string
+): CacheBudgetCache | undefined {
+  if (!status?.active) return undefined;
+  return status.caches.find((cache) => cache.id === id);
+}
+
+/**
+ * A cache's size box in its own menu while the main cache size is in use.
+ * It is the same value as the cache's row in Cache sizes; empty shares
+ * what is left.
+ */
+export const BudgetCacheSizeField: React.FC<{
+  cache: CacheBudgetCache;
+  controlId: string;
+  label: React.ReactNode;
+  saveLabel: React.ReactNode;
+  disabled?: boolean;
+}> = ({ cache, controlId, label, saveLabel, disabled }) => {
+  const intl = useIntl();
+  const saved = cache.sizeGiB === null ? "" : String(cache.sizeGiB);
+  const [value, setValue] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => setValue(saved), [saved]);
+  const parsed = parseSize(value);
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    try {
+      await saveBudgetCacheSize(intl, cache.id, parsed ?? null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Row className="align-items-end cache-budget-field">
+      <Form.Group as={Col} xs={6} controlId={controlId}>
+        <Form.Label>{label}</Form.Label>
+        <Form.Control
+          className="text-input"
+          type="number"
+          min={0}
+          step={0.25}
+          value={value}
+          placeholder={intl.formatMessage({
+            id: "config.cache_budget.automatic",
+          })}
+          disabled={disabled || busy}
+          isInvalid={parsed === undefined}
+          onChange={(e) => setValue(e.currentTarget.value)}
+        />
+        <CacheBudgetNote limitBytes={cache.limitBytes} />
+      </Form.Group>
+      <Col className="mb-3">
+        <Button
+          variant="secondary"
+          disabled={disabled || busy || parsed === undefined || value === saved}
+          onClick={() => void save()}
+        >
+          {saveLabel}
+        </Button>
+      </Col>
+      {error && (
+        <Col xs={12}>
+          <Alert variant="danger">{error}</Alert>
+        </Col>
+      )}
+    </Row>
+  );
+};
+
 type Draft = { total: string; sizes: Record<string, string> };
 
+const gibText = (bytes: number) =>
+  String(Math.round((bytes / GiB) * 100) / 100);
+
+// With the main size on, the rows are the sizes within it; with it off they
+// are each cache's own limit, so turning it on starts from those limits.
 function toDraft(status: CacheBudgetStatus): Draft {
+  const on = status.totalGiB > 0;
   return {
-    total: status.totalGiB > 0 ? String(status.totalGiB) : "",
+    total: on ? String(status.totalGiB) : "",
     sizes: Object.fromEntries(
-      status.caches.map((cache) => [
-        cache.id,
-        cache.sizeGiB === null ? "" : String(cache.sizeGiB),
-      ])
+      status.caches.map((cache) => {
+        if (on) {
+          return [
+            cache.id,
+            cache.sizeGiB === null ? "" : String(cache.sizeGiB),
+          ];
+        }
+        return [
+          cache.id,
+          cache.ownLimitBytes < 0 ? "" : gibText(cache.ownLimitBytes),
+        ];
+      })
     ),
   };
 }
@@ -128,12 +295,21 @@ export const CacheBudgetSettings: React.FC = () => {
     setDraft(toDraft(value));
   }, []);
 
+  // Reload when a cache's own menu changes its size, unless edits are open.
+  const dirty = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     load(controller.signal).catch((cause: unknown) => {
       if (!controller.signal.aborted) setError(String(cause));
     });
-    return () => controller.abort();
+    const reload = () => {
+      if (!dirty.current) load(controller.signal).catch(() => {});
+    };
+    window.addEventListener(changedEvent, reload);
+    return () => {
+      controller.abort();
+      window.removeEventListener(changedEvent, reload);
+    };
   }, [load]);
 
   if (!status || !draft) {
@@ -149,50 +325,24 @@ export const CacheBudgetSettings: React.FC = () => {
   const valid =
     total !== undefined && Object.values(sizes).every((v) => v !== undefined);
   const changed = JSON.stringify(draft) !== JSON.stringify(toDraft(status));
+  dirty.current = changed;
+  const on = (total ?? 0) > 0;
 
-  async function save(confirm = false) {
+  async function save() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ totalGiB: total ?? 0, sizes, confirm }),
+      const value = await postCacheBudget(intl, {
+        totalGiB: total ?? 0,
+        sizes: Object.fromEntries(
+          Object.entries(sizes).map(([id, v]) => [id, v ?? null])
+        ),
       });
-      if (response.status === 409) {
-        const { trims } = (await response.json()) as { trims: CacheTrim[] };
-        const list = trims
-          .map((trim) =>
-            intl.formatMessage(
-              { id: "config.cache_budget.trim_item" },
-              {
-                name: cacheName(trim.id),
-                usage: intl.formatNumber(trim.usageBytes / 1024 ** 3, {
-                  maximumFractionDigits: 2,
-                }),
-                limit: intl.formatNumber(trim.limitBytes / 1024 ** 3, {
-                  maximumFractionDigits: 2,
-                }),
-              }
-            )
-          )
-          .join("\n");
-        const message = intl.formatMessage(
-          { id: "config.cache_budget.trim_confirm" },
-          { list }
-        );
-        if (window.confirm(message)) {
-          setBusy(false);
-          await save(true);
-        }
-        return;
+      if (value) {
+        dirty.current = false;
+        setStatus(value);
+        setDraft(toDraft(value));
       }
-      const value = await readBudget(response);
-      setStatus(value);
-      setDraft(toDraft(value));
-      window.dispatchEvent(new Event(changedEvent));
-      // Trimming runs as a job; show the usage it leaves.
-      window.setTimeout(() => load().catch(() => {}), 3000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -262,9 +412,17 @@ export const CacheBudgetSettings: React.FC = () => {
                     { id: "config.cache_budget.size_for" },
                     { name: cacheName(cache.id) }
                   )}
-                  placeholder={intl.formatMessage({
-                    id: "config.cache_budget.automatic",
-                  })}
+                  placeholder={
+                    on
+                      ? intl.formatMessage({
+                          id: "config.cache_budget.automatic",
+                        })
+                      : cache.id === "trash"
+                        ? intl.formatMessage({
+                            id: "config.cache_budget.unlimited",
+                          })
+                        : ""
+                  }
                   value={draft.sizes[cache.id] ?? ""}
                   isInvalid={sizes[cache.id] === undefined}
                   onChange={(e) =>

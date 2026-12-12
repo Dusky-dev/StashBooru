@@ -38,6 +38,29 @@ func TestPlanCacheBudget(t *testing.T) {
 	trims, err = planCacheBudget(cacheBudgetRequest{}, own, usage)
 	require.NoError(t, err)
 	require.Empty(t, trims)
+
+	// Off, a row edits that cache's own limit and is checked against it.
+	trims, err = planCacheBudget(cacheBudgetRequest{Sizes: map[string]*float64{cachebudget.Trash: gibPtr(2), cachebudget.ConversionRestore: nil}}, own, usage)
+	require.NoError(t, err)
+	require.Equal(t, []cacheBudgetTrim{{ID: cachebudget.Trash, Usage: 3 * G, Limit: 2 * G}}, trims)
+	_, err = planCacheBudget(cacheBudgetRequest{Sizes: map[string]*float64{cachebudget.Trash: gibPtr(1.5)}}, own, usage)
+	require.ErrorContains(t, err, "whole GiB")
+}
+
+func TestOwnLimitUpdates(t *testing.T) {
+	G := cachebudget.GiB
+	updates, err := ownLimitUpdates(cacheBudgetRequest{Sizes: map[string]*float64{
+		cachebudget.ConversionRestore: gibPtr(5), cachebudget.UpscaleRestore: nil, cachebudget.Trash: nil,
+	}})
+	require.NoError(t, err)
+	// An empty trash row is no limit; an empty restore row is left alone.
+	require.Equal(t, map[string]int64{cachebudget.ConversionRestore: 5 * G, cachebudget.Trash: -1}, updates)
+
+	c := config.InitializeEmpty()
+	require.NoError(t, saveOwnCacheLimits(c, map[string]int64{cachebudget.Trash: 7 * G}))
+	require.Equal(t, 7, c.GetTrashMaxSizeGiB())
+	require.NoError(t, saveOwnCacheLimits(c, map[string]int64{cachebudget.Trash: -1}))
+	require.Equal(t, 0, c.GetTrashMaxSizeGiB())
 }
 
 func TestSaveCacheBudget(t *testing.T) {

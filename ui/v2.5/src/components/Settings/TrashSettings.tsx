@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form } from "react-bootstrap";
 import { FormattedMessage, useIntl } from "react-intl";
 import { Link } from "react-router-dom";
 import { FileSize } from "../Shared/FileSize";
 import {
   CacheBudgetNote,
-  budgetLimit,
+  budgetCache,
+  notifyCacheBudgetChanged,
+  saveBudgetCacheSize,
   useCacheBudget,
 } from "./CacheBudgetSettings";
 import { TrashSettingsValue, useTrash } from "../Trash/useTrash";
@@ -26,10 +28,36 @@ function limitsTighten(
 
 export const TrashSettings: React.FC = () => {
   const intl = useIntl();
-  const { status, error, busy, act } = useTrash();
+  const { status, error, busy, act, refresh } = useTrash();
   const [draft, setDraft] = useState<TrashSettingsValue>();
+  // With the main cache size on, the size box is the trash's row there.
   const budget = useCacheBudget();
-  const managedLimit = budgetLimit(budget, "trash");
+  const managed = budgetCache(budget, "trash");
+  // Cache sizes can change the trash's own limit too; follow it.
+  const ownBytes = budget?.caches.find((c) => c.id === "trash")?.ownLimitBytes;
+  const seenOwn = useRef<number>();
+  useEffect(() => {
+    if (ownBytes === undefined) return;
+    const first = seenOwn.current === undefined;
+    seenOwn.current = ownBytes;
+    if (first) return;
+    const gib = ownBytes < 0 ? 0 : Math.round(ownBytes / 1024 ** 3);
+    setDraft((previous) =>
+      previous ? { ...previous, maxSizeGiB: gib } : previous
+    );
+    refresh().catch(() => {});
+  }, [ownBytes, refresh]);
+  const savedShare =
+    managed?.sizeGiB === null || managed === undefined
+      ? ""
+      : String(managed.sizeGiB);
+  const [share, setShare] = useState(savedShare);
+  const [shareError, setShareError] = useState("");
+  const [savingShare, setSavingShare] = useState(false);
+  useEffect(() => setShare(savedShare), [savedShare]);
+  const shareGiB = share.trim() === "" ? null : Number(share);
+  const shareValid =
+    shareGiB === null || (Number.isFinite(shareGiB) && shareGiB >= 0);
 
   useEffect(() => {
     if (status) setDraft((previous) => previous ?? status.settings);
@@ -39,22 +67,40 @@ export const TrashSettings: React.FC = () => {
     return error ? <Alert variant="danger">{error}</Alert> : null;
   }
 
-  const changed =
+  const settingsChanged =
     draft.enabled !== status.settings.enabled ||
     draft.retentionDays !== status.settings.retentionDays ||
     draft.maxSizeGiB !== status.settings.maxSizeGiB;
+  const shareChanged = !!managed && share !== savedShare;
+  const changed = settingsChanged || shareChanged;
 
-  function save() {
+  async function save() {
+    if (!draft || !status) return;
     if (
-      draft &&
-      status &&
       status.items.length > 0 &&
-      limitsTighten(status.settings, draft, managedLimit !== undefined) &&
+      limitsTighten(status.settings, draft, !!managed) &&
       !window.confirm(intl.formatMessage({ id: "config.trash.limits_confirm" }))
     ) {
       return;
     }
-    void act({ action: "settings", settings: draft });
+    if (shareChanged) {
+      // The cache size save asks about trimming itself.
+      setSavingShare(true);
+      setShareError("");
+      try {
+        if (!(await saveBudgetCacheSize(intl, "trash", shareGiB))) return;
+      } catch (cause) {
+        setShareError(cause instanceof Error ? cause.message : String(cause));
+        return;
+      } finally {
+        setSavingShare(false);
+      }
+    }
+    if (settingsChanged) {
+      await act({ action: "settings", settings: draft });
+      if (draft.maxSizeGiB !== status.settings.maxSizeGiB)
+        notifyCacheBudgetChanged();
+    }
   }
 
   return (
@@ -90,31 +136,49 @@ export const TrashSettings: React.FC = () => {
         </Form.Label>
         <Form.Label className="mr-3">
           <FormattedMessage id="config.trash.max_size_gib" />
-          <Form.Control
-            id="trash-max-size"
-            type="number"
-            min={0}
-            value={draft.maxSizeGiB}
-            disabled={managedLimit !== undefined}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                maxSizeGiB: Math.max(0, Number(e.currentTarget.value) || 0),
-              })
-            }
-          />
+          {managed ? (
+            <Form.Control
+              id="trash-max-size"
+              type="number"
+              min={0}
+              step={0.25}
+              value={share}
+              placeholder={intl.formatMessage({
+                id: "config.cache_budget.automatic",
+              })}
+              isInvalid={!shareValid}
+              onChange={(e) => setShare(e.currentTarget.value)}
+            />
+          ) : (
+            <Form.Control
+              id="trash-max-size"
+              type="number"
+              min={0}
+              value={draft.maxSizeGiB}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  maxSizeGiB: Math.max(0, Number(e.currentTarget.value) || 0),
+                })
+              }
+            />
+          )}
         </Form.Label>
-        {managedLimit !== undefined && (
-          <CacheBudgetNote limitBytes={managedLimit} />
-        )}
-        <Button className="mb-3" disabled={!changed || busy} onClick={save}>
+        {managed && <CacheBudgetNote limitBytes={managed.limitBytes} />}
+        <Button
+          className="mb-3"
+          disabled={!changed || !shareValid || busy || savingShare}
+          onClick={() => void save()}
+        >
           <FormattedMessage id="actions.save" />
         </Button>
       </Form.Group>
       <Form.Text muted>
         <FormattedMessage id="config.trash.limits_help" />
       </Form.Text>
-      {error && <Alert variant="danger">{error}</Alert>}
+      {(error || shareError) && (
+        <Alert variant="danger">{error || shareError}</Alert>
+      )}
       <div className="d-flex align-items-center mt-3">
         <strong className="mr-3 trash-usage">
           <FormattedMessage

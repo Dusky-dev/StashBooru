@@ -1,3 +1,19 @@
+## StashBooru 1.40.0: linked cache limits, settings moves — 2026-12-12
+
+- Baseline: develop 1fc8609 (1.39.0). Owner: trash options to Tasks
+  maintenance, upscaling to Experimental, menu cache limits linked to
+  Cache sizes (restore limit showed 5 in its menu, 2 in Cache sizes).
+- Main size on: menu boxes edit that cache's budget size (GET then POST all
+  sizes, 409 confirm). Off: Cache sizes rows show and write own limits
+  (trash whole GiB, empty = no limit; empty restore rows left as is).
+- `#trash` → tasks, `#media-upscaling` → experimental from any tab.
+- Checks: `internal/api` cache budget tests (own-limit plan/save), `go vet`;
+  `pnpm run validate`; settings-maintenance desktop + mobile, with the
+  5-vs-2 style link both ways on the trash box.
+- Not verified: converter/upscaler dialog boxes in a browser (no fixture
+  mounts them); `trash.mjs` new link runs in CI only.
+- Next: remove conversion trials (owner), then legacy "Trash path" cleanup.
+
 ## StashBooru 1.39.0: Videos trash — 2026-12-11
 
 - Baseline: #462 head (1.38.0). Owner: "continue with the videos trash".

@@ -6,8 +6,9 @@ import {
 } from "./JobFeedback";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  CacheBudgetNote,
-  budgetLimit,
+  BudgetCacheSizeField,
+  budgetCache,
+  notifyCacheBudgetChanged,
   useCacheBudget,
 } from "src/components/Settings/CacheBudgetSettings";
 import { useIntl } from "react-intl";
@@ -224,7 +225,7 @@ export const MediaConversionDialog: React.FC<{
   const jobID = liveJob?.jobID ?? 0;
   const jobBatch = liveJob?.batch ?? "";
   const [cacheGiB, setCacheGiB] = useState<number>();
-  const restoreBudget = budgetLimit(useCacheBudget(), "conversion_restore");
+  const restoreBudget = budgetCache(useCacheBudget(), "conversion_restore");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [options, setOptions] = useState<Options>({
@@ -1245,43 +1246,49 @@ export const MediaConversionDialog: React.FC<{
               switch back without re-encoding. Cached versions are evicted when
               the cache exceeds its limit. Zero disables retention.
             </p>
-            <Row className="align-items-end">
-              <Form.Group as={Col} xs={6} controlId="converter-cache">
-                <Form.Label>Restore cache limit (GiB)</Form.Label>
-                <Form.Control
-                  className="text-input"
-                  type="number"
-                  min={0}
-                  step={0.25}
-                  value={cacheGiB ?? ""}
-                  disabled={busy || restoreBudget !== undefined}
-                  onChange={(e) => setCacheGiB(Number(e.target.value))}
-                />
-                {restoreBudget !== undefined && (
-                  <CacheBudgetNote limitBytes={restoreBudget} />
-                )}
-              </Form.Group>
-              <Col className="mb-3">
-                <Button
-                  variant="secondary"
-                  disabled={
-                    busy ||
-                    restoreBudget !== undefined ||
-                    cacheGiB === undefined ||
-                    !Number.isFinite(cacheGiB) ||
-                    cacheGiB < 0
-                  }
-                  onClick={() =>
-                    void action({
-                      action: "configure",
-                      cacheLimitBytes: Math.round((cacheGiB ?? 20) * GiB),
-                    })
-                  }
-                >
-                  Save limit and trim cache
-                </Button>
-              </Col>
-            </Row>
+            {restoreBudget ? (
+              <BudgetCacheSizeField
+                cache={restoreBudget}
+                controlId="converter-cache"
+                label="Restore cache limit (GiB)"
+                saveLabel="Save limit and trim cache"
+                disabled={busy}
+              />
+            ) : (
+              <Row className="align-items-end">
+                <Form.Group as={Col} xs={6} controlId="converter-cache">
+                  <Form.Label>Restore cache limit (GiB)</Form.Label>
+                  <Form.Control
+                    className="text-input"
+                    type="number"
+                    min={0}
+                    step={0.25}
+                    value={cacheGiB ?? ""}
+                    disabled={busy}
+                    onChange={(e) => setCacheGiB(Number(e.target.value))}
+                  />
+                </Form.Group>
+                <Col className="mb-3">
+                  <Button
+                    variant="secondary"
+                    disabled={
+                      busy ||
+                      cacheGiB === undefined ||
+                      !Number.isFinite(cacheGiB) ||
+                      cacheGiB < 0
+                    }
+                    onClick={() =>
+                      void action({
+                        action: "configure",
+                        cacheLimitBytes: Math.round((cacheGiB ?? 20) * GiB),
+                      }).then(notifyCacheBudgetChanged)
+                    }
+                  >
+                    Save limit and trim cache
+                  </Button>
+                </Col>
+              </Row>
+            )}
             <h5>Conversion history</h5>
             <div className="mb-2">
               <Button

@@ -58,6 +58,8 @@ through code or fixtures.
 
 ## Done
 
+- 1.40.0 (2026-12-12, owner): cache limits in each menu are linked to
+  Cache sizes; Trash options moved to Tasks and Upscaling to Experimental.
 - 1.39.0 (2026-12-11, owner): Videos are kept in the trash and restored
   with their details, markers and cover.
 - 1.38.0 (2026-12-11, owner): the trash is its own page, laid out like

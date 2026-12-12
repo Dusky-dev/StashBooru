@@ -15,8 +15,9 @@ import {
 } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import {
-  CacheBudgetNote,
-  budgetLimit,
+  BudgetCacheSizeField,
+  budgetCache,
+  notifyCacheBudgetChanged,
   useCacheBudget,
 } from "src/components/Settings/CacheBudgetSettings";
 
@@ -152,7 +153,7 @@ export const MediaUpscalingDialog: React.FC<{
   const [restoreState, setRestoreState] = useState<RestoreState>();
   const [historyOffset, setHistoryOffset] = useState(0);
   const [cacheGiB, setCacheGiB] = useState<number>();
-  const restoreBudget = budgetLimit(useCacheBudget(), "upscale_restore");
+  const restoreBudget = budgetCache(useCacheBudget(), "upscale_restore");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -615,45 +616,55 @@ export const MediaUpscalingDialog: React.FC<{
                 disables retention. This setting does not affect the converter
                 restore cache.
               </p>
-              <Row className="align-items-end">
-                <Form.Group as={Col} xs={6} controlId="upscaler-restore-cache">
-                  <Form.Label>Upscaling restore cache limit (GiB)</Form.Label>
-                  <Form.Control
-                    className="text-input"
-                    type="number"
-                    min={0}
-                    step={0.25}
-                    value={cacheGiB ?? ""}
-                    disabled={restoreBusy || restoreBudget !== undefined}
-                    onChange={(event) =>
-                      setCacheGiB(Number(event.target.value))
-                    }
-                  />
-                  {restoreBudget !== undefined && (
-                    <CacheBudgetNote limitBytes={restoreBudget} />
-                  )}
-                </Form.Group>
-                <Col className="mb-3">
-                  <Button
-                    variant="secondary"
-                    disabled={
-                      restoreBusy ||
-                      restoreBudget !== undefined ||
-                      cacheGiB === undefined ||
-                      !Number.isFinite(cacheGiB) ||
-                      cacheGiB < 0
-                    }
-                    onClick={() =>
-                      void restoreAction({
-                        action: "configure",
-                        cacheLimitBytes: Math.round((cacheGiB ?? 20) * GiB),
-                      })
-                    }
+              {restoreBudget ? (
+                <BudgetCacheSizeField
+                  cache={restoreBudget}
+                  controlId="upscaler-restore-cache"
+                  label="Upscaling restore cache limit (GiB)"
+                  saveLabel="Save limit and trim cache"
+                  disabled={restoreBusy}
+                />
+              ) : (
+                <Row className="align-items-end">
+                  <Form.Group
+                    as={Col}
+                    xs={6}
+                    controlId="upscaler-restore-cache"
                   >
-                    Save limit and trim cache
-                  </Button>
-                </Col>
-              </Row>
+                    <Form.Label>Upscaling restore cache limit (GiB)</Form.Label>
+                    <Form.Control
+                      className="text-input"
+                      type="number"
+                      min={0}
+                      step={0.25}
+                      value={cacheGiB ?? ""}
+                      disabled={restoreBusy}
+                      onChange={(event) =>
+                        setCacheGiB(Number(event.target.value))
+                      }
+                    />
+                  </Form.Group>
+                  <Col className="mb-3">
+                    <Button
+                      variant="secondary"
+                      disabled={
+                        restoreBusy ||
+                        cacheGiB === undefined ||
+                        !Number.isFinite(cacheGiB) ||
+                        cacheGiB < 0
+                      }
+                      onClick={() =>
+                        void restoreAction({
+                          action: "configure",
+                          cacheLimitBytes: Math.round((cacheGiB ?? 20) * GiB),
+                        }).then(notifyCacheBudgetChanged)
+                      }
+                    >
+                      Save limit and trim cache
+                    </Button>
+                  </Col>
+                </Row>
+              )}
 
               <h5>Upscaling replacement history</h5>
               <div className="mb-2">
