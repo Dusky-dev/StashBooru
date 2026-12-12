@@ -16,9 +16,9 @@
   `TestP08CollapseWithoutStacksMatchesPlainListing`; 106→107 upgrade on a
   benchmark DB. Benchmark (synthetic 12k images, project files
   `benchmarks/stash-vs-stashbooru-2026-12-12/`): Images p40 26→14 ms
-  (upstream 14), All 54→25, Tags 89→34 (upstream 30), Characters 49→30 (17).
+  (upstream 14), All 54→25, Tags 89→34 (upstream 30), Characters 49→22 (19).
 - Not verified: UI checks (no UI change), real libraries with many stacks.
-- Next: Characters page fork fields (~8 ms), scene card loaders.
+- Next: scene card loaders if Videos lists grow slow.
 ## StashBooru 1.44.0: "Also on" in the Booru browser — 2026-12-12
 
 - Baseline: 1.43.0. Fourth step of the owner-approved Identities plan.
