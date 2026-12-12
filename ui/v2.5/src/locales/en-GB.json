@@ -681,7 +681,7 @@
       "size_for": "Size of {name} in GiB",
       "sizes_help": "A size of 0 keeps nothing in that cache; with the main size off, an empty Trash row means no limit and the trash size is set in whole GiB. Saving with a smaller limit removes the oldest items from caches that are over it.",
       "total": "Main cache size (GiB)",
-      "total_help": "The sizes you set must fit inside it, with room left for every cache on Automatic.",
+      "total_help": "The sizes you set must fit inside it, with room left for every cache on Automatic. Turning it on starts from each cache's own limit; clear a row to put that cache on Automatic.",
       "trim_confirm": "These caches are over their new limits. Their oldest items will be removed permanently:\n{list}\n\nSave anyway?",
       "trim_item": "{name}: {usage} GiB used, limit {limit} GiB",
       "unlimited": "No limit",

@@ -1079,6 +1079,14 @@ try {
           '#cache-sizes [aria-label="Size of Trash in GiB"]'
         )?.value === "2.5"
     );
+    // Clearing the main size shows the own limits again (not the shares);
+    // setting it again shows the saved sizes.
+    await caches.locator("#cache-budget-total").fill("");
+    assert.equal(await restoreRow.inputValue(), "5");
+    assert.equal(await trashRow.inputValue(), "20");
+    await caches.locator("#cache-budget-total").fill("10");
+    assert.equal(await restoreRow.inputValue(), "4");
+    assert.equal(await trashRow.inputValue(), "2.5");
     await chooseSection(page, "tasks");
     const trashOptions = page.locator("#trash");
     await trashOptions.locator(".trash-usage").getByText("4 items").waitFor();

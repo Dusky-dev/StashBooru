@@ -7,11 +7,14 @@
   sizes, 409 confirm). Off: Cache sizes rows show and write own limits
   (trash whole GiB, empty = no limit; empty restore rows left as is).
 - `#trash` → tasks, `#media-upscaling` → experimental from any tab.
+- Clearing the main size shows own limits again, so saving it off does not
+  turn shares into own limits; menus post only their own row when off.
 - Checks: `internal/api` cache budget tests (own-limit plan/save), `go vet`;
-  `pnpm run validate`; settings-maintenance desktop + mobile, with the
-  5-vs-2 style link both ways on the trash box.
-- Not verified: converter/upscaler dialog boxes in a browser (no fixture
-  mounts them); `trash.mjs` new link runs in CI only.
+  `pnpm run validate`; settings-maintenance (trash box ↔ row, clear/refill
+  total) and conversion-review (converter box shows budget 2 not own 5,
+  saving keeps the other sizes), desktop + mobile.
+- Not verified: converter/upscaler own-limit store writes from Cache sizes
+  (trash write is unit-tested); upscaler box in a browser; `trash.mjs` CI only.
 - Next: remove conversion trials (owner), then legacy "Trash path" cleanup.
 
 ## StashBooru 1.39.0: Videos trash — 2026-12-11

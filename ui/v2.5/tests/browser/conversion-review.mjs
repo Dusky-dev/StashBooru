@@ -159,6 +159,35 @@ try {
       result: { encoder: "webp", seconds: 1 },
     };
     const policy = { minimumSavedBytes: 100, minimumSavedPercent: 10 };
+    // Cache sizes: off until the linked-limit check turns the main size on.
+    let budgetOn = false;
+    const budgetPosts = [];
+    const budget = (restoreGiB) => ({
+      active: budgetOn,
+      totalGiB: budgetOn ? 20 : 0,
+      caches: [
+        ["conversion_restore", restoreGiB],
+        ["conversion_trials", null],
+        ["upscale_restore", 7],
+        ["trash", null],
+      ].map(([id, sizeGiB]) => ({
+        id,
+        sizeGiB: budgetOn ? sizeGiB : null,
+        usageBytes: 0,
+        limitBytes: (sizeGiB ?? 5) * 1024 ** 3,
+        ownLimitBytes: 5 * 1024 ** 3,
+      })),
+    });
+    await page.route("**/image/cache-budget", async (route) => {
+      const body =
+        route.request().method() === "POST"
+          ? route.request().postDataJSON()
+          : undefined;
+      if (body) budgetPosts.push(body);
+      await route.fulfill({
+        json: budget(body ? body.sizes.conversion_restore : 2),
+      });
+    });
     await page.route("**/image/converter**", async (route) => {
       const request = route.request(),
         url = new URL(request.url());
@@ -795,6 +824,37 @@ try {
           restoreRecord.id
         );
     }
+    // With the main cache size on, the restore limit box is the cache's row
+    // in Cache sizes (2 GiB there, 5 GiB own limit): it shows and saves that.
+    budgetOn = true;
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("stashbooru-cache-budget-changed"))
+    );
+    const restoreLimit = dialog.locator("#converter-cache");
+    await page.waitForFunction(
+      () => document.querySelector("#converter-cache")?.value === "2"
+    );
+    await restoreLimit.fill("3");
+    await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/image/cache-budget") &&
+          r.request().method() === "POST"
+      ),
+      dialog
+        .getByRole("button", { name: "Save limit and trim cache", exact: true })
+        .click(),
+    ]);
+    assert.deepEqual(budgetPosts.at(-1), {
+      totalGiB: 20,
+      sizes: {
+        conversion_restore: 3,
+        conversion_trials: null,
+        upscale_restore: 7,
+        trash: null,
+      },
+      confirm: false,
+    });
     for (const name of ["Convert", "Trials", "History"]) {
       await dialog.getByRole("tab", { name, exact: true }).click();
       await dialog

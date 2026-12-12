@@ -111,7 +111,11 @@ export async function saveBudgetCacheSize(
     current.caches.map((cache) => [cache.id, cache.sizeGiB])
   );
   sizes[id] = gib;
-  return postCacheBudget(intl, { totalGiB: current.totalGiB, sizes });
+  // With the main size off the rows are own limits; change only this one.
+  return postCacheBudget(intl, {
+    totalGiB: current.totalGiB,
+    sizes: current.totalGiB > 0 ? sizes : { [id]: gib },
+  });
 }
 
 /** Reads whether the main cache size governs the per-cache limits. */
@@ -367,7 +371,20 @@ export const CacheBudgetSettings: React.FC = () => {
           placeholder={intl.formatMessage({ id: "config.cache_budget.off" })}
           value={draft.total}
           isInvalid={total === undefined}
-          onChange={(e) => setDraft({ ...draft, total: e.currentTarget.value })}
+          onChange={(e) => {
+            const value = e.currentTarget.value;
+            const wasOn = draft.total.trim() !== "";
+            const isOn = value.trim() !== "";
+            // Clearing the main size shows the own limits again, so saving
+            // it off does not turn the shares into own limits. Setting it
+            // again shows the saved sizes, or starts from the own limits.
+            let rows = draft.sizes;
+            if (wasOn && !isOn)
+              rows = toDraft({ ...status, totalGiB: 0 }).sizes;
+            else if (!wasOn && isOn && status.totalGiB > 0)
+              rows = toDraft(status).sizes;
+            setDraft({ total: value, sizes: rows });
+          }}
         />
         <Form.Text muted>
           <FormattedMessage id="config.cache_budget.total_help" />
