@@ -59,7 +59,6 @@ import { ConnectionMonitor } from "./ConnectionMonitor";
 import { TroubleshootingModeOverlay } from "./components/TroubleshootingMode/TroubleshootingModeOverlay";
 import { PatchFunction } from "./patch";
 
-import moment from "moment/min/moment-with-locales";
 import { ErrorMessage } from "./components/Shared/ErrorMessage";
 import cx from "classnames";
 import Welcome from "./components/Setup/Welcome";
@@ -223,7 +222,6 @@ export const App: React.FC = () => {
       });
 
       setMessages(newMessages);
-      moment.locale([language, defaultLocale]);
     };
 
     setLocale();

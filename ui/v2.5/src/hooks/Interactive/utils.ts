@@ -1,4 +1,4 @@
-import { getPlayer } from "src/components/ScenePlayer/util";
+import { getPlayer } from "src/components/ScenePlayer/playerLookup";
 import type VideoJsPlayer from "video.js/dist/types/player";
 import * as GQL from "src/core/generated-graphql";
 

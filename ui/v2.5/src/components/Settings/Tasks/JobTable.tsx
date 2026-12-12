@@ -7,10 +7,10 @@ import {
   faHourglassStart,
   faTimes,
 } from "@fortawesome/free-solid-svg-icons";
-import moment from "moment/min/moment-with-locales";
 import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, ProgressBar } from "react-bootstrap";
 import { FormattedMessage, useIntl } from "react-intl";
+import { humanizeDuration } from "src/utils/duration";
 import { Icon } from "src/components/Shared/Icon";
 import { mutateStopJob } from "src/core/StashService";
 import * as GQL from "src/core/generated-graphql";
@@ -28,6 +28,7 @@ interface IJob {
 }
 
 const Task: React.FC<IJob> = ({ job, expiresAt, onDismiss }) => {
+  const { locale } = useIntl();
   const [stopping, setStopping] = useState(false);
   const [className, setClassName] = useState("");
   const [actionMessage, setActionMessage] = useState("");
@@ -154,7 +155,7 @@ const Task: React.FC<IJob> = ({ job, expiresAt, onDismiss }) => {
       const startMS = start.valueOf();
       const elapsed = nowMS - startMS;
       const remaining = (elapsed * (1 - job.progress)) / job.progress;
-      const remainingStr = moment.duration(remaining).humanize();
+      const remainingStr = humanizeDuration(remaining, locale);
       return (
         <span className="job-eta">
           <FormattedMessage id="eta" />: {remainingStr}
