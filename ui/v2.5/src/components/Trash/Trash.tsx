@@ -30,7 +30,7 @@ const TrashCard: React.FC<{
   selecting: boolean;
   selected: boolean;
   onSelectedChanged: (selected: boolean, shiftKey: boolean) => void;
-  act: (...bodies: object[]) => Promise<void>;
+  act: (...bodies: object[]) => Promise<boolean>;
 }> = ({
   item,
   width,

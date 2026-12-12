@@ -369,26 +369,11 @@ export const MainNavbar: React.FC = () => {
   // Undefined until the server answers: shown as on, its default.
   const trashEnabled = useTrashEnabled() !== false;
 
-  // Icon-only, between Donate and Statistics. While the trash is off the
-  // button is greyed out and goes nowhere; leftover items stay reachable
+  // Icon-only, between Donate and Statistics. Hidden while the trash is
+  // off: turning it off empties it, and anything left over stays reachable
   // from Settings > Tasks > Trash.
   function renderTrashButton() {
-    if (!trashEnabled) {
-      return (
-        <span className="nav-utility nav-trash">
-          <Button
-            className="minimal d-flex align-items-center h-100 disabled"
-            aria-disabled="true"
-            aria-label={intl.formatMessage({ id: "navbar_utility.trash" })}
-            title={intl.formatMessage({
-              id: "navbar_utility.trash_disabled_title",
-            })}
-          >
-            <Icon icon={faTrashAlt} />
-          </Button>
-        </span>
-      );
-    }
+    if (!trashEnabled) return null;
     return (
       <NavLink
         className="nav-utility nav-trash"

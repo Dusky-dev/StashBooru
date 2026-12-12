@@ -1,3 +1,16 @@
+## StashBooru 1.46.1: Hide Trash when the trash is off — 2026-12-12
+
+- Baseline: 1.46.0. Follow-up to PR 468.
+- Navbar: the Trash icon is no longer rendered while `trash.enabled` is
+  false (it was greyed out). Leftovers stay reachable from Settings › Tasks
+  › Trash ("Open the trash").
+- Settings: saving with the trash switched off while items remain opens a
+  confirm dialog; "Empty trash & disable" posts `empty`, then runs the
+  normal save (settings and any cache size change). A failed empty leaves
+  the trash on (`useTrash().act` now resolves to false on failure). An
+  empty trash turns off without asking.
+- Checks: `tsc`, Biome; browser `trash` (desktop: cancel, then empty &
+  disable, icon gone after reload, back on without a prompt).
 ## StashBooru 1.46.0: Upscaling on/off switch — 2026-12-12
 
 - Baseline: 1.45.0. Design reviewed by two advisors (UX; jobs and data safety).

@@ -175,16 +175,21 @@ export function useTrash() {
     return () => window.clearInterval(timer);
   }, [restoring, refresh]);
 
-  /** Posts each request in turn; the last response becomes the status. */
-  const act = useCallback(async (...bodies: object[]) => {
+  /**
+   * Posts each request in turn; the last response becomes the status.
+   * Resolves to false when a request failed (the error is shown).
+   */
+  const act = useCallback(async (...bodies: object[]): Promise<boolean> => {
     setBusy(true);
     setError("");
     try {
       for (const body of bodies) {
         setStatus(await postTrash(body));
       }
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+      return false;
     } finally {
       setBusy(false);
     }
