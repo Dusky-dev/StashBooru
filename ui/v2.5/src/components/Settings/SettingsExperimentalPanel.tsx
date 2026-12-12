@@ -1,4 +1,5 @@
-import { Alert } from "react-bootstrap";
+import { useEffect, useState } from "react";
+import { Alert, Button } from "react-bootstrap";
 import { useIntl } from "react-intl";
 import { Link, useLocation } from "react-router-dom";
 import { SettingsDisclosure } from "./SettingsDisclosure";
@@ -14,9 +15,10 @@ import { ImageStorageConsumerAuditTask } from "./Tasks/ImageStorageConsumerAudit
 import { VideoOverlapTask } from "./Tasks/VideoOverlapTask";
 import { SettingsThumbnailCompression } from "./SettingsThumbnailCompression";
 import { useSettings } from "./context";
-import { BooleanSetting, SelectSetting } from "./Inputs";
+import { BooleanSetting, SelectSetting, Setting } from "./Inputs";
 import { SettingsPixai } from "./PixaiModelSettings";
 import { MediaUpscalingSettings } from "./MediaUpscalingSettings";
+import { MediaUpscalingDialog } from "../Shared/MediaUpscalingDialog";
 
 // Following is not finished: off by default, and its automatic checks stop
 // while off. Follows and the check schedule are kept.
@@ -134,9 +136,13 @@ function SettingsMoreLikeThis() {
 }
 
 // Image upscaling (waifu2x, SeedVR2): moved here from Processing; old
-// Processing links land on it.
+// Processing links land on it. The switch hides every upscale action and the
+// worker paths (their saved values are kept). Restoring originals of earlier
+// replacement upscales stays here whatever the switch says.
 function SettingsUpscaling() {
   const intl = useIntl();
+  const { ui, saveUI, loading } = useSettings();
+  const enabled = ui.upscalingEnabled === true;
   return (
     <SettingsDisclosure
       id="experimental-upscaling"
@@ -148,8 +154,67 @@ function SettingsUpscaling() {
       })}
     >
       <span id="processing-group-upscaling" />
-      <MediaUpscalingSettings />
+      <BooleanSetting
+        id="experimental-upscaling-enabled"
+        headingID="config.upscaling_experimental.enable"
+        subHeadingID="config.upscaling_experimental.enable_help"
+        checked={enabled}
+        disabled={loading}
+        onChange={(value) => saveUI({ upscalingEnabled: value })}
+      />
+      <UpscalingRestoreRow />
+      {/* Old #media-upscaling links still land here while it is off. */}
+      {enabled ? <MediaUpscalingSettings /> : <span id="media-upscaling" />}
     </SettingsDisclosure>
+  );
+}
+
+// Shown only when replacement upscales left original backups behind.
+function UpscalingRestoreRow() {
+  const intl = useIntl();
+  const [count, setCount] = useState(0);
+  const [open, setOpen] = useState(false);
+  // Re-counted each time the restore dialog closes.
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("image/upscale-restore?offset=0", { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then((value?: { historyTotal?: number }) => {
+        if (!controller.signal.aborted) setCount(value?.historyTotal ?? 0);
+      })
+      .catch(() => undefined);
+    void refresh;
+    return () => controller.abort();
+  }, [refresh]);
+  if (count === 0 && !open) return null;
+  return (
+    <>
+      <Setting
+        id="experimental-upscaling-restore"
+        heading={intl.formatMessage(
+          { id: "config.upscaling_experimental.restore" },
+          { count }
+        )}
+        subHeadingID="config.upscaling_experimental.restore_help"
+      >
+        <Button variant="secondary" onClick={() => setOpen(true)}>
+          {intl.formatMessage({
+            id: "config.upscaling_experimental.restore_action",
+          })}
+        </Button>
+      </Setting>
+      {open && (
+        <MediaUpscalingDialog
+          selectedIds={[]}
+          restoreOnly
+          onHide={() => {
+            setOpen(false);
+            setRefresh((value) => value + 1);
+          }}
+        />
+      )}
+    </>
   );
 }
 

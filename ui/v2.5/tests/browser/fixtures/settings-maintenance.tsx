@@ -60,7 +60,14 @@ const config = {
   },
   scraping: {},
   dlna: {},
-  ui: { title: "StashBooru" },
+  // A new library has upscaling off. The switch survives reloads, like the
+  // real server, so old-link tests can reload with it on.
+  ui: {
+    title: "StashBooru",
+    ...(sessionStorage.getItem("fixture-upscaling-enabled") === "true"
+      ? { upscalingEnabled: true }
+      : {}),
+  },
   plugins: {},
 } as unknown as GQL.ConfigDataFragment;
 
@@ -130,6 +137,11 @@ const client = new ApolloClient({
         else if (operation.operationName === "ConfigureUI") {
           changes.push({ ui: operation.variables.partial });
           Object.assign(config.ui, operation.variables.partial);
+          if ("upscalingEnabled" in operation.variables.partial)
+            sessionStorage.setItem(
+              "fixture-upscaling-enabled",
+              String(operation.variables.partial.upscalingEnabled)
+            );
           data = { configureUI: config.ui };
         } else if (operation.operationName === "MetadataAutoTag") {
           changes.push({ autoTagRun: operation.variables.input });

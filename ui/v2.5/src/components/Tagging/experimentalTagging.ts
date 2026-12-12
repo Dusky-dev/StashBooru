@@ -11,6 +11,17 @@ export function usePixaiEnabled() {
 }
 
 /**
+ * Upscaling is experimental (Settings → Experimental → Upscaling). Off for
+ * new libraries; the server turns it on once for libraries that already used
+ * it. While off, no upscale actions are offered; restoring originals of
+ * earlier replacement upscales stays in Settings.
+ */
+export function useUpscalingEnabled() {
+  const context = useConfigurationContextOptional();
+  return context?.configuration?.ui?.upscalingEnabled === true;
+}
+
+/**
  * Mask restoration is experimental and off by default (Settings →
  * Experimental). While off, Image operations do not offer it.
  */

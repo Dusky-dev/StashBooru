@@ -41,6 +41,7 @@ import { PatchComponent, PatchContainerComponent } from "src/patch";
 import { GenerateDialog } from "../Dialogs/GenerateDialog";
 import { MediaConversionDialog } from "../Shared/MediaConversionDialog";
 import { MediaUpscalingDialog } from "../Shared/MediaUpscalingDialog";
+import { useUpscalingEnabled } from "src/components/Tagging/experimentalTagging";
 import {
   Sidebar,
   SidebarPane,
@@ -556,6 +557,7 @@ export const FilteredImageList = PatchComponent(
     const intl = useIntl();
     const [{ data: localInterface }] = useInterfaceLocalForage();
     const defaultShowVariants = localInterface?.hideStackVariants === false;
+    const upscalingEnabled = useUpscalingEnabled();
 
     const [slideshowRunning, setSlideshowRunning] = useState<boolean>(false);
 
@@ -876,7 +878,7 @@ export const FilteredImageList = PatchComponent(
               }}
             />
           ),
-        isDisplayed: () => hasSelection,
+        isDisplayed: () => upscalingEnabled && hasSelection,
       },
       {
         text: "Convert selected media…",
