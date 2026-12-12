@@ -60,6 +60,8 @@ through code or fixtures.
 
 - 1.48.0 (2026-12-12, owner): Pawchive/Kemono RAR and CBR attachments open
   in the Booru browser archive inspector like ZIP and 7z.
+- 1.47.0 (2026-12-12, owner): Image details parts can be moved (arrows or
+  drag) while customizing, with Reset to default position.
 - 1.46.0 (2026-12-12, owner): Settings › Experimental › Upscaling has an
   on/off switch that hides every upscale action while off.
 - 1.45.0 (2026-12-12, owner): a cache's limit in its menu and its Cache
