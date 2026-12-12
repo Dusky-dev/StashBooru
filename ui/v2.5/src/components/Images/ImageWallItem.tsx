@@ -8,6 +8,7 @@ import { Icon } from "../Shared/Icon";
 import { useDragMoveSelect } from "../Shared/GridCard/dragMoveSelect";
 import NavUtils from "src/utils/navigation";
 import { AnimationBadge } from "../Shared/AnimationBadge";
+import { GridPreview } from "../Shared/GridPreview";
 
 interface IExtraProps {
   animationLabel?: string;
@@ -65,7 +66,6 @@ export const ImageWallItem: React.FC<RenderImageProps & IExtraProps> = (
   // operations so one missing preview cannot crash the entire wall.
   const source = typeof props.photo.src === "string" ? props.photo.src : "";
   const video = source.includes("preview");
-  const ImagePreview = video ? "video" : "img";
   const imageID = props.photo.key;
   const findSimilarLabel = intl.formatMessage({
     id: "actions.find_similar",
@@ -120,11 +120,8 @@ export const ImageWallItem: React.FC<RenderImageProps & IExtraProps> = (
           <Icon icon={faFingerprint} />
         </Link>
       ) : null}
-      <ImagePreview
-        loop={video}
-        muted={video}
-        playsInline={video}
-        autoPlay={video}
+      <GridPreview
+        video={video}
         key={props.photo.key}
         src={source}
         width={width}

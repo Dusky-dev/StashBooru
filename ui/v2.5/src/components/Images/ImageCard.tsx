@@ -23,6 +23,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { animationBadge, imageTitle } from "src/core/files";
 import { AnimationBadge } from "../Shared/AnimationBadge";
+import { GridPreview } from "../Shared/GridPreview";
 import { PatchComponent } from "src/patch";
 import { TruncatedText } from "../Shared/TruncatedText";
 import { StudioOverlay } from "../Shared/GridCard/StudioOverlay";
@@ -224,7 +225,6 @@ const ImageCardImage = PatchComponent(
         ? (props.image.paths.preview ?? "")
         : (props.image.paths.thumbnail ?? "");
     const video = source.includes("preview");
-    const ImagePreview = video ? "video" : "img";
 
     return (
       <>
@@ -232,10 +232,8 @@ const ImageCardImage = PatchComponent(
           className={cx("image-card-preview", { portrait: isPortrait() })}
           data-animation-badge={animationBadge(props.image) || undefined}
         >
-          <ImagePreview
-            loop={video}
-            autoPlay={video}
-            playsInline={video}
+          <GridPreview
+            video={video}
             className="image-card-preview-image"
             alt={props.image.title || `Image #${props.image.id}`}
             src={source}
