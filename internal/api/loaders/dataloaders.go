@@ -156,6 +156,7 @@ func (m Middleware) Middleware(next http.Handler) http.Handler {
 			PerformerSceneCount:      m.countLoader(ctx, performerCounts(m.Repository.Scene)),
 			PerformerImageCount:      m.countLoader(ctx, performerCounts(m.Repository.Image)),
 			PerformerGalleryCount:    m.countLoader(ctx, performerCounts(m.Repository.Gallery)),
+			PerformerOCount:          m.countLoader(ctx, performerOCounts(m.Repository)),
 			PerformerByID: &PerformerLoader{
 				wait:     wait,
 				maxBatch: maxBatch,

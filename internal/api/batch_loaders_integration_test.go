@@ -95,3 +95,29 @@ func TestBatchedListFieldsMatchPerRecordResolvers(t *testing.T) {
 	require.Contains(t, string(result.Data), `"primary_copyright":{"id"`)
 	require.Contains(t, string(result.Data), `"member_count":2`)
 }
+
+// Every batch loader is built for a real repository; a nil one silently
+// falls back to per-record queries.
+func TestBatchLoadersAreBuiltForSQLiteRepository(t *testing.T) {
+	r := p07Fixture(t)
+	called := false
+	handler := loaders.Middleware{Repository: r}.Middleware(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		l := loaders.From(req.Context())
+		for name, loader := range map[string]any{
+			"TagImageCount": l.TagImageCount, "TagSceneCount": l.TagSceneCount,
+			"PerformerSceneCount": l.PerformerSceneCount, "PerformerImageCount": l.PerformerImageCount,
+			"PerformerGalleryCount": l.PerformerGalleryCount, "PerformerOCount": l.PerformerOCount,
+		} {
+			require.NotNil(t, loader.(*loaders.CountLoader), name)
+		}
+		for name, loader := range map[string]*loaders.RelatedIDsLoader{
+			"ImageVisualStackIDs": l.ImageVisualStackIDs, "ImageArtistIDs": l.ImageArtistIDs,
+			"ImageCopyrightIDs": l.ImageCopyrightIDs, "ImagePrimaryCopyrightIDs": l.ImagePrimaryCopyrightIDs,
+		} {
+			require.NotNil(t, loader, name)
+		}
+		called = true
+	}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	require.True(t, called)
+}
