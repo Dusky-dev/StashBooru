@@ -1,3 +1,22 @@
+## StashBooru 1.44.3: Faster first scan and lighter startup — 2026-12-12
+
+- Baseline: develop be243d5 (1.44.0). Owner-approved upstream speedups 1–3
+  (code shared with stashapp/stash); version to renumber after the open queue.
+- Scan: still JPEG/PNG/WebP read dimensions with `image.DecodeConfig` instead
+  of one ffprobe per file, only when `animation.Count` saw 1 frame, the
+  extension matches the content and a PNG has no `acTL`. Same codec names.
+- UI: moment replaced by `humanizeDuration` (Intl); interactive utils find the
+  player through `playerLookup` (no video.js at startup); FontAwesome packs
+  load in `loadPluginLibraries()` before plugin/custom JS runs. Image cards
+  and wall use `GridPreview` (lazy img, clips play only when visible).
+- Measured (synthetic 12k-image library, cloud box): first scan 171 s → 29 s,
+  CPU 498 s → 59 s, identical stored format/size/frames; entry JS 1.34 MB →
+  0.51 MB gz.
+- Checks: `go test ./pkg/file/... ./pkg/image/... ./pkg/animation/...`; UI
+  test (158), Biome lint/format, `tsc`; Playwright on a built server: 120
+  thumbnails load on scroll, full icon packs reach custom JS, no errors.
+- Not verified: a real community plugin, real libraries with HEIC/AVIF/JXL.
+
 ## StashBooru 1.44.0: "Also on" in the Booru browser — 2026-12-12
 
 - Baseline: 1.43.0. Fourth step of the owner-approved Identities plan.
