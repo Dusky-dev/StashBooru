@@ -21,7 +21,7 @@ type MediaRequest struct {
 	ExpectedBytes int64
 	ExpectedMD5   string
 	ImagesOnly    bool
-	AllowZIP      bool // Only for bounded, server-owned ZIP/CBZ/7z inspection.
+	AllowZIP      bool // Only for bounded, server-owned ZIP/CBZ/7z/RAR inspection.
 	AllowSWF      bool // Only for downloading an original as an attachment.
 }
 
@@ -121,6 +121,10 @@ func readValidatedMedia(body io.Reader, input MediaRequest, output io.Writer, co
 	if input.AllowZIP && len(prefix) >= 6 && string(prefix[:6]) == "7z\xbc\xaf\x27\x1c" {
 		ret.ContentType = "application/x-7z-compressed"
 	}
+	if input.AllowZIP && len(prefix) >= 7 && string(prefix[:6]) == "Rar!\x1a\x07" &&
+		(prefix[6] == 0x00 || (prefix[6] == 0x01 && len(prefix) >= 8 && prefix[7] == 0x00)) {
+		ret.ContentType = "application/vnd.rar"
+	}
 	switch ret.ContentType {
 	case "application/zip":
 		if !input.AllowZIP {
@@ -132,6 +136,11 @@ func readValidatedMedia(body io.Reader, input MediaRequest, output io.Writer, co
 			return ret, fmt.Errorf("unsupported media type")
 		}
 		ret.Extension = "7z"
+	case "application/vnd.rar", "application/x-rar-compressed":
+		if !input.AllowZIP {
+			return ret, fmt.Errorf("unsupported media type")
+		}
+		ret.Extension = "rar"
 	case "image/jpeg":
 		ret.Extension = "jpg"
 	case "image/png":
