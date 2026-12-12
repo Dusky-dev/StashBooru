@@ -693,6 +693,9 @@
       "delete_confirm": "Permanently delete this item from the trash? It cannot be restored afterwards.",
       "delete_forever": "Delete forever",
       "description": "Deleted Images and Videos, with their Tags, Characters, Artists, Copyrights, Galleries and other details (and a Video's markers, play history and cover), are kept here so you can restore them. Anything larger than the size limit is deleted without a copy. Folder: {folder}",
+      "disable_confirm": "{count, plural, one {# item is} other {# items are}} still in the trash. Turning the trash off deletes {count, plural, one {it} other {them}} permanently; {count, plural, one {it} other {they}} cannot be restored afterwards.",
+      "disable_confirm_action": "Empty trash & disable",
+      "disable_confirm_title": "Turn off the trash?",
       "empty": "Empty trash",
       "empty_confirm": "Permanently delete everything in the trash? It cannot be restored afterwards.",
       "enabled": "Keep deleted Images and Videos in the trash",
@@ -2303,8 +2306,7 @@
     "duplicates": "Duplicates",
     "duplicates_title": "Review similar images",
     "trash": "Trash",
-    "trash_title": "Trash: restore deleted media",
-    "trash_disabled_title": "Trash is off. Turn it on in Settings > Tasks > Trash."
+    "trash_title": "Trash: restore deleted media"
   },
   "trash_page": {
     "delete_selected": "Delete {count} forever",

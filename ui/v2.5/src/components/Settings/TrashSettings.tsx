@@ -2,7 +2,9 @@ import React, { useEffect, useState } from "react";
 import { Alert, Button, Form } from "react-bootstrap";
 import { FormattedMessage, useIntl } from "react-intl";
 import { Link } from "react-router-dom";
+import { faTrashAlt } from "@fortawesome/free-solid-svg-icons";
 import { FileSize } from "../Shared/FileSize";
+import { ModalComponent } from "../Shared/Modal";
 import {
   CacheBudgetNote,
   budgetLimit,
@@ -28,6 +30,7 @@ export const TrashSettings: React.FC = () => {
   const intl = useIntl();
   const { status, error, busy, act } = useTrash();
   const [draft, setDraft] = useState<TrashSettingsValue>();
+  const [confirmDisable, setConfirmDisable] = useState(false);
   const budget = useCacheBudget();
   const managedLimit = budgetLimit(budget, "trash");
 
@@ -45,6 +48,17 @@ export const TrashSettings: React.FC = () => {
     draft.maxSizeGiB !== status.settings.maxSizeGiB;
 
   function save() {
+    // Turning the trash off with items still in it empties it first, so
+    // nothing lingers on disk with no way to reach it from the navbar.
+    if (
+      draft &&
+      status?.settings.enabled &&
+      !draft.enabled &&
+      status.items.length > 0
+    ) {
+      setConfirmDisable(true);
+      return;
+    }
     if (
       draft &&
       status &&
@@ -55,6 +69,13 @@ export const TrashSettings: React.FC = () => {
       return;
     }
     void act({ action: "settings", settings: draft });
+  }
+
+  function emptyAndDisable() {
+    setConfirmDisable(false);
+    if (!draft) return;
+    // Empty first: if that fails, the trash stays on with its items.
+    void act({ action: "empty" }, { action: "settings", settings: draft });
   }
 
   return (
@@ -113,6 +134,31 @@ export const TrashSettings: React.FC = () => {
         <FormattedMessage id="config.trash.limits_help" />
       </Form.Text>
       {error && <Alert variant="danger">{error}</Alert>}
+      <ModalComponent
+        show={confirmDisable}
+        icon={faTrashAlt}
+        header={intl.formatMessage({
+          id: "config.trash.disable_confirm_title",
+        })}
+        dialogClassName="trash-disable-confirm"
+        onHide={() => setConfirmDisable(false)}
+        accept={{
+          text: intl.formatMessage({
+            id: "config.trash.disable_confirm_action",
+          }),
+          variant: "danger",
+          onClick: emptyAndDisable,
+        }}
+        cancel={{
+          variant: "secondary",
+          onClick: () => setConfirmDisable(false),
+        }}
+      >
+        <FormattedMessage
+          id="config.trash.disable_confirm"
+          values={{ count: status.items.length }}
+        />
+      </ModalComponent>
       <div className="d-flex align-items-center mt-3">
         <strong className="mr-3 trash-usage">
           <FormattedMessage
