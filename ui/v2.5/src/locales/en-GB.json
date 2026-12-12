@@ -2303,7 +2303,8 @@
     "duplicates": "Duplicates",
     "duplicates_title": "Review similar images",
     "trash": "Trash",
-    "trash_title": "Restore deleted media"
+    "trash_title": "Trash: restore deleted media",
+    "trash_disabled_title": "Trash is off. Turn it on in Settings > Tasks > Trash."
   },
   "trash_page": {
     "delete_selected": "Delete {count} forever",

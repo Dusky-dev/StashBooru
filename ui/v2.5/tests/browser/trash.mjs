@@ -205,6 +205,29 @@ async function check(viewport, label) {
   await section.locator(".trash-empty").waitFor();
   assert.equal(await exists(files[1]), false);
   await page.screenshot({ path: join(artifacts, `${label}-restored.png`) });
+
+  // Turning the trash off greys out the navbar Trash icon right away; it no
+  // longer links anywhere until the trash is on again.
+  if (label === "desktop") {
+    const navTrash = page.locator(".navbar-buttons .nav-trash");
+    assert.equal(await navTrash.evaluate((node) => node.tagName), "A");
+    await page.goto(url + "/settings?tab=tasks#trash", {
+      waitUntil: "networkidle",
+    });
+    const settings = page.locator("#trash .trash-settings");
+    await settings.locator("label[for=trash-enabled]").click();
+    await settings.getByRole("button", { name: "Save" }).click();
+    const off = page.locator(".navbar-buttons span.nav-trash .btn.disabled");
+    await off.waitFor();
+    assert.equal(await off.getAttribute("aria-disabled"), "true");
+    assert.match(await off.getAttribute("title"), /Trash is off/);
+    assert.equal(await navTrash.locator("a").count(), 0);
+    await page.reload({ waitUntil: "networkidle" });
+    await off.waitFor();
+    await settings.locator("label[for=trash-enabled]").click();
+    await settings.getByRole("button", { name: "Save" }).click();
+    await page.locator(".navbar-buttons a.nav-trash").waitFor();
+  }
   assert.deepEqual(errors, []);
   await page.close();
   await instance.stop();

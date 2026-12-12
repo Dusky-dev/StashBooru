@@ -41,6 +41,17 @@ export interface TrashStatus {
 
 const endpoint = "image/trash";
 
+// The last trash on/off setting the server reported, shared so the navbar
+// follows changes saved in Settings without a reload.
+let knownEnabled: boolean | undefined;
+const enabledListeners = new Set<(value: boolean) => void>();
+
+function publishEnabled(value: boolean) {
+  if (knownEnabled === value) return;
+  knownEnabled = value;
+  for (const listener of enabledListeners) listener(value);
+}
+
 export async function readTrash(response: Response): Promise<TrashStatus> {
   if (!response.ok) {
     throw new Error((await response.text()) || response.statusText);
@@ -49,6 +60,7 @@ export async function readTrash(response: Response): Promise<TrashStatus> {
   if (!value || !Array.isArray(value.items) || !value.settings) {
     throw new Error("unexpected trash response");
   }
+  publishEnabled(value.settings.enabled);
   return value;
 }
 
@@ -90,6 +102,30 @@ export function useTrashSettings(): TrashSettingsInForce | undefined {
     return () => controller.abort();
   }, []);
   return settings;
+}
+
+/**
+ * Whether the trash is on. Undefined until the server answers; it follows
+ * every later trash response, such as a save in Settings.
+ */
+export function useTrashEnabled(): boolean | undefined {
+  const [enabled, setEnabled] = useState(knownEnabled);
+  useEffect(() => {
+    enabledListeners.add(setEnabled);
+    const controller = new AbortController();
+    if (knownEnabled === undefined) {
+      fetch(`${endpoint}?settings=1`, { signal: controller.signal })
+        .then(readTrash)
+        .catch(() => {});
+    } else {
+      setEnabled(knownEnabled);
+    }
+    return () => {
+      controller.abort();
+      enabledListeners.delete(setEnabled);
+    };
+  }, []);
+  return enabled;
 }
 
 /**
