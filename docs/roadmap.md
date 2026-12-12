@@ -58,6 +58,9 @@ through code or fixtures.
 
 ## Done
 
+- 1.42.0 (2026-12-12, owner): Link a site searches the chosen site by any
+  name (archive creator directory or tag autocomplete), previews six posts,
+  then observes and links in one step.
 - 1.41.0 (2026-12-12, owner): Identities lists the library's own Artists
   with their site links and a "No link yet" filter; the "To connect" inbox
   of names seen while browsing is gone (under More). Next: find an artist

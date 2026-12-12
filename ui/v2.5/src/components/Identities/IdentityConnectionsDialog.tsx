@@ -5,10 +5,11 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { Alert, Button, Form, Modal } from "react-bootstrap";
+import { Alert, Button, Modal } from "react-bootstrap";
 import { FormattedMessage } from "react-intl";
 import { Link } from "react-router-dom";
 import type { BooruSource } from "../BooruBrowser/browser";
+import { IdentityFindOnSite } from "./IdentityFindOnSite";
 import { IdentityResolution } from "./IdentityResolution";
 import { IdentitySiteLink } from "./IdentitySiteLink";
 import {
@@ -19,21 +20,6 @@ import {
   identityRequest,
 } from "./identityApi";
 import "./styles.scss";
-
-/**
- * Artists on these sites are account keys (`user:id`, `creator:service:id`),
- * as `identityForm` on the server stores them, so a plain name never matches.
- */
-const accountKeyArtists = (kind: IdentityKind, source?: BooruSource) =>
-  kind === "artist" &&
-  ["pixiv", "twitter", "pawchive", "kemono"].includes(source?.engine ?? "");
-
-/** The profile name as typed and, when it has spaces, as a booru tag. */
-export function nameSuggestions(name: string) {
-  const trimmed = name.trim();
-  const tag = trimmed.replace(/\s+/g, "_");
-  return tag === trimmed ? [trimmed] : [trimmed, tag];
-}
 
 /** Shows a provider's display name beside its stored key, such as a creator ID. */
 export function IdentityName({
@@ -84,8 +70,6 @@ export function IdentityConnectionsDialog({
   const [adding, setAdding] = useState(false);
   const [sources, setSources] = useState<BooruSource[]>([]);
   const [sourceError, setSourceError] = useState("");
-  const [sourceID, setSourceID] = useState("");
-  const [sourceName, setSourceName] = useState("");
   const pending = useRef<AbortController>();
   const entityID = entity?.id;
   const identityID = target?.identityID;
@@ -183,37 +167,6 @@ export function IdentityConnectionsDialog({
     return () => controller.abort();
   }, [adding]);
 
-  async function observe(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const source = sources.find((item) => item.id === sourceID);
-    if (!source || busy) return;
-    const controller = new AbortController();
-    pending.current = controller;
-    setBusy(true);
-    setError("");
-    try {
-      const row = await identityRequest<ProviderIdentity>(
-        "identities/update",
-        controller.signal,
-        {
-          action: "observe",
-          kind,
-          source: source.id,
-          instance: source.instance,
-          target: sourceName,
-        }
-      );
-      if (!controller.signal.aborted) {
-        setCurrent(row);
-        setAdding(false);
-        setNotice("");
-      }
-    } catch (e) {
-      if (!controller.signal.aborted) setError(String(e));
-    } finally {
-      if (!controller.signal.aborted) setBusy(false);
-    }
-  }
   // Some global listeners handle Escape before the modal's React handlers.
   // Guard both key phases while a write is in flight, including React 18 roots.
   useLayoutEffect(() => {
@@ -323,8 +276,8 @@ export function IdentityConnectionsDialog({
           <>
             {items.length === 0 && (
               <p>
-                No connected provider identifiers. Add a source name here or
-                connect it from a provider preview.
+                No site linked yet. Use Link a site to find their name on
+                another site.
               </p>
             )}
             <ul className="identity-targets">
@@ -365,91 +318,29 @@ export function IdentityConnectionsDialog({
                   setError("");
                 }}
               >
-                {adding ? "Cancel adding source name" : "Add source name"}
+                {adding ? "Cancel" : "Link a site"}
               </Button>
             </div>
-            {adding && (
-              <Form className="mt-3" onSubmit={(event) => void observe(event)}>
-                <fieldset disabled={busy}>
-                  {sourceError && (
-                    <Alert variant="danger">
-                      {sourceError} Close and reopen Add source name to retry.
-                    </Alert>
-                  )}
-                  <Form.Group>
-                    <Form.Label htmlFor="identity-source">Site</Form.Label>
-                    <Form.Control
-                      as="select"
-                      id="identity-source"
-                      value={sourceID}
-                      required
-                      onChange={(event) =>
-                        setSourceID(event.currentTarget.value)
-                      }
-                    >
-                      <option value="">Choose a site</option>
-                      {sources.map((source) => (
-                        <option key={source.id} value={source.id}>
-                          {source.name}
-                        </option>
-                      ))}
-                    </Form.Control>
-                  </Form.Group>
-                  <Form.Group>
-                    <Form.Label htmlFor="identity-source-name">
-                      Exact provider tag or creator expression
-                    </Form.Label>
-                    <Form.Control
-                      id="identity-source-name"
-                      value={sourceName}
-                      maxLength={512}
-                      required
-                      onChange={(event) =>
-                        setSourceName(event.currentTarget.value)
-                      }
-                    />
-                    {entity?.name.trim() &&
-                      !accountKeyArtists(
-                        kind,
-                        sources.find((source) => source.id === sourceID)
-                      ) && (
-                        <div className="identity-name-suggestions mt-1">
-                          {nameSuggestions(entity.name).map((name) => (
-                            <Button
-                              key={name}
-                              size="sm"
-                              variant="secondary"
-                              className="mr-1 mb-1"
-                              onClick={() => setSourceName(name)}
-                            >
-                              <FormattedMessage
-                                id="identity_sources.use_name"
-                                values={{ name }}
-                              />
-                            </Button>
-                          ))}
-                          <Form.Text className="text-muted">
-                            <FormattedMessage id="identity_sources.use_name_help" />
-                          </Form.Text>
-                        </div>
-                      )}
-                    <Form.Text>
-                      Kept exactly as entered. This adds a local name for review
-                      and does not contact the provider.
-                    </Form.Text>
-                  </Form.Group>
-                  <Button
-                    type="submit"
-                    disabled={
-                      !sourceID ||
-                      !sourceName.trim() ||
-                      !sources.some((source) => source.id === sourceID)
-                    }
-                  >
-                    Review connection
-                  </Button>
-                </fieldset>
-              </Form>
+            {adding && entity && (
+              <>
+                {sourceError && (
+                  <Alert variant="danger" className="mt-3">
+                    {sourceError} Close and reopen Link a site to retry.
+                  </Alert>
+                )}
+                <IdentityFindOnSite
+                  kind={kind}
+                  entity={entity}
+                  sources={sources}
+                  links={items}
+                  busy={busy}
+                  onBusyChange={setBusy}
+                  onLinked={(row) => {
+                    setAdding(false);
+                    saved([row]);
+                  }}
+                />
+              </>
             )}
           </>
         ) : null}
