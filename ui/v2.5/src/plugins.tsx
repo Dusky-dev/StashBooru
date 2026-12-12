@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { loadPluginLibraries } from "./pluginApi";
+import { loadCustomJavascript } from "./customJavascript";
 import { PatchFunction } from "./patch";
 import { usePlugins } from "./core/StashService";
 import { useMemoOnce } from "./hooks/state";
@@ -125,8 +126,22 @@ function useLoadPlugins(disableCustomizations?: boolean) {
   );
   useCSS(pluginCSS ?? [], !pluginsLoading && !pluginsError);
 
+  // Custom JavaScript now waits for those libraries too, so wait for it here
+  // as well, or its patches would miss UI that is already on screen.
+  const [customJavascriptReady, setCustomJavascriptReady] = useState(
+    !!disableCustomizations
+  );
+  useEffect(() => {
+    if (disableCustomizations) return;
+    void loadCustomJavascript().finally(() => setCustomJavascriptReady(true));
+  }, [disableCustomizations]);
+
   return {
-    loading: !pluginsLoading && !!pluginJavascripts && pluginJavascriptLoaded,
+    loading:
+      !pluginsLoading &&
+      !!pluginJavascripts &&
+      pluginJavascriptLoaded &&
+      customJavascriptReady,
     error: pluginsError,
   };
 }

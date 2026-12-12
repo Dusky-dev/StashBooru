@@ -89,11 +89,17 @@ export function loadPluginLibraries() {
     import("@fortawesome/free-solid-svg-icons?plugin-api"),
     import("@fortawesome/free-regular-svg-icons?plugin-api"),
     import("@fortawesome/free-brands-svg-icons?plugin-api"),
-  ]).then(([solid, regular, brands]) => {
-    PluginApi.libraries.FontAwesomeSolid = solid;
-    PluginApi.libraries.FontAwesomeRegular = regular;
-    PluginApi.libraries.FontAwesomeBrands = brands;
-  });
+  ])
+    .then(([solid, regular, brands]) => {
+      PluginApi.libraries.FontAwesomeSolid = solid;
+      PluginApi.libraries.FontAwesomeRegular = regular;
+      PluginApi.libraries.FontAwesomeBrands = brands;
+    })
+    .catch((error) => {
+      // allow a later call to retry, e.g. after a chunk failed to download
+      pluginLibrariesLoad = undefined;
+      throw error;
+    });
   return pluginLibrariesLoad;
 }
 

@@ -8,7 +8,7 @@ import { baseURL, getPlatformURL } from "./core/createClient";
 import "./index.scss";
 import "./booru-ui.scss";
 import * as serviceWorker from "./serviceWorker";
-import { loadPluginLibraries } from "./pluginApi";
+import { loadCustomJavascript } from "./customJavascript";
 
 function loadBuiltinStylesheet(name: string) {
   const link = document.createElement("link");
@@ -72,23 +72,7 @@ async function bootstrap() {
     );
   });
 
-  await loadCustomJavascript();
-}
-
-// Custom JavaScript can use the plugin API libraries, which load on demand,
-// so fetch it first and only load them when there is a script to run.
-async function loadCustomJavascript() {
-  const url = getPlatformURL("javascript").toString();
-  try {
-    const res = await fetch(url, { credentials: "same-origin" });
-    if (!res.ok || !(await res.text()).trim()) return;
-    await loadPluginLibraries();
-  } catch (error) {
-    console.error("[custom-javascript]", error);
-  }
-  const script = document.createElement("script");
-  script.src = url;
-  document.body.appendChild(script);
+  void loadCustomJavascript();
 }
 
 void bootstrap();
