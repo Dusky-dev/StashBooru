@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -91,9 +92,11 @@ func TestBatchedListFieldsMatchPerRecordResolvers(t *testing.T) {
   findPerformers(filter:{per_page:-1}) { performers { id scene_count image_count gallery_count o_counter } }
   findScenes(filter:{per_page:-1, sort:"id", direction:ASC}) { scenes { id urls
     tags { id name } performers { id name image_path } galleries { id title }
-    copyrights { id name } visual_stack { id member_count } stash_ids { endpoint stash_id } } }
+    copyrights { id name } visual_stack { id member_count } stash_ids { endpoint stash_id }
+    scene_markers { id title seconds primary_tag { id name } }
+    groups { group { id name } scene_index } movies { movie { id } scene_index } } }
   findGalleries(filter:{per_page:-1, sort:"id", direction:ASC}) { galleries { id urls image_count
-    tags { id } performers { id image_path } scenes { id } } }
+    tags { id } performers { id image_path } scenes { id } chapters { id title image_index } } }
   imageRelations: findImages(filter:{per_page:-1, sort:"id", direction:ASC}) { images { id urls
     tags { id } performers { id image_path } galleries { id } } }
   findStudios(filter:{per_page:-1, sort:"id", direction:ASC}) { studios { id image_path
@@ -115,6 +118,8 @@ func TestBatchedListFieldsMatchPerRecordResolvers(t *testing.T) {
 		require.Nil(t, l.SceneTagIDs)
 		require.Nil(t, l.StudioSceneCount.For(nil))
 		require.Nil(t, l.ImageArtistIDs)
+		require.Nil(t, l.SceneMarkers)
+		require.Nil(t, l.GalleryChapters)
 	}))
 	perRecordHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
 	perRecord := loaderGraphQL(t, perRecordRepo, query)
@@ -125,7 +130,7 @@ func TestBatchedListFieldsMatchPerRecordResolvers(t *testing.T) {
 	require.Contains(t, string(result), `"image_count":1,"image_count_all":2`)
 	for _, want := range []string{`"urls":["https://b.example","https://a.example"]`, `"aliases":["alpha","zed"]`,
 		`"child_studios":[{"id":"1"`, `"image_count":2,"tags":[{"id"`, `"stash_ids":[{"endpoint":"https://e1"`,
-		`"visual_stack":{"id":"1","member_count":2}`} {
+		`"visual_stack":{"id":"1","member_count":2}`, `"seconds":5,`, `"scene_index":4`, `"image_index":1}`} {
 		require.Contains(t, string(result), want)
 	}
 }
@@ -153,6 +158,9 @@ func TestBatchLoadersAreBuiltForSQLiteRepository(t *testing.T) {
 			require.NotNil(t, loader.(*loaders.StringsLoader), name)
 		}
 		require.NotNil(t, l.SceneStashIDs, "SceneStashIDs")
+		require.NotNil(t, l.SceneMarkers, "SceneMarkers")
+		require.NotNil(t, l.SceneGroups, "SceneGroups")
+		require.NotNil(t, l.GalleryChapters, "GalleryChapters")
 		require.NotNil(t, l.StudioStashIDs, "StudioStashIDs")
 		for name, loader := range map[string]*loaders.StudioCountLoaders{
 			"StudioSceneCount": l.StudioSceneCount, "StudioImageCount": l.StudioImageCount,
@@ -211,6 +219,35 @@ func batchRelationsFixture(ctx context.Context, r models.Repository, artists []i
 		return err
 	}
 	if err := r.Gallery.AddImages(ctx, gallery.ID, 1, 3); err != nil {
+		return err
+	}
+	for i, seconds := range []float64{20, 5} {
+		marker := models.NewSceneMarker()
+		marker.SceneID, marker.PrimaryTagID, marker.Seconds = 1, tags[i], seconds
+		if err := r.SceneMarker.Create(ctx, &marker); err != nil {
+			return err
+		}
+	}
+	for i, index := range []int{2, 1} {
+		chapter := models.NewGalleryChapter()
+		chapter.GalleryID, chapter.Title, chapter.ImageIndex = gallery.ID, fmt.Sprintf("Chapter %d", i), index
+		if err := r.GalleryChapter.Create(ctx, &chapter); err != nil {
+			return err
+		}
+	}
+	var groups []models.GroupsScenes
+	for i, name := range []string{"Collection B", "Collection A"} {
+		group := models.NewGroup()
+		group.Name = name
+		if err := r.Group.Create(ctx, &group); err != nil {
+			return err
+		}
+		index := i + 3
+		groups = append(groups, models.GroupsScenes{GroupID: group.ID, SceneIndex: &index})
+	}
+	if _, err := r.Scene.UpdatePartial(ctx, 2, models.ScenePartial{
+		GroupIDs: &models.UpdateGroupIDs{Groups: groups, Mode: models.RelationshipUpdateModeSet},
+	}); err != nil {
 		return err
 	}
 	urls := &models.UpdateStrings{Values: []string{"https://b.example", "https://a.example"}, Mode: models.RelationshipUpdateModeSet}
@@ -278,5 +315,8 @@ func unbatchedRepository(r models.Repository) models.Repository {
 	r.VisualStack = struct{ models.VisualStackReaderWriter }{r.VisualStack}
 	r.Copyright = struct{ models.CopyrightReaderWriter }{r.Copyright}
 	r.ImageArtist = struct{ models.ImageArtistReaderWriter }{r.ImageArtist}
+	r.GalleryChapter = struct {
+		models.GalleryChapterReaderWriter
+	}{r.GalleryChapter}
 	return r
 }

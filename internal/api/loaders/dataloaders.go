@@ -25,6 +25,9 @@
 //go:generate go run github.com/vektah/dataloaden RelatedIDsLoader int []int
 //go:generate go run github.com/vektah/dataloaden StringsLoader int []string
 //go:generate go run github.com/vektah/dataloaden StashIDsLoader int []github.com/stashapp/stash/pkg/models.StashID
+//go:generate go run github.com/vektah/dataloaden SceneMarkersLoader int []*github.com/stashapp/stash/pkg/models.SceneMarker
+//go:generate go run github.com/vektah/dataloaden GalleryChaptersLoader int []*github.com/stashapp/stash/pkg/models.GalleryChapter
+//go:generate go run github.com/vektah/dataloaden SceneGroupsLoader int []github.com/stashapp/stash/pkg/models.GroupsScenes
 package loaders
 
 import (
@@ -65,6 +68,9 @@ type Loaders struct {
 	SceneCopyrightIDs   *RelatedIDsLoader
 	SceneURLs           *StringsLoader
 	SceneStashIDs       *StashIDsLoader
+	SceneMarkers        *SceneMarkersLoader
+	SceneGroups         *SceneGroupsLoader
+	GalleryChapters     *GalleryChaptersLoader
 	ImageTagIDs         *RelatedIDsLoader
 	ImagePerformerIDs   *RelatedIDsLoader
 	ImageGalleryIDs     *RelatedIDsLoader
@@ -150,6 +156,9 @@ func (m Middleware) Middleware(next http.Handler) http.Handler {
 			SceneCopyrightIDs:   m.relatedIDsLoader(ctx, related.sceneCopyrights),
 			SceneURLs:           m.stringsLoader(ctx, manyStrings(repo.Scene, "urls")),
 			SceneStashIDs:       m.stashIDsLoader(ctx, manyStashIDs(repo.Scene)),
+			SceneMarkers:        m.sceneMarkersLoader(ctx),
+			SceneGroups:         m.sceneGroupsLoader(ctx),
+			GalleryChapters:     m.galleryChaptersLoader(ctx),
 			ImageTagIDs:         m.relatedIDsLoader(ctx, manyIDs(repo.Image, "tags")),
 			ImagePerformerIDs:   m.relatedIDsLoader(ctx, manyIDs(repo.Image, "performers")),
 			ImageGalleryIDs:     m.relatedIDsLoader(ctx, manyIDs(repo.Image, "galleries")),
@@ -1032,6 +1041,69 @@ func (m Middleware) relatedIDsLoader(ctx context.Context, fetch relatedIDsBatch)
 			err := m.Repository.WithDB(ctx, func(ctx context.Context) error {
 				var err error
 				ret, err = fetch(ctx, keys)
+				return err
+			})
+			return ret, toErrorSlice(err)
+		},
+	}
+}
+
+func (m Middleware) sceneMarkersLoader(ctx context.Context) *SceneMarkersLoader {
+	s, ok := m.Repository.SceneMarker.(interface {
+		FindBySceneIDs(ctx context.Context, ids []int) ([][]*models.SceneMarker, error)
+	})
+	if !ok {
+		return nil
+	}
+	return &SceneMarkersLoader{
+		wait:     wait,
+		maxBatch: maxBatch,
+		fetch: func(keys []int) (ret [][]*models.SceneMarker, errs []error) {
+			err := m.Repository.WithDB(ctx, func(ctx context.Context) error {
+				var err error
+				ret, err = s.FindBySceneIDs(ctx, keys)
+				return err
+			})
+			return ret, toErrorSlice(err)
+		},
+	}
+}
+
+func (m Middleware) sceneGroupsLoader(ctx context.Context) *SceneGroupsLoader {
+	s, ok := m.Repository.Scene.(interface {
+		GetManyGroups(ctx context.Context, ids []int) ([][]models.GroupsScenes, error)
+	})
+	if !ok {
+		return nil
+	}
+	return &SceneGroupsLoader{
+		wait:     wait,
+		maxBatch: maxBatch,
+		fetch: func(keys []int) (ret [][]models.GroupsScenes, errs []error) {
+			err := m.Repository.WithDB(ctx, func(ctx context.Context) error {
+				var err error
+				ret, err = s.GetManyGroups(ctx, keys)
+				return err
+			})
+			return ret, toErrorSlice(err)
+		},
+	}
+}
+
+func (m Middleware) galleryChaptersLoader(ctx context.Context) *GalleryChaptersLoader {
+	s, ok := m.Repository.GalleryChapter.(interface {
+		FindByGalleryIDs(ctx context.Context, ids []int) ([][]*models.GalleryChapter, error)
+	})
+	if !ok {
+		return nil
+	}
+	return &GalleryChaptersLoader{
+		wait:     wait,
+		maxBatch: maxBatch,
+		fetch: func(keys []int) (ret [][]*models.GalleryChapter, errs []error) {
+			err := m.Repository.WithDB(ctx, func(ctx context.Context) error {
+				var err error
+				ret, err = s.FindByGalleryIDs(ctx, keys)
 				return err
 			})
 			return ret, toErrorSlice(err)

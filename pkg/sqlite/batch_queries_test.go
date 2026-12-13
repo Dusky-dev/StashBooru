@@ -246,6 +246,21 @@ func TestBatchedRelationsMatchSingleLookups(t *testing.T) {
 		})
 		require.NoError(t, err)
 
+		marker, err := db.SceneMarker.Find(ctx, markerIDs[markerIdxWithScene])
+		require.NoError(t, err)
+		early := models.NewSceneMarker()
+		early.SceneID, early.PrimaryTagID, early.Seconds = marker.SceneID, marker.PrimaryTagID, 0.5
+		require.NoError(t, db.SceneMarker.Create(ctx, &early))
+		chapter, err := db.GalleryChapter.Find(ctx, chapterIDs[chapterIdxWithGallery])
+		require.NoError(t, err)
+		first := models.NewGalleryChapter()
+		first.GalleryID, first.Title, first.ImageIndex = chapter.GalleryID, "first", 0
+		require.NoError(t, db.GalleryChapter.Create(ctx, &first))
+		_, err = db.Scene.UpdatePartial(ctx, sceneIDs[0], models.ScenePartial{GroupIDs: &models.UpdateGroupIDs{
+			Groups: []models.GroupsScenes{{GroupID: groupIDs[1]}, {GroupID: groupIDs[0]}}, Mode: models.RelationshipUpdateModeSet,
+		}})
+		require.NoError(t, err)
+
 		requireManyMatch(t, "scene tags", sceneIDs, db.Scene.GetManyTagIDs, db.Scene.GetTagIDs, ctx)
 		requireManyMatch(t, "scene performers", sceneIDs, db.Scene.GetManyPerformerIDs, db.Scene.GetPerformerIDs, ctx)
 		requireManyMatch(t, "scene galleries", sceneIDs, db.Scene.GetManyGalleryIDs, db.Scene.GetGalleryIDs, ctx)
@@ -299,6 +314,10 @@ func TestBatchedRelationsMatchSingleLookups(t *testing.T) {
 			}
 			return ids, err
 		}, ctx)
+
+		requireManyMatch(t, "scene markers", sceneIDs, db.SceneMarker.FindBySceneIDs, db.SceneMarker.FindBySceneID, ctx)
+		requireManyMatch(t, "scene groups", sceneIDs, db.Scene.GetManyGroups, db.Scene.GetGroups, ctx)
+		requireManyMatch(t, "gallery chapters", galleryIDs, db.GalleryChapter.FindByGalleryIDs, db.GalleryChapter.FindByGalleryID, ctx)
 
 		require.NoError(t, db.Performer.UpdateImage(ctx, performerIDs[0], []byte("image")))
 		hasImage, err := db.Performer.HasImageByIDs(ctx, performerIDs)

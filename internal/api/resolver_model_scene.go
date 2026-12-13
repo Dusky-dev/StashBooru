@@ -165,6 +165,9 @@ func (r *sceneResolver) Paths(ctx context.Context, obj *models.Scene) (*ScenePat
 }
 
 func (r *sceneResolver) SceneMarkers(ctx context.Context, obj *models.Scene) (ret []*models.SceneMarker, err error) {
+	if l := loaders.From(ctx).SceneMarkers; l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = r.repository.SceneMarker.FindBySceneID(ctx, obj.ID)
 		return err
@@ -215,14 +218,8 @@ func (r *sceneResolver) Studio(ctx context.Context, obj *models.Scene) (ret *mod
 }
 
 func (r *sceneResolver) Movies(ctx context.Context, obj *models.Scene) (ret []*SceneMovie, err error) {
-	if !obj.Groups.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			qb := r.repository.Scene
-
-			return obj.LoadGroups(ctx, qb)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadSceneGroups(ctx, obj); err != nil {
+		return nil, err
 	}
 
 	loader := loaders.From(ctx).GroupByID
@@ -246,14 +243,8 @@ func (r *sceneResolver) Movies(ctx context.Context, obj *models.Scene) (ret []*S
 }
 
 func (r *sceneResolver) Groups(ctx context.Context, obj *models.Scene) (ret []*SceneGroup, err error) {
-	if !obj.Groups.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			qb := r.repository.Scene
-
-			return obj.LoadGroups(ctx, qb)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadSceneGroups(ctx, obj); err != nil {
+		return nil, err
 	}
 
 	loader := loaders.From(ctx).GroupByID
@@ -478,4 +469,26 @@ func (r *sceneResolver) CustomFields(ctx context.Context, obj *models.Scene) (ma
 	}
 
 	return m, nil
+}
+
+// loadSceneGroups loads obj's Collections from the request's batch loader or,
+// without one, in a read transaction.
+func (r *sceneResolver) loadSceneGroups(ctx context.Context, obj *models.Scene) error {
+	if obj.Groups.Loaded() {
+		return nil
+	}
+	if l := loaders.From(ctx).SceneGroups; l != nil {
+		list, err := l.Load(obj.ID)
+		if err != nil {
+			return err
+		}
+		if list == nil {
+			list = []models.GroupsScenes{}
+		}
+		obj.Groups = models.NewRelatedGroups(list)
+		return nil
+	}
+	return r.withReadTxn(ctx, func(ctx context.Context) error {
+		return obj.LoadGroups(ctx, r.repository.Scene)
+	})
 }

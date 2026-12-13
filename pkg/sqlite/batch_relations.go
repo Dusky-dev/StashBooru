@@ -160,12 +160,8 @@ func (qb *ImageStore) CountByGalleryIDs(ctx context.Context, ids []int) ([]int, 
 	if len(ids) == 0 {
 		return []int{}, nil
 	}
-	args := make([]interface{}, len(ids))
-	for i, id := range ids {
-		args[i] = id
-	}
 	return selectIDCounts(ctx, ids, "SELECT gallery_id AS id, COUNT(*) AS count FROM "+galleriesImagesTable+
-		" WHERE gallery_id IN "+getInBinding(len(ids))+" GROUP BY gallery_id", args...)
+		" WHERE gallery_id IN "+getInBinding(len(ids))+" GROUP BY gallery_id", intArgs(ids)...)
 }
 
 // GetManyTagIDs is GetTagIDs for many Galleries.
@@ -230,4 +226,78 @@ func (s *CopyrightStore) CopyrightIDsBySceneIDs(ctx context.Context, sceneIDs []
 	return relatedIDs(ctx, sceneIDs, `SELECT j.scene_id AS media_id, c.id FROM copyrights c
 INNER JOIN `+scenesCopyrightsTable+` j ON j.copyright_id = c.id WHERE j.scene_id IN %s
 ORDER BY j.scene_id, COALESCE(NULLIF(c.sort_name, ''), c.name) COLLATE NOCASE, c.id ASC`)
+}
+
+func intArgs(ids []int) []interface{} {
+	args := make([]interface{}, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return args
+}
+
+// FindBySceneIDs is FindBySceneID for many Videos.
+func (qb *SceneMarkerStore) FindBySceneIDs(ctx context.Context, sceneIDs []int) ([][]*models.SceneMarker, error) {
+	ret := make([][]*models.SceneMarker, len(sceneIDs))
+	if len(sceneIDs) == 0 {
+		return ret, nil
+	}
+	markers, err := qb.querySceneMarkers(ctx, `SELECT scene_markers.* FROM scene_markers
+WHERE scene_markers.scene_id IN `+getInBinding(len(sceneIDs))+`
+GROUP BY scene_markers.id
+ORDER BY scene_markers.scene_id, scene_markers.seconds ASC`, intArgs(sceneIDs))
+	if err != nil {
+		return nil, err
+	}
+	byScene := make(map[int][]*models.SceneMarker, len(sceneIDs))
+	for _, m := range markers {
+		byScene[m.SceneID] = append(byScene[m.SceneID], m)
+	}
+	for i, id := range sceneIDs {
+		ret[i] = byScene[id]
+	}
+	return ret, nil
+}
+
+// FindByGalleryIDs is FindByGalleryID for many Galleries.
+func (qb *GalleryChapterStore) FindByGalleryIDs(ctx context.Context, galleryIDs []int) ([][]*models.GalleryChapter, error) {
+	ret := make([][]*models.GalleryChapter, len(galleryIDs))
+	if len(galleryIDs) == 0 {
+		return ret, nil
+	}
+	chapters, err := qb.queryGalleryChapters(ctx, `SELECT galleries_chapters.* FROM galleries_chapters
+WHERE galleries_chapters.gallery_id IN `+getInBinding(len(galleryIDs))+`
+GROUP BY galleries_chapters.id
+ORDER BY galleries_chapters.gallery_id, galleries_chapters.image_index ASC`, intArgs(galleryIDs))
+	if err != nil {
+		return nil, err
+	}
+	byGallery := make(map[int][]*models.GalleryChapter, len(galleryIDs))
+	for _, c := range chapters {
+		byGallery[c.GalleryID] = append(byGallery[c.GalleryID], c)
+	}
+	for i, id := range galleryIDs {
+		ret[i] = byGallery[id]
+	}
+	return ret, nil
+}
+
+// GetManyGroups is GetGroups for many Videos.
+func (qb *SceneStore) GetManyGroups(ctx context.Context, ids []int) ([][]models.GroupsScenes, error) {
+	table := goqu.T(groupsScenesTable)
+	q := dialect.Select(table.All()).From(table).Where(table.Col(sceneIDColumn).In(ids))
+	ret, err := relatedValues(ctx, ids, q, func(rows *sqlx.Rows) (int, models.GroupsScenes, error) {
+		var row groupsScenesRow
+		err := rows.StructScan(&row)
+		return int(row.SceneID.Int64), row.resolve(int(row.SceneID.Int64)), err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i := range ret {
+		if ret[i] == nil {
+			ret[i] = []models.GroupsScenes{}
+		}
+	}
+	return ret, nil
 }
