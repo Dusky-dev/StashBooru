@@ -306,8 +306,10 @@ func (r *sceneResolver) Performers(ctx context.Context, obj *models.Scene) (ret 
 }
 
 func (r *sceneResolver) StashIds(ctx context.Context, obj *models.Scene) (ret []*models.StashID, err error) {
-	if ret, ok, err := batchedStashIDs(loaders.From(ctx).SceneStashIDs, obj.ID); ok {
-		return ret, err
+	if !obj.StashIDs.Loaded() {
+		if ret, ok, err := batchedStashIDs(loaders.From(ctx).SceneStashIDs, obj.ID); ok {
+			return ret, err
+		}
 	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		return obj.LoadStashIDs(ctx, r.repository.Scene)
