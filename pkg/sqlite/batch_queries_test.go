@@ -14,6 +14,7 @@ import (
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/performer"
 	"github.com/stashapp/stash/pkg/scene"
+	"github.com/stashapp/stash/pkg/sqlite"
 	"github.com/stretchr/testify/require"
 )
 
@@ -174,6 +175,140 @@ func TestBatchedStudioCountsMatchSingleCounts(t *testing.T) {
 		empty, err := db.Scene.CountByStudioIDs(ctx, nil, true)
 		require.NoError(t, err)
 		require.Empty(t, empty)
+		return nil
+	})
+}
+
+func requireManyMatch[T any](t *testing.T, name string, ids []int, many func(ctx context.Context, ids []int) ([][]T, error), single func(ctx context.Context, id int) ([]T, error), ctx context.Context) {
+	t.Helper()
+	got, err := many(ctx, ids)
+	require.NoError(t, err)
+	require.Len(t, got, len(ids))
+	nonEmpty := false
+	for i, id := range ids {
+		want, err := single(ctx, id)
+		require.NoError(t, err)
+		if len(want) == 0 {
+			require.Empty(t, got[i], "%s for %d", name, id)
+			continue
+		}
+		nonEmpty = true
+		require.Equal(t, want, got[i], "%s for %d", name, id)
+	}
+	require.True(t, nonEmpty, "%s: fixture has no values to compare", name)
+	empty, err := many(ctx, nil)
+	require.NoError(t, err)
+	require.Empty(t, empty)
+}
+
+// The batched per-card relations must equal the single-record lookups they
+// replace, in the same order.
+func TestBatchedRelationsMatchSingleLookups(t *testing.T) {
+	withRollbackTxn(func(ctx context.Context) error {
+		// Give some records several ordered values and a Video a stack and
+		// Copyrights.
+		_, err := db.Scene.UpdatePartial(ctx, sceneIDs[0], models.ScenePartial{
+			URLs: &models.UpdateStrings{Values: []string{"https://b.example", "https://a.example"}, Mode: models.RelationshipUpdateModeSet},
+		})
+		require.NoError(t, err)
+		_, err = db.Image.UpdatePartial(ctx, imageIDs[0], models.ImagePartial{
+			URLs: &models.UpdateStrings{Values: []string{"https://b.example", "https://a.example"}, Mode: models.RelationshipUpdateModeSet},
+		})
+		require.NoError(t, err)
+		_, err = db.Gallery.UpdatePartial(ctx, galleryIDs[0], models.GalleryPartial{
+			URLs: &models.UpdateStrings{Values: []string{"https://b.example", "https://a.example"}, Mode: models.RelationshipUpdateModeSet},
+		})
+		require.NoError(t, err)
+		_, err = db.Studio.UpdatePartial(ctx, models.StudioPartial{
+			ID:      studioIDs[0],
+			URLs:    &models.UpdateStrings{Values: []string{"https://b.example", "https://a.example"}, Mode: models.RelationshipUpdateModeSet},
+			Aliases: &models.UpdateStrings{Values: []string{"zed", "alpha"}, Mode: models.RelationshipUpdateModeSet},
+			StashIDs: &models.UpdateStashIDs{StashIDs: []models.StashID{
+				{StashID: "b", Endpoint: "https://e2"}, {StashID: "a", Endpoint: "https://e1"},
+			}, Mode: models.RelationshipUpdateModeSet},
+		})
+		require.NoError(t, err)
+		copyrightStore := sqlite.NewCopyrightStore()
+		stackStore := db.Repository().VisualStack.(*sqlite.VisualStackStore)
+		var copyrights []int
+		for _, name := range []string{"Zeta", "alpha", "Mid"} {
+			c, err := copyrightStore.Create(ctx, models.CopyrightCreateInput{Name: name})
+			require.NoError(t, err)
+			copyrights = append(copyrights, c.ID)
+		}
+		require.NoError(t, copyrightStore.SetSceneCopyrights(ctx, sceneIDs[1], copyrights))
+		_, err = stackStore.Create(ctx, models.VisualStackCreateInput{
+			Members: []*models.VisualStackMemberInput{
+				{Media: models.MediaReference{Kind: models.MediaKindVideo, ID: sceneIDs[2]}},
+				{Media: models.MediaReference{Kind: models.MediaKindVideo, ID: sceneIDs[3]}},
+			},
+			Representative: models.MediaReference{Kind: models.MediaKindVideo, ID: sceneIDs[2]},
+		})
+		require.NoError(t, err)
+
+		requireManyMatch(t, "scene tags", sceneIDs, db.Scene.GetManyTagIDs, db.Scene.GetTagIDs, ctx)
+		requireManyMatch(t, "scene performers", sceneIDs, db.Scene.GetManyPerformerIDs, db.Scene.GetPerformerIDs, ctx)
+		requireManyMatch(t, "scene galleries", sceneIDs, db.Scene.GetManyGalleryIDs, db.Scene.GetGalleryIDs, ctx)
+		requireManyMatch(t, "scene urls", sceneIDs, db.Scene.GetManyURLs, db.Scene.GetURLs, ctx)
+		requireManyMatch(t, "scene stash ids", sceneIDs, db.Scene.GetManyStashIDs, db.Scene.GetStashIDs, ctx)
+		requireManyMatch(t, "scene copyrights", sceneIDs, copyrightStore.CopyrightIDsBySceneIDs, func(ctx context.Context, id int) ([]int, error) {
+			list, err := copyrightStore.FindBySceneID(ctx, id)
+			var ids []int
+			for _, c := range list {
+				ids = append(ids, c.ID)
+			}
+			return ids, err
+		}, ctx)
+		requireManyMatch(t, "scene stacks", sceneIDs, stackStore.StackIDsBySceneIDs, func(ctx context.Context, id int) ([]int, error) {
+			stack, err := stackStore.FindByMedia(ctx, models.MediaReference{Kind: models.MediaKindVideo, ID: id})
+			if stack == nil {
+				return nil, err
+			}
+			return []int{stack.ID}, err
+		}, ctx)
+
+		requireManyMatch(t, "image tags", imageIDs, db.Image.GetManyTagIDs, db.Image.GetTagIDs, ctx)
+		requireManyMatch(t, "image performers", imageIDs, db.Image.GetManyPerformerIDs, db.Image.GetPerformerIDs, ctx)
+		requireManyMatch(t, "image galleries", imageIDs, db.Image.GetManyGalleryIDs, db.Image.GetGalleryIDs, ctx)
+		requireManyMatch(t, "image urls", imageIDs, db.Image.GetManyURLs, db.Image.GetURLs, ctx)
+
+		requireManyMatch(t, "gallery tags", galleryIDs, db.Gallery.GetManyTagIDs, db.Gallery.GetTagIDs, ctx)
+		requireManyMatch(t, "gallery performers", galleryIDs, db.Gallery.GetManyPerformerIDs, db.Gallery.GetPerformerIDs, ctx)
+		requireManyMatch(t, "gallery scenes", galleryIDs, db.Gallery.GetManySceneIDs, db.Gallery.GetSceneIDs, ctx)
+		requireManyMatch(t, "gallery urls", galleryIDs, db.Gallery.GetManyURLs, db.Gallery.GetURLs, ctx)
+		imageCounts, err := db.Image.CountByGalleryIDs(ctx, galleryIDs)
+		require.NoError(t, err)
+		nonZero := 0
+		for i, id := range galleryIDs {
+			want, err := db.Image.CountByGalleryID(ctx, id)
+			require.NoError(t, err)
+			require.Equal(t, want, imageCounts[i], "image count for gallery %d", id)
+			nonZero += want
+		}
+		require.Positive(t, nonZero)
+
+		requireManyMatch(t, "studio tags", studioIDs, db.Studio.GetManyTagIDs, db.Studio.GetTagIDs, ctx)
+		requireManyMatch(t, "studio urls", studioIDs, db.Studio.GetManyURLs, db.Studio.GetURLs, ctx)
+		requireManyMatch(t, "studio aliases", studioIDs, db.Studio.GetManyAliases, db.Studio.GetAliases, ctx)
+		requireManyMatch(t, "studio stash ids", studioIDs, db.Studio.GetManyStashIDs, db.Studio.GetStashIDs, ctx)
+		requireManyMatch(t, "studio children", studioIDs, db.Studio.ChildIDsByIDs, func(ctx context.Context, id int) ([]int, error) {
+			list, err := db.Studio.FindChildren(ctx, id)
+			var ids []int
+			for _, s := range list {
+				ids = append(ids, s.ID)
+			}
+			return ids, err
+		}, ctx)
+
+		require.NoError(t, db.Performer.UpdateImage(ctx, performerIDs[0], []byte("image")))
+		hasImage, err := db.Performer.HasImageByIDs(ctx, performerIDs)
+		require.NoError(t, err)
+		for i, id := range performerIDs {
+			want, err := db.Performer.HasImage(ctx, id)
+			require.NoError(t, err)
+			require.Equal(t, want, hasImage[i] == 1, "has image for performer %d", id)
+		}
+		require.Equal(t, 1, hasImage[0])
 		return nil
 	})
 }

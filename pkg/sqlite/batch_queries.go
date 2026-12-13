@@ -393,9 +393,9 @@ func (qb *ImageStore) OCountByStudioIDs(ctx context.Context, ids []int, nested b
 FROM studio_descendants d INNER JOIN images m ON m.studio_id = d.id GROUP BY d.root_id`)
 }
 
-// HasImageByIDs reports, as 1 or 0, whether each Artist has an image, like
-// HasImage.
-func (qb *StudioStore) HasImageByIDs(ctx context.Context, ids []int) ([]int, error) {
+// hasImageByIDs reports, as 1 or 0, whether each record has an image in
+// blobCol, like HasImage.
+func (qb *blobJoinQueryBuilder) hasImageByIDs(ctx context.Context, ids []int, blobCol string) ([]int, error) {
 	if len(ids) == 0 {
 		return []int{}, nil
 	}
@@ -403,6 +403,11 @@ func (qb *StudioStore) HasImageByIDs(ctx context.Context, ids []int) ([]int, err
 	for i, id := range ids {
 		args[i] = id
 	}
-	return selectIDCounts(ctx, ids, "SELECT id, 1 AS count FROM "+studioTable+" WHERE "+studioImageBlobColumn+
+	return selectIDCounts(ctx, ids, "SELECT id, 1 AS count FROM "+qb.joinTable+" WHERE "+blobCol+
 		" IS NOT NULL AND id IN "+getInBinding(len(ids)), args...)
+}
+
+// HasImageByIDs is HasImage for many Artists, as 1 or 0.
+func (qb *StudioStore) HasImageByIDs(ctx context.Context, ids []int) ([]int, error) {
+	return qb.blobJoinQueryBuilder.hasImageByIDs(ctx, ids, studioImageBlobColumn)
 }

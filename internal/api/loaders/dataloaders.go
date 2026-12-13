@@ -23,6 +23,8 @@
 //go:generate go run github.com/vektah/dataloaden SceneLastPlayedLoader int *time.Time
 //go:generate go run github.com/vektah/dataloaden CountLoader int int
 //go:generate go run github.com/vektah/dataloaden RelatedIDsLoader int []int
+//go:generate go run github.com/vektah/dataloaden StringsLoader int []string
+//go:generate go run github.com/vektah/dataloaden StashIDsLoader int []github.com/stashapp/stash/pkg/models.StashID
 package loaders
 
 import (
@@ -54,6 +56,30 @@ type Loaders struct {
 	SceneOHistory     *SceneOHistoryLoader
 	SceneLastPlayed   *SceneLastPlayedLoader
 	SceneCustomFields *CustomFieldsLoader
+	// Per-card relations of Videos, Images, Galleries and Artists. A nil
+	// loader means the store cannot batch; resolve one record at a time.
+	SceneTagIDs         *RelatedIDsLoader
+	ScenePerformerIDs   *RelatedIDsLoader
+	SceneGalleryIDs     *RelatedIDsLoader
+	SceneVisualStackIDs *RelatedIDsLoader
+	SceneCopyrightIDs   *RelatedIDsLoader
+	SceneURLs           *StringsLoader
+	SceneStashIDs       *StashIDsLoader
+	ImageTagIDs         *RelatedIDsLoader
+	ImagePerformerIDs   *RelatedIDsLoader
+	ImageGalleryIDs     *RelatedIDsLoader
+	ImageURLs           *StringsLoader
+	GalleryTagIDs       *RelatedIDsLoader
+	GalleryPerformerIDs *RelatedIDsLoader
+	GallerySceneIDs     *RelatedIDsLoader
+	GalleryURLs         *StringsLoader
+	GalleryImageCount   *CountLoader
+	StudioTagIDs        *RelatedIDsLoader
+	StudioChildIDs      *RelatedIDsLoader
+	StudioURLs          *StringsLoader
+	StudioAliases       *StringsLoader
+	StudioStashIDs      *StashIDsLoader
+	PerformerHasImage   *CountLoader
 
 	ImageFiles   *RelatedFileIDsLoader
 	GalleryFiles *RelatedFileIDsLoader
@@ -115,7 +141,30 @@ func (m Middleware) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		related := newImageRelatedIDs(m.Repository)
+		repo := m.Repository
 		ldrs := Loaders{
+			SceneTagIDs:         m.relatedIDsLoader(ctx, manyIDs(repo.Scene, "tags")),
+			ScenePerformerIDs:   m.relatedIDsLoader(ctx, manyIDs(repo.Scene, "performers")),
+			SceneGalleryIDs:     m.relatedIDsLoader(ctx, manyIDs(repo.Scene, "galleries")),
+			SceneVisualStackIDs: m.relatedIDsLoader(ctx, related.sceneStacks),
+			SceneCopyrightIDs:   m.relatedIDsLoader(ctx, related.sceneCopyrights),
+			SceneURLs:           m.stringsLoader(ctx, manyStrings(repo.Scene, "urls")),
+			SceneStashIDs:       m.stashIDsLoader(ctx, manyStashIDs(repo.Scene)),
+			ImageTagIDs:         m.relatedIDsLoader(ctx, manyIDs(repo.Image, "tags")),
+			ImagePerformerIDs:   m.relatedIDsLoader(ctx, manyIDs(repo.Image, "performers")),
+			ImageGalleryIDs:     m.relatedIDsLoader(ctx, manyIDs(repo.Image, "galleries")),
+			ImageURLs:           m.stringsLoader(ctx, manyStrings(repo.Image, "urls")),
+			GalleryTagIDs:       m.relatedIDsLoader(ctx, manyIDs(repo.Gallery, "tags")),
+			GalleryPerformerIDs: m.relatedIDsLoader(ctx, manyIDs(repo.Gallery, "performers")),
+			GallerySceneIDs:     m.relatedIDsLoader(ctx, manyIDs(repo.Gallery, "scenes")),
+			GalleryURLs:         m.stringsLoader(ctx, manyStrings(repo.Gallery, "urls")),
+			GalleryImageCount:   m.countLoader(ctx, galleryImageCounts(repo.Image)),
+			StudioTagIDs:        m.relatedIDsLoader(ctx, manyIDs(repo.Studio, "tags")),
+			StudioChildIDs:      m.relatedIDsLoader(ctx, manyIDs(repo.Studio, "children")),
+			StudioURLs:          m.stringsLoader(ctx, manyStrings(repo.Studio, "urls")),
+			StudioAliases:       m.stringsLoader(ctx, manyStrings(repo.Studio, "aliases")),
+			StudioStashIDs:      m.stashIDsLoader(ctx, manyStashIDs(repo.Studio)),
+			PerformerHasImage:   m.countLoader(ctx, hasImages(repo.Performer)),
 			SceneByID: &SceneLoader{
 				wait:     wait,
 				maxBatch: maxBatch,
@@ -173,7 +222,7 @@ func (m Middleware) Middleware(next http.Handler) http.Handler {
 			StudioGroupCount:         m.studioCountLoaders(ctx, studioCounts(m.Repository.Group)),
 			StudioMarkerCount:        m.studioCountLoaders(ctx, studioCounts(m.Repository.SceneMarker)),
 			StudioOCount:             m.studioCountLoaders(ctx, studioOCounts(m.Repository)),
-			StudioHasImage:           m.countLoader(ctx, studioHasImage(m.Repository.Studio)),
+			StudioHasImage:           m.countLoader(ctx, hasImages(m.Repository.Studio)),
 			PerformerByID: &PerformerLoader{
 				wait:     wait,
 				maxBatch: maxBatch,
@@ -792,13 +841,129 @@ func studioOCounts(r models.Repository) studioBatchCounter {
 	}
 }
 
-func studioHasImage(store interface{}) batchCounter {
+func hasImages(store interface{}) batchCounter {
 	if s, ok := store.(interface {
 		HasImageByIDs(ctx context.Context, ids []int) ([]int, error)
 	}); ok {
 		return s.HasImageByIDs
 	}
 	return nil
+}
+
+func galleryImageCounts(store interface{}) batchCounter {
+	if s, ok := store.(interface {
+		CountByGalleryIDs(ctx context.Context, ids []int) ([]int, error)
+	}); ok {
+		return s.CountByGalleryIDs
+	}
+	return nil
+}
+
+// manyIDs returns the store's many-record lookup of the named relation's
+// ids, or nil if it has none.
+func manyIDs(store interface{}, relation string) relatedIDsBatch {
+	switch relation {
+	case "tags":
+		if s, ok := store.(interface {
+			GetManyTagIDs(ctx context.Context, ids []int) ([][]int, error)
+		}); ok {
+			return s.GetManyTagIDs
+		}
+	case "performers":
+		if s, ok := store.(interface {
+			GetManyPerformerIDs(ctx context.Context, ids []int) ([][]int, error)
+		}); ok {
+			return s.GetManyPerformerIDs
+		}
+	case "galleries":
+		if s, ok := store.(interface {
+			GetManyGalleryIDs(ctx context.Context, ids []int) ([][]int, error)
+		}); ok {
+			return s.GetManyGalleryIDs
+		}
+	case "scenes":
+		if s, ok := store.(interface {
+			GetManySceneIDs(ctx context.Context, ids []int) ([][]int, error)
+		}); ok {
+			return s.GetManySceneIDs
+		}
+	case "children":
+		if s, ok := store.(interface {
+			ChildIDsByIDs(ctx context.Context, ids []int) ([][]int, error)
+		}); ok {
+			return s.ChildIDsByIDs
+		}
+	}
+	return nil
+}
+
+type stringsBatch func(ctx context.Context, ids []int) ([][]string, error)
+
+// manyStrings returns the store's many-record lookup of the named string
+// list, or nil if it has none.
+func manyStrings(store interface{}, list string) stringsBatch {
+	switch list {
+	case "urls":
+		if s, ok := store.(interface {
+			GetManyURLs(ctx context.Context, ids []int) ([][]string, error)
+		}); ok {
+			return s.GetManyURLs
+		}
+	case "aliases":
+		if s, ok := store.(interface {
+			GetManyAliases(ctx context.Context, ids []int) ([][]string, error)
+		}); ok {
+			return s.GetManyAliases
+		}
+	}
+	return nil
+}
+
+type stashIDsBatch func(ctx context.Context, ids []int) ([][]models.StashID, error)
+
+func manyStashIDs(store interface{}) stashIDsBatch {
+	if s, ok := store.(interface {
+		GetManyStashIDs(ctx context.Context, ids []int) ([][]models.StashID, error)
+	}); ok {
+		return s.GetManyStashIDs
+	}
+	return nil
+}
+
+func (m Middleware) stringsLoader(ctx context.Context, fetch stringsBatch) *StringsLoader {
+	if fetch == nil {
+		return nil
+	}
+	return &StringsLoader{
+		wait:     wait,
+		maxBatch: maxBatch,
+		fetch: func(keys []int) (ret [][]string, errs []error) {
+			err := m.Repository.WithDB(ctx, func(ctx context.Context) error {
+				var err error
+				ret, err = fetch(ctx, keys)
+				return err
+			})
+			return ret, toErrorSlice(err)
+		},
+	}
+}
+
+func (m Middleware) stashIDsLoader(ctx context.Context, fetch stashIDsBatch) *StashIDsLoader {
+	if fetch == nil {
+		return nil
+	}
+	return &StashIDsLoader{
+		wait:     wait,
+		maxBatch: maxBatch,
+		fetch: func(keys []int) (ret [][]models.StashID, errs []error) {
+			err := m.Repository.WithDB(ctx, func(ctx context.Context) error {
+				var err error
+				ret, err = fetch(ctx, keys)
+				return err
+			})
+			return ret, toErrorSlice(err)
+		},
+	}
 }
 
 func (m Middleware) studioCountLoaders(ctx context.Context, count studioBatchCounter) *StudioCountLoaders {
@@ -821,6 +986,7 @@ type relatedIDsBatch func(ctx context.Context, ids []int) ([][]int, error)
 // such as a test mock, leaves it nil.
 type imageRelatedIDs struct {
 	stacks, artists, copyrights, primaryCopyrights relatedIDsBatch
+	sceneStacks, sceneCopyrights                   relatedIDsBatch
 }
 
 func newImageRelatedIDs(r models.Repository) imageRelatedIDs {
@@ -829,6 +995,16 @@ func newImageRelatedIDs(r models.Repository) imageRelatedIDs {
 		StackIDsByImageIDs(ctx context.Context, ids []int) ([][]int, error)
 	}); ok {
 		ret.stacks = s.StackIDsByImageIDs
+	}
+	if s, ok := r.VisualStack.(interface {
+		StackIDsBySceneIDs(ctx context.Context, ids []int) ([][]int, error)
+	}); ok {
+		ret.sceneStacks = s.StackIDsBySceneIDs
+	}
+	if s, ok := r.Copyright.(interface {
+		CopyrightIDsBySceneIDs(ctx context.Context, ids []int) ([][]int, error)
+	}); ok {
+		ret.sceneCopyrights = s.CopyrightIDsBySceneIDs
 	}
 	if s, ok := r.ImageArtist.(interface {
 		ArtistIDsByImageIDs(ctx context.Context, ids []int) ([][]int, error)

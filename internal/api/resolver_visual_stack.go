@@ -53,6 +53,13 @@ func (r *imageResolver) VisualStack(ctx context.Context, obj *models.Image) (*mo
 	})
 }
 func (r *sceneResolver) VisualStack(ctx context.Context, obj *models.Scene) (*models.VisualStack, error) {
+	if l := loaders.From(ctx).SceneVisualStackIDs; l != nil {
+		// Most Videos are in no stack; only those that are load a summary.
+		ids, err := l.Load(obj.ID)
+		if err != nil || len(ids) == 0 {
+			return nil, err
+		}
+	}
 	return readVisualStack(ctx, r.Resolver, func(ctx context.Context) (*models.VisualStack, error) {
 		return r.repository.VisualStack.FindByMedia(ctx, models.MediaReference{Kind: models.MediaKindVideo, ID: obj.ID})
 	})
