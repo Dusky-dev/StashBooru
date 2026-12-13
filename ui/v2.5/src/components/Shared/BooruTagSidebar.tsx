@@ -368,13 +368,18 @@ const CopyrightBranchSection: React.FC<{ items: BooruEntity[] }> = ({
   );
 };
 
-export const BooruTagSidebar: React.FC<BooruTagSidebarProps> = ({
+/**
+ * The Booru metadata parts, each a removable details part, or null when the
+ * media has no tags, Artists, Characters or Copyrights at all. The Image
+ * details panel places them itself so they can be rearranged.
+ */
+export function useBooruSections({
   tags,
   artists,
   characters,
   copyrights,
   provenance,
-}) => {
+}: BooruTagSidebarProps) {
   const intl = useIntl();
   const sortedTags = useMemo(() => sortByName(tags), [tags]);
   const sortedArtists = useMemo(() => sortByName(artists), [artists]);
@@ -409,45 +414,63 @@ export const BooruTagSidebar: React.FC<BooruTagSidebarProps> = ({
   }
 
   const label = (id: string) => intl.formatMessage({ id });
-  const hasEntityCards =
-    sortedArtists.length > 0 ||
-    sortedCharacters.length > 0 ||
-    sortedCopyrights.length > 0;
-
-  return (
-    <div className="booru-metadata" aria-label="Booru metadata">
-      {hasEntityCards ? (
-        <div className="booru-entity-metadata">
-          <DetailsItem id="artists" label={label("studios")}>
-            <CardSection
-              kind="artist"
-              singularTitle="Artist"
-              pluralTitle="Artists"
-              items={sortedArtists}
-              route={(id) => `/studios/${id}`}
-            />
-          </DetailsItem>
-          <DetailsItem id="characters" label={label("performers")}>
-            <CharacterSection items={sortedCharacters} />
-          </DetailsItem>
-          <DetailsItem id="copyrights" label={label("copyrights")}>
-            <CopyrightBranchSection items={sortedCopyrights} />
-          </DetailsItem>
-        </div>
-      ) : null}
-      {sortedTags.length > 0 ? (
+  return {
+    artists: sortedArtists.length > 0 && (
+      <DetailsItem id="artists" label={label("studios")}>
+        <CardSection
+          kind="artist"
+          singularTitle="Artist"
+          pluralTitle="Artists"
+          items={sortedArtists}
+          route={(id) => `/studios/${id}`}
+        />
+      </DetailsItem>
+    ),
+    characters: sortedCharacters.length > 0 && (
+      <DetailsItem id="characters" label={label("performers")}>
+        <CharacterSection items={sortedCharacters} />
+      </DetailsItem>
+    ),
+    copyrights: sortedCopyrights.length > 0 && (
+      <DetailsItem id="copyrights" label={label("copyrights")}>
+        <CopyrightBranchSection items={sortedCopyrights} />
+      </DetailsItem>
+    ),
+    tags: sortedTags.length > 0 && (
+      <DetailsItem id="tags" label={label("tags")}>
         <aside className="booru-metadata-sidebar">
-          <DetailsItem id="tags" label={label("tags")}>
-            <GeneralTags items={sortedTags} />
-          </DetailsItem>
+          <GeneralTags items={sortedTags} />
         </aside>
-      ) : null}
+      </DetailsItem>
+    ),
+    association_sources: (provenance?.length ?? 0) > 0 && (
       <DetailsItem
         id="association_sources"
         label={label("image_details.customize.items.sources")}
       >
         <AssociationSources provenance={provenance ?? []} names={names} />
       </DetailsItem>
+    ),
+  };
+}
+
+export const BooruTagSidebar: React.FC<BooruTagSidebarProps> = (props) => {
+  const sections = useBooruSections(props);
+  if (!sections) return null;
+  const hasEntityCards =
+    sections.artists || sections.characters || sections.copyrights;
+
+  return (
+    <div className="booru-metadata" aria-label="Booru metadata">
+      {hasEntityCards ? (
+        <div className="booru-entity-metadata">
+          {sections.artists}
+          {sections.characters}
+          {sections.copyrights}
+        </div>
+      ) : null}
+      {sections.tags}
+      {sections.association_sources}
     </div>
   );
 };

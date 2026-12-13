@@ -1,3 +1,155 @@
+## StashBooru 1.50.2: RAR inspector crash fix — 2026-12-13
+
+- Owner report: opening a live Pawchive RAR crashed the inspector
+  (`c.files is null`). Cause: the RAR listing cache copied an empty file
+  list as a nil slice, so the second listing of a no-media archive encoded
+  `"files":null`. The copy now keeps `[]`, the UI treats a missing list as
+  empty, and an archive whose only members are encrypted returns
+  "password-protected; open the remote post" instead of an empty gallery.
+- The owner's archive held only `clip.mov`-style QuickTime video and an
+  extensionless file, so nothing was selectable. Archive members (ZIP, 7z,
+  RAR) now accept `.mov`: ftyp (not AVIF) or a leading moov/mdat/wide/free/
+  skip/pnot atom, served as `video/mp4` (Firefox won't play
+  video/quicktime) and range-cached like MP4; downloads keep `.mov`.
+  Direct (non-archive) .mov attachments are unchanged.
+- Checks: `TestBooruRarEmptyListingStaysAListWhenCached` (fails with the
+  old copy: `{"files":null,"skipped":1}`), updated encrypted fixture test,
+  `TestBooruRarServesQuickTimeMovAsVideo` (real ffmpeg MOV + "QO"),
+  `TestBooruArchiveMovSignature`.
+## StashBooru 1.50.1: List position restores before paint — 2026-12-12
+
+- Baseline: 1.50.0.
+- Cause: Back to Images/Videos/All painted the list at the top, then
+  `useListScrollRestoration` applied the saved offset 100–500 ms later (it
+  waited for grid card widths, which `useContainerDimensions` only measured
+  after a 50 ms debounced observer). A wheel/touch in that window cancelled
+  the restore.
+- Fix: `useContainerDimensions` measures in a layout effect before the first
+  paint; the restore runs in a layout effect and re-applies the offset from a
+  ResizeObserver (also before paint) for up to 1 s, ending on the first
+  wheel/touch/key/pointer input.
+- Measured (local 400-image library): desktop and mobile go from post
+  straight to the saved offset; a wheel 60 ms after Back scrolls on from it.
+- Checks: `tsc`, Biome; browser `first-library` (desktop and mobile) now
+  asserts every painted list frame after Back is at the saved offset (fails
+  on 1.47.0: `0,0,0,0,0,0,0,1209`).
+## StashBooru 1.50.0: Nitter and X login cookies sources — 2026-12-13
+
+- Baseline: 1.49.0. Two experimental Booru source engines, each offered in
+  Source settings only behind its own Experimental switch (UI keys
+  `nitterSourceEnabled`, `xCookiesEnabled`; saved sources keep working).
+- `nitter` (`pkg/booru/nitter.go`): RSS of a user-chosen Nitter server
+  (`/<handle>/media/rss`, `/search/rss` + `filter:media`), `Min-Id` cursor,
+  `/pic/` (plain, `orig/`, base64 `enc/`) rewritten to `twimg.com`; video
+  posts carry a thumbnail and point to `id:123`. Public Nitter servers were
+  offline on 2026-12-12 (nitter.net offline, xcancel.com HTTP 451).
+- `xweb` (`pkg/booru/xweb.go`, `xweb_transaction.go`): X web GraphQL
+  (UserByScreenName, UserMedia, SearchTimeline) with the user's `auth_token`
+  and `ct0` cookies and an `x-client-transaction-id` built from signed-in
+  `x.com/home` + `ondemand.s` (after XClientTransaction, MIT). Untested
+  against real X; account-lock risk is shown as a warning.
+- Single posts in the X, Nitter and cookie sources fall back to FxTwitter
+  (`api.fxtwitter.com/i/status/<id>`) after X's embed data.
+- Checks: `nitter_test.go`, `xweb_test.go`, `TestTwitterSinglePostWithoutToken`.
+
+## StashBooru 1.49.0: Post titles and dates in the Booru browser — 2026-12-12
+
+- Baseline: 1.48.0. Cards and the inspector header show `title` (2-line
+  clamp on cards) and the upload time in the viewer's zone.
+- Server: `Post` JSON gains `postedAt` (RFC 3339 UTC, or `YYYY-MM-DD` when
+  the site gives a day only) from the raw `createdAt`, via `PostedAt` in
+  `pkg/booru/postdate.go`; zone-less times (Pawchive, Kemono, Paheal) are
+  UTC. Raw `createdAt` is unchanged for media dates and filenames.
+- Paheal: its XML gives `date`, now read into `createdAt`.
+- Gelbooru 0.2 JSON (Safebooru, Rule34) has no upload time, only `change`
+  (last edit, Unix seconds): kept in `changedAt`, sent as `updatedAt` and
+  shown as "Updated …"; never used as a media date.
+- Sources with an upload time: Danbooru, e621/e926, Gelbooru, Yande.re,
+  Konachan, Derpibooru, Paheal, Pixiv, Pawchive, Kemono, X.
+- Checks: `TestPostedAt`, `TestPostJSONDates`, `TestParsePostDateFields`;
+  `tests/booruPostDate.test.ts`; browser `booru-browser.mjs` (dated cards).
+
+## StashBooru 1.48.0: RAR archives in the Booru browser — 2026-12-12
+
+- Baseline: 1.47.0. RAR/CBR join ZIP/CBZ/7z on the same path: server media
+  keys, size limit, inflation semaphore, signature-checked image/video
+  responses, per-entry downloads. Nothing is extracted to disk.
+- Reader: `github.com/nwaples/rardecode/v2` v2.4.6 (pure Go, BSD-2-Clause,
+  RAR 1.5–5, solid). No `unrar` executable (its licence forbids reuse in
+  compressors and it is not installed with Stash).
+- Bounds: RAR signature required; 512 entries; entries with unknown size
+  refuse the archive; total declared unpacked size of all members capped at
+  4× the file limit, because reaching a later member of a solid archive
+  decodes the earlier ones; solid dictionary capped at 64 MiB (non-solid
+  windows are already limited to the member size). Encrypted members,
+  directories, links and unsafe names are skipped; encrypted headers and
+  split volumes fail. Listings are cached by SHA-256 (8 entries) since every
+  archive request lists the archive.
+- Sniffing: `Rar!\x1a\x07\x00` / `Rar!\x1a\x07\x01\x00` only with
+  `AllowZIP`; Dropbox single-file shares still refuse archives.
+- Checks: `TestBooruRar*` with RAR5 fixtures made by RAR 7.00 (plain with a
+  symlink, solid, encrypted, encrypted headers, split volume, expansion
+  bomb), `TestRarRemoteMediaRequiresArchiveOptIn`,
+  `TestArchiveSourceKeepsZIPCBZ7zAndRAR`.
+
+## StashBooru 1.47.0: rearrange the Image details panel — 2026-12-12
+
+- Baseline: 1.46.1.
+- UI: `DetailsGroup` (ImageDetailsCustomize.tsx) renders parts in the user's
+  order; groups `header` (title, summary, rating row), `details` (Booru parts
+  via `useBooruSections`, galleries … More like this, File info) and `file`
+  (file info rows). Move arrows skip parts with nothing to show; drag works
+  within a group. Order in localStorage `stashbooru.imageDetails.order`;
+  `arrangeDetails` (detailsOrder.ts) places parts the user never moved after
+  their default neighbour. Reset to default position clears it.
+- Checks: `tests/imageDetailsOrder.test.ts`; browser `image-details-panel`.
+
+## StashBooru 1.46.1: Hide Trash when the trash is off — 2026-12-12
+
+- Baseline: 1.46.1. Follow-up to PR 468.
+- Navbar: the Trash icon is no longer rendered while `trash.enabled` is
+  false (it was greyed out). Leftovers stay reachable from Settings › Tasks
+  › Trash ("Open the trash").
+- Settings: saving with the trash switched off while items remain opens a
+  confirm dialog; "Empty trash & disable" posts `empty`, then runs the
+  normal save (settings and any cache size change). A failed empty leaves
+  the trash on (`useTrash().act` now resolves to false on failure). An
+  empty trash turns off without asking.
+- Checks: `tsc`, Biome; browser `trash` (desktop: cancel, then empty &
+  disable, icon gone after reload, back on without a prompt).
+## StashBooru 1.46.0: Upscaling on/off switch — 2026-12-12
+
+- Baseline: 1.45.0. Design reviewed by two advisors (UX; jobs and data safety).
+- Switch: UI config key `upscalingEnabled` (absent = off, server and UI).
+  At startup the server saves `true` once when the key is absent and the
+  library already used upscaling (saved `media-upscaling.json`,
+  `STASH_WAIFU2X`/`STASH_SEEDVR2_CLI` in the environment, or restore records).
+- Server: while off, `POST /image/upscale` and `upscale-restore` action
+  `replace` answer 403. Restore, recover, configure, cancel and the upscaler
+  config stay open; running jobs finish; nothing is purged; startup
+  recovery and the restore-cache budget are unchanged.
+- UI: off hides Image operations "Upscale image…", the Images and Media
+  bulk actions, and the worker paths (values kept; old `#media-upscaling`
+  links still land on the section). "Original backups" row opens the
+  dialog in restore-only mode whenever restore records exist.
+- Checks: `TestUpscalingSwitchGatesNewUpscalesOnly`,
+  `TestUpscalingPreviouslyUsed`; `tsc`, Biome; browser
+  `settings-maintenance` (switch hides paths, old links) and
+  `image-details-panel` (menu item and 403), desktop+mobile.
+## StashBooru 1.45.0: linked cache limits — 2026-12-12
+
+- Baseline: 1.44.1. Ports the cache-limit part of the stale release PR 466
+  (its settings moves landed in 1.40.0 via PR 465); conversion trials left out.
+- Server: with the main size off, POST /image/cache-budget saves each row as
+  that cache's own limit (`ownLimitUpdates`, `saveOwnCacheLimits`; an empty
+  Trash row is no limit, Trash in whole GiB).
+- UI: Trash and the converter/upscaler restore limits show and save their
+  Cache sizes row while the main size is on (`BudgetCacheSizeField`); off,
+  they keep their own limit with the link to Cache sizes. Trash save errors
+  now point to Settings › Tasks › Trash.
+- Checks: `TestPlanCacheBudget`, `TestOwnLimitUpdates`; `pnpm run validate`;
+  browser `settings-maintenance`, `conversion-review`, desktop+mobile.
+
 ## StashBooru 1.44.1: Faster lists — 2026-12-12
 
 - Baseline: 1.44.0. Owner asked for an upstream vs StashBooru benchmark, then

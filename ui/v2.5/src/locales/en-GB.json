@@ -267,7 +267,9 @@
         "plugin_tasks": "Plugin tasks",
         "following": "Following",
         "more_like_this": "More like this",
+        "nitter_source": "Nitter source",
         "stacking": "Stacking",
+        "x_login_cookies_source": "X login cookies source",
         "video_overlap_containment": "Video overlap / containment",
         "media_uploads": "Media uploads",
         "opt_in_thumbnail_compression": "Opt-in thumbnail compression",
@@ -671,18 +673,18 @@
         "trash": "Trash",
         "upscale_restore": "Upscaling restore copies"
       },
-      "description": "Set one main cache size to share between the caches below. Give a cache its own size, or leave it on Automatic to split what is left equally between the automatic ones. Leave the main size empty to keep each cache's own limit.",
+      "description": "Set one main cache size to share between the caches below. Give a cache its own size, or leave it on Automatic to split what is left equally between the automatic ones. With the main size empty, each row is that cache's own limit, the same one its menu shows.",
       "heading": "Cache sizes",
       "ignored": "The saved cache sizes do not fit, so each cache uses its own limit: {error}",
       "limit": "Limit now",
-      "managed": "Set by the main cache size ({limit}) in {link}.",
+      "managed": "Part of the main cache size: the same value as this cache's row in {link}. Leave it empty to share what is left (now {limit}).",
       "off": "Off: each cache uses its own limit",
       "own": "Or share one main size between caches in {link}.",
       "size": "Size (GiB)",
       "size_for": "Size of {name} in GiB",
-      "sizes_help": "A size of 0 keeps nothing in that cache. Saving with a smaller limit removes the oldest items from caches that are over it.",
+      "sizes_help": "A size of 0 keeps nothing in that cache; with the main size off, an empty Trash row means no limit and the trash size is set in whole GiB. Saving with a smaller limit removes the oldest items from caches that are over it.",
       "total": "Main cache size (GiB)",
-      "total_help": "The sizes you set must fit inside it, with room left for every cache on Automatic.",
+      "total_help": "The sizes you set must fit inside it, with room left for every cache on Automatic. Turning it on starts from each cache's own limit; clear a row to put that cache on Automatic.",
       "trim_confirm": "These caches are over their new limits. Their oldest items will be removed permanently:\n{list}\n\nSave anyway?",
       "trim_item": "{name}: {usage} GiB used, limit {limit} GiB",
       "unlimited": "No limit",
@@ -693,6 +695,9 @@
       "delete_confirm": "Permanently delete this item from the trash? It cannot be restored afterwards.",
       "delete_forever": "Delete forever",
       "description": "Deleted Images and Videos, with their Tags, Characters, Artists, Copyrights, Galleries and other details (and a Video's markers, play history and cover), are kept here so you can restore them. Anything larger than the size limit is deleted without a copy. Folder: {folder}",
+      "disable_confirm": "{count, plural, one {# item is} other {# items are}} still in the trash. Turning the trash off deletes {count, plural, one {it} other {them}} permanently; {count, plural, one {it} other {they}} cannot be restored afterwards.",
+      "disable_confirm_action": "Empty trash & disable",
+      "disable_confirm_title": "Turn off the trash?",
       "empty": "Empty trash",
       "empty_confirm": "Permanently delete everything in the trash? It cannot be restored afterwards.",
       "enabled": "Keep deleted Images and Videos in the trash",
@@ -1293,6 +1298,13 @@
       "enable_help": "Show Analyze with PixAI in Image tagging and offer PixAI in bulk tagging. Installing the model turns this on.",
       "refresh": "Refresh PixAI status"
     },
+    "upscaling_experimental": {
+      "enable": "Enable upscaling",
+      "enable_help": "Shows the upscale actions on Images and in the Images and Media lists (waifu2x, SeedVR2). Turning this off hides them and the worker paths below; upscaled copies, original backups and saved paths are kept.",
+      "restore": "{count, plural, one {# original backup} other {# original backups}}",
+      "restore_help": "Originals kept by earlier upscales that replaced the current image. Restoring them works even while upscaling is off.",
+      "restore_action": "Restore originals…"
+    },
     "mask_restoration_experimental": {
       "title": "Mask restoration",
       "description": "Paint over part of a still Image and generate new pixels there, saved as a new PNG beside the original. Off by default while experimental.",
@@ -1730,15 +1742,19 @@
     "resize": "Resize details panel",
     "customize": {
       "button": "Customize details",
-      "help": "Remove (×) or bring back (eye) any part of the details. Drag the panel's edge to resize it.",
+      "help": "Remove (×) or bring back (eye) any part of the details. Move parts with the arrows or by dragging them. Drag the panel's edge to resize it.",
       "remove": "Remove {item}",
       "restore": "Bring back {item}",
       "reset": "{count, plural, =0 {Nothing removed} one {Bring back # removed item} other {Bring back # removed items}}",
+      "reset_order": "Reset to default position",
+      "move_up": "Move {item} up",
+      "move_down": "Move {item} down",
       "done": "Done",
       "items": {
         "summary": "Date and file summary",
         "toolbar": "Rating and actions",
-        "sources": "Association sources"
+        "sources": "Association sources",
+        "file_info": "File info"
       }
     },
     "filename_tokens": {
@@ -2303,8 +2319,7 @@
     "duplicates": "Duplicates",
     "duplicates_title": "Review similar images",
     "trash": "Trash",
-    "trash_title": "Trash: restore deleted media",
-    "trash_disabled_title": "Trash is off. Turn it on in Settings > Tasks > Trash."
+    "trash_title": "Trash: restore deleted media"
   },
   "trash_page": {
     "delete_selected": "Delete {count} forever",
@@ -2317,6 +2332,24 @@
   },
   "booru_browser": {
     "source_engine_twitter": "X (Twitter) API v2 (experimental)",
+    "source_engine_nitter": "Nitter server (experimental)",
+    "nitter_help": "Enter the address of a Nitter server you run or trust, with RSS turned on. Public Nitter servers shut down in 2026, and a Nitter server needs its own X accounts to work. Pictures load from X's image servers, and single posts from X's public embed data or FxTwitter.",
+    "source_engine_xweb": "X with your login cookies (experimental)",
+    "xweb_warning": "Untested: this has not been tried against real X yet, only against sample data, so it may not work at all. Unofficial: this signs in to X as you, the way X's own web app does. X may lock or suspend an account it catches doing this, so use a spare account. It stops working whenever X changes its web app, until StashBooru is updated. Anyone with these cookies controls the account; StashBooru stores them like other API keys and sends them only to x.com.",
+    "xweb_key_label": "X login cookies: auth_token=…; ct0=…",
+    "xweb_key_help": "In a browser signed in to X, open the developer tools, find the x.com cookies, and copy the auth_token and ct0 values. Site URL must be https://x.com.",
+    "xweb_experimental": {
+      "title": "X login cookies source",
+      "description": "Browse X accounts and searches for free using your own X login cookies. Untested against real X, unofficial and off by default: X may lock or suspend the account, so use a spare one, and it may break whenever X changes its web app.",
+      "enable": "Offer X login cookies in Booru source settings",
+      "enable_help": "Adds an X login cookies option to the API engine list. Use a spare X account: X can lock or suspend accounts it sees using this, and it breaks whenever X changes its web app. While off, sources you already saved keep working."
+    },
+    "nitter_experimental": {
+      "title": "Nitter source",
+      "description": "Browse X accounts and searches through a Nitter server instead of the paid X API. Off by default while experimental.",
+      "enable": "Offer Nitter in Booru source settings",
+      "enable_help": "Adds a Nitter server option to the API engine list when you add or edit a source. You need your own Nitter server with RSS turned on: public ones shut down in 2026. While off, Nitter sources you already saved keep working."
+    },
     "tag_lists_optional": "Most sources need no list. Danbooru, e621, Yande.re and Konachan send tag categories with each post. Rule34 and Gelbooru download a public community list automatically the first time you search them, and Gelbooru also asks its tag API once its API key and user ID are saved. Install a CSV here only for other sites or for offline autocomplete.",
     "category_list_loading": "Tag categories for {site} are being downloaded automatically from a public community list. Search again in a moment to see them; no CSV upload is needed.",
     "media_gap": "… {count, plural, one {# more file} other {# more files}}",

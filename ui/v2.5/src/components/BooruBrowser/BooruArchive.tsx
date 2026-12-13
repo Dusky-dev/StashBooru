@@ -70,7 +70,12 @@ export function BooruArchive({
     void fetch(archiveURL(key), { signal: controller.signal })
       .then(readBooruResponse<ArchiveListing>)
       .then((value) => {
-        if (!controller.signal.aborted) setListing(value);
+        // An empty list can arrive as null; treat it as no media files.
+        if (!controller.signal.aborted)
+          setListing({
+            files: value?.files ?? [],
+            skipped: value?.skipped ?? 0,
+          });
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted)
@@ -143,7 +148,7 @@ export function BooruArchive({
               {listing.files.slice(0, visibleCount).map((file) => {
                 const src = archiveURL(key, file.index);
                 const broken = failed.includes(file.index);
-                const video = ["mp4", "webm"].includes(file.format);
+                const video = ["mp4", "webm", "mov"].includes(file.format);
                 const fileTarget = `${target}:file:${file.index}`;
                 return (
                   <section

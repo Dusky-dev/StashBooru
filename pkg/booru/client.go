@@ -53,6 +53,10 @@ type Post struct {
 	Position          int    `json:"position,omitempty"`
 	Score             int64  `json:"score,omitempty"`
 	CreatedAt         string `json:"createdAt,omitempty"`
+	// ChangedAt is a Gelbooru 0.2 "change" time (Unix seconds), the only
+	// date Safebooru and Rule34 JSON give. It is the last edit, not the
+	// upload, so it is shown as "Updated" and never used as a media date.
+	ChangedAt         string `json:"changedAt,omitempty"`
 	Favorite          bool   `json:"favorite,omitempty"`
 	MediaNotice       string `json:"mediaNotice,omitempty"`
 	LinkedFolderCount int    `json:"linkedFolderCount,omitempty"`
@@ -111,6 +115,7 @@ type Client struct {
 	rule34CategoryMu    sync.Mutex
 	rule34CategoryCache map[string]rule34CategoryEntry
 	twitter             twitterCursors
+	xweb                xwebState
 }
 
 func NewClient() *Client {
@@ -229,6 +234,12 @@ func (c *Client) SearchFiltered(ctx context.Context, source Source, query string
 	if source.isRule34() && (source.APIKey == "" || source.UserID == "") {
 		return Result{}, &Error{Code: "authentication", Message: "Rule34.xxx requires an API key and user ID. Sign in at rule34.xxx, open Account > Options > API Access Credentials, generate a key if needed, then save both values in Booru Settings > Sources."}
 	}
+	if source.Engine == "xweb" {
+		return c.searchXWeb(ctx, source, query, page, limit, options)
+	}
+	if source.Engine == "nitter" {
+		return c.searchNitter(ctx, source, query, page, limit, options)
+	}
 	if source.Engine == "twitter" {
 		return c.searchTwitter(ctx, source, query, page, limit, options)
 	}
@@ -292,6 +303,13 @@ func (c *Client) fetchHTMLPrefix(ctx context.Context, source Source, req *http.R
 }
 
 func (c *Client) fetchProviderBody(ctx context.Context, source Source, req *http.Request, maxBytes int, allowPrefix bool) ([]byte, error) {
+	data, _, err := c.fetchProviderResponse(ctx, source, req, maxBytes, allowPrefix)
+	return data, err
+}
+
+// fetchProviderResponse is fetchProviderBody that also returns the response
+// headers, for providers that page with a header (Nitter's Min-Id).
+func (c *Client) fetchProviderResponse(ctx context.Context, source Source, req *http.Request, maxBytes int, allowPrefix bool) ([]byte, http.Header, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	// Throttle by the actual request host. Rule34 API requests use a separate
@@ -303,23 +321,23 @@ func (c *Client) fetchProviderBody(ctx context.Context, source Source, req *http
 	case gate.busy <- struct{}{}:
 		defer func() { <-gate.busy }()
 	case <-ctx.Done():
-		return nil, requestError(ctx)
+		return nil, nil, requestError(ctx)
 	}
 	if remaining := time.Until(gate.retryUntil); remaining > 0 {
-		return nil, &Error{Code: "rate-limited", Message: "Provider requested a pause before retrying.", RetryAfter: int(remaining.Seconds()) + 1}
+		return nil, nil, &Error{Code: "rate-limited", Message: "Provider requested a pause before retrying.", RetryAfter: int(remaining.Seconds()) + 1}
 	}
 	timer := time.NewTimer(time.Until(gate.last.Add(c.interval)))
 	defer timer.Stop()
 	select {
 	case <-timer.C:
 	case <-ctx.Done():
-		return nil, requestError(ctx)
+		return nil, nil, requestError(ctx)
 	}
 	select {
 	case c.global <- struct{}{}:
 		defer func() { <-c.global }()
 	case <-ctx.Done():
-		return nil, requestError(ctx)
+		return nil, nil, requestError(ctx)
 	}
 	gate.last = time.Now()
 	req = req.Clone(ctx)
@@ -331,7 +349,7 @@ func (c *Client) fetchProviderBody(ctx context.Context, source Source, req *http
 	response, err := client.Do(req)
 	if err != nil {
 		// Do not return url.Error: its URL may contain API credentials.
-		return nil, requestError(ctx)
+		return nil, nil, requestError(ctx)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
@@ -352,6 +370,7 @@ func (c *Client) fetchProviderBody(ctx context.Context, source Source, req *http
 			}
 			gate.retryUntil = time.Now().Add(time.Duration(failure.RetryAfter) * time.Second)
 		}
+		failure.status = response.StatusCode
 		if source.Engine == "twitter" {
 			// X explains refusals (credits, enrolment, IP allowlist) only in
 			// its problem body; keep that for the source's error message.
@@ -363,14 +382,14 @@ func (c *Client) fetchProviderBody(ctx context.Context, source Source, req *http
 				gate.retryUntil = time.Now().Add(time.Duration(failure.RetryAfter) * time.Second)
 			}
 		}
-		return nil, failure
+		return nil, nil, failure
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, int64(maxBytes)+1))
 	if err != nil || (len(data) > maxBytes && !allowPrefix) {
-		return nil, &Error{Code: "invalid-response", Message: "Provider response could not be read or exceeded its size limit."}
+		return nil, nil, &Error{Code: "invalid-response", Message: "Provider response could not be read or exceeded its size limit."}
 	}
 	if len(data) > maxBytes {
-		return data[:maxBytes], nil
+		return data[:maxBytes], response.Header, nil
 	}
-	return data, nil
+	return data, response.Header, nil
 }

@@ -82,10 +82,19 @@ export interface IUIConfig {
   followingEnabled?: boolean;
   // Experimental More like this in Image details (off by default).
   moreLikeThis?: "off" | "button" | "auto";
+  // Experimental Nitter source engine in Booru source settings (off by
+  // default); saved Nitter sources keep working while off.
+  nitterSourceEnabled?: boolean;
+  // Experimental X login cookies source engine (off by default); saved
+  // sources keep working while off.
+  xCookiesEnabled?: boolean;
   // Experimental Stacking tab on the Duplicates page (off by default).
   stackingEnabled?: boolean;
   // Experimental PixAI tagging buttons and bulk option (off by default).
   pixaiEnabled?: boolean;
+  // Experimental upscaling actions (off for new libraries; the server saves
+  // true once for libraries that already used upscaling).
+  upscalingEnabled?: boolean;
   // Experimental Mask restoration in Image operations (off by default).
   maskRestorationEnabled?: boolean;
   // Experimental server-side compression (saved through ConfigureUI).

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useHistory, useLocation } from "react-router-dom";
 import type { ListFilterModel } from "src/models/list-filter/filter";
 import type { View } from "./views";
@@ -63,8 +63,11 @@ export function useListScrollRestoration({
     }
   }, [active, action, key, location, pathname, search]);
 
+  // Restore in a layout effect so the browser paints the list at its saved
+  // position the first time. A passive effect painted the top of the list and
+  // then jumped, and a scroll in between cancelled the restore.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a list revealed by Back keeps its key, query and readiness; the new location restarts the restore.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active || !ready) return;
     const element = list.current;
     const saved = pending.current;
@@ -80,29 +83,29 @@ export function useListScrollRestoration({
     }
     if (element && saved && saved.query === query) {
       const top = saved.top;
-      let quietTimer: number | undefined;
-      function restore() {
+      function apply() {
+        if (pending.current !== saved || !isCurrentEntry()) return;
+        if (Math.abs(window.scrollY - top) >= 1) window.scrollTo(0, top);
+      }
+      function finish() {
         stopWatching?.();
         if (pending.current !== saved || !isCurrentEntry()) return;
         pending.current = undefined;
-        window.scrollTo(0, top);
         remember();
       }
-      function afterLayout() {
-        window.clearTimeout(quietTimer);
-        // Grid measures its responsive card widths after mounting. Wait for
-        // those layout changes before applying the saved offset.
-        quietTimer = window.setTimeout(restore, 100);
-      }
-      const observer = new ResizeObserver(afterLayout);
-      const deadline = window.setTimeout(restore, 500);
+      // Late layout (a sidebar opening, a short page growing) can still move
+      // the list. Resize observers run before paint, so reapplying the offset
+      // there corrects it without a visible jump. The user's own scrolling
+      // ends this early (see onInteraction).
+      const observer = new ResizeObserver(apply);
+      const deadline = window.setTimeout(finish, 1000);
       stopWatching = () => {
         observer.disconnect();
-        window.clearTimeout(quietTimer);
         window.clearTimeout(deadline);
       };
       observer.observe(element);
-      afterLayout();
+      observer.observe(document.body);
+      apply();
     }
     function onInteraction() {
       if (!isCurrentEntry()) return;
@@ -118,12 +121,16 @@ export function useListScrollRestoration({
     window.addEventListener("click", onInteraction, true);
     window.addEventListener("wheel", onInteraction, { passive: true });
     window.addEventListener("touchstart", onInteraction, { passive: true });
+    window.addEventListener("keydown", onInteraction, true);
+    window.addEventListener("pointerdown", onInteraction, true);
     return () => {
       stopWatching?.();
       window.removeEventListener("scroll", remember);
       window.removeEventListener("click", onInteraction, true);
       window.removeEventListener("wheel", onInteraction);
       window.removeEventListener("touchstart", onInteraction);
+      window.removeEventListener("keydown", onInteraction, true);
+      window.removeEventListener("pointerdown", onInteraction, true);
     };
   }, [active, history, key, location, pathname, query, ready, view]);
 

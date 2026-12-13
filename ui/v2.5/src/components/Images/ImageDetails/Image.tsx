@@ -21,7 +21,6 @@ import {
 import { ErrorMessage } from "src/components/Shared/ErrorMessage";
 import { LoadingIndicator } from "src/components/Shared/LoadingIndicator";
 import { Icon } from "src/components/Shared/Icon";
-import { BooruTagSidebar } from "src/components/Shared/BooruTagSidebar";
 import { FileSize } from "src/components/Shared/FileSize";
 import { useToast } from "src/hooks/Toast";
 import * as Mousetrap from "mousetrap";
@@ -35,6 +34,7 @@ import {
   useImageDetailsLayout,
 } from "./ImageDetailsDivider";
 import {
+  DetailsGroup,
   DetailsItem,
   ImageDetailsCustomizeBar,
   ImageDetailsCustomizeProvider,
@@ -61,7 +61,10 @@ import { goBackOrReplace } from "src/utils/history";
 import { FormattedDate } from "src/components/Shared/Date";
 import { GenerateDialog } from "src/components/Dialogs/GenerateDialog";
 import { MediaConversionDialog } from "src/components/Shared/MediaConversionDialog";
-import { useMaskRestorationEnabled } from "src/components/Tagging/experimentalTagging";
+import {
+  useMaskRestorationEnabled,
+  useUpscalingEnabled,
+} from "src/components/Tagging/experimentalTagging";
 import { ImageRestorationDialog } from "src/components/Shared/ImageRestorationDialog";
 import { MediaUpscalingDialog } from "src/components/Shared/MediaUpscalingDialog";
 
@@ -107,6 +110,7 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
   const [isUpscalerOpen, setIsUpscalerOpen] = useState(false);
   const [isRestorationOpen, setIsRestorationOpen] = useState(false);
   const maskRestorationEnabled = useMaskRestorationEnabled();
+  const upscalingEnabled = useUpscalingEnabled();
   const [isKnowledgeTagDialogOpen, setIsKnowledgeTagDialogOpen] =
     useState(false);
   const [failedShadowURL, setFailedShadowURL] = useState("");
@@ -260,13 +264,15 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
           >
             <FormattedMessage id="media_tagging.action_image" />
           </Dropdown.Item>
-          <Dropdown.Item
-            key="upscale-image"
-            className="bg-secondary text-white"
-            onClick={() => setIsUpscalerOpen(true)}
-          >
-            Upscale image…
-          </Dropdown.Item>
+          {upscalingEnabled && (
+            <Dropdown.Item
+              key="upscale-image"
+              className="bg-secondary text-white"
+              onClick={() => setIsUpscalerOpen(true)}
+            >
+              Upscale image…
+            </Dropdown.Item>
+          )}
           {maskRestorationEnabled && (
             <Dropdown.Item
               key="restore-image"
@@ -347,16 +353,11 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
               <ImageDetailsCustomizeBar
                 hiddenCount={customize.hidden.size}
                 onReset={customize.reset}
+                moved={customize.moved}
+                onResetOrder={customize.resetOrder}
                 onDone={() => setCustomizing(false)}
               />
             )}
-            <BooruTagSidebar
-              tags={image.effective_associations.tags}
-              artists={image.effective_associations.artists}
-              characters={image.effective_associations.performers}
-              copyrights={image.effective_associations.copyrights}
-              provenance={image.effective_associations.provenance}
-            />
             <ImageDetailPanel
               image={image}
               isVisible={
@@ -474,7 +475,7 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
         {maybeRenderDeleteDialog()}
         {maybeRenderSceneGenerateDialog()}
         {maybeRenderKnowledgeTagDialog()}
-        {isUpscalerOpen && (
+        {upscalingEnabled && isUpscalerOpen && (
           <MediaUpscalingDialog
             selectedIds={[image.id]}
             onHide={() => {
@@ -506,105 +507,131 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
           className={`image-tabs${customize.editing ? " image-details-customizing" : ""}`}
           ref={detailsPanel}
         >
-          <div>
-            {showImageHeading && (
-              <DetailsItem
-                id="heading"
-                label={intl.formatMessage({ id: "title" })}
-              >
-                <div className="image-header-container">
-                  <h3 className="image-header">
-                    <TruncatedText lineCount={2} text={displayTitle ?? ""} />
-                  </h3>
-                </div>
-              </DetailsItem>
-            )}
-
-            <DetailsItem
-              id="subheader"
-              label={intl.formatMessage({
-                id: "image_details.customize.items.summary",
-              })}
-            >
-              <div className="image-subheader">
-                <span className="date" data-value={image.date}>
-                  {!!image.date && <FormattedDate value={image.date} />}
-                </span>
-                <span className="image-subheader-media">
-                  {resolution || showFrameRate ? (
-                    <span className="resolution" data-value={resolution}>
-                      {showFrameRate && (
-                        <>
-                          <span className="frame-rate" data-value={frameRate}>
-                            <FormattedMessage
-                              id="frames_per_second"
-                              values={{ value: intl.formatNumber(frameRate!) }}
-                            />
+          <DetailsGroup
+            id="header"
+            items={[
+              {
+                id: "heading",
+                node: showImageHeading && (
+                  <DetailsItem
+                    id="heading"
+                    label={intl.formatMessage({ id: "title" })}
+                  >
+                    <div className="image-header-container">
+                      <h3 className="image-header">
+                        <TruncatedText
+                          lineCount={2}
+                          text={displayTitle ?? ""}
+                        />
+                      </h3>
+                    </div>
+                  </DetailsItem>
+                ),
+              },
+              {
+                id: "subheader",
+                node: (
+                  <DetailsItem
+                    id="subheader"
+                    label={intl.formatMessage({
+                      id: "image_details.customize.items.summary",
+                    })}
+                  >
+                    <div className="image-subheader">
+                      <span className="date" data-value={image.date}>
+                        {!!image.date && <FormattedDate value={image.date} />}
+                      </span>
+                      <span className="image-subheader-media">
+                        {resolution || showFrameRate ? (
+                          <span className="resolution" data-value={resolution}>
+                            {showFrameRate && (
+                              <>
+                                <span
+                                  className="frame-rate"
+                                  data-value={frameRate}
+                                >
+                                  <FormattedMessage
+                                    id="frames_per_second"
+                                    values={{
+                                      value: intl.formatNumber(frameRate!),
+                                    }}
+                                  />
+                                </span>
+                                {resolution && (
+                                  <span className="divider"> | </span>
+                                )}
+                              </>
+                            )}
+                            {resolution}
+                            {dimensions ? ` (${dimensions})` : ""}
                           </span>
-                          {resolution && <span className="divider"> | </span>}
-                        </>
-                      )}
-                      {resolution}
-                      {dimensions ? ` (${dimensions})` : ""}
-                    </span>
-                  ) : null}
-                  {file ? (
-                    <span className="image-file-summary">
-                      <FileSize size={file.size} />
-                      {fileFormat ? (
-                        <span className="image-file-format">{fileFormat}</span>
-                      ) : null}
-                      {isAnimated ? (
-                        <span
-                          className="image-file-animated"
-                          title="Animated"
-                          aria-label="Animated"
-                        >
-                          <Icon icon={faFilm} />
+                        ) : null}
+                        {file ? (
+                          <span className="image-file-summary">
+                            <FileSize size={file.size} />
+                            {fileFormat ? (
+                              <span className="image-file-format">
+                                {fileFormat}
+                              </span>
+                            ) : null}
+                            {isAnimated ? (
+                              <span
+                                className="image-file-animated"
+                                title="Animated"
+                                aria-label="Animated"
+                              >
+                                <Icon icon={faFilm} />
+                              </span>
+                            ) : null}
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                  </DetailsItem>
+                ),
+              },
+              {
+                id: "toolbar",
+                node: (
+                  <DetailsItem
+                    id="toolbar"
+                    label={intl.formatMessage({
+                      id: "image_details.customize.items.toolbar",
+                    })}
+                  >
+                    <div className="image-toolbar">
+                      <span className="image-toolbar-group">
+                        <RatingSystem
+                          value={image.rating100}
+                          onSetRating={setRating}
+                          clickToRate
+                          withoutContext
+                        />
+                      </span>
+                      <span className="image-toolbar-group">
+                        <span>
+                          <OCounterButton
+                            value={image.o_counter || 0}
+                            onIncrement={onIncrementClick}
+                            onDecrement={onDecrementClick}
+                            onReset={onResetClick}
+                          />
                         </span>
-                      ) : null}
-                    </span>
-                  ) : null}
-                </span>
-              </div>
-            </DetailsItem>
-          </div>
-
-          <DetailsItem
-            id="toolbar"
-            label={intl.formatMessage({
-              id: "image_details.customize.items.toolbar",
-            })}
-          >
-            <div className="image-toolbar">
-              <span className="image-toolbar-group">
-                <RatingSystem
-                  value={image.rating100}
-                  onSetRating={setRating}
-                  clickToRate
-                  withoutContext
-                />
-              </span>
-              <span className="image-toolbar-group">
-                <span>
-                  <OCounterButton
-                    value={image.o_counter || 0}
-                    onIncrement={onIncrementClick}
-                    onDecrement={onDecrementClick}
-                    onReset={onResetClick}
-                  />
-                </span>
-                <span>
-                  <OrganizedButton
-                    loading={organizedLoading}
-                    organized={image.organized}
-                    onClick={onOrganizedClick}
-                  />
-                </span>
-                <span>{renderOperations()}</span>
-              </span>
-            </div>
-          </DetailsItem>
+                        <span>
+                          <OrganizedButton
+                            loading={organizedLoading}
+                            organized={image.organized}
+                            onClick={onOrganizedClick}
+                          />
+                        </span>
+                        <span>{renderOperations()}</span>
+                      </span>
+                    </div>
+                  </DetailsItem>
+                ),
+              },
+            ]}
+          />
           {renderTabs()}
         </div>
         <ImageDetailsDivider

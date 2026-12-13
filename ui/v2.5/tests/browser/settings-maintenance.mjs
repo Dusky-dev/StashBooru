@@ -109,13 +109,29 @@ async function showUpscaling(page) {
   const turnOn = page
     .locator(".tab-pane.active")
     .getByRole("button", { name: "Turn on Advanced mode", exact: true });
-  const scale = page.locator("#upscaling-default-scale");
+  const enabled = page.locator("#experimental-upscaling-enabled");
   await Promise.race([
     turnOn.waitFor().catch(() => {}),
-    scale.waitFor().catch(() => {}),
+    enabled.waitFor().catch(() => {}),
   ]);
   if (await turnOn.isVisible()) await turnOn.click();
-  await scale.waitFor();
+  await enableUpscaling(page);
+}
+// A new library has upscaling off: only the switch shows, and turning it on
+// brings back the worker paths and defaults.
+async function enableUpscaling(page) {
+  const enabled = page.locator("#experimental-upscaling-enabled");
+  await enabled.waitFor();
+  if (!(await enabled.isChecked())) {
+    assert.equal(await page.locator("#upscaling-default-scale").count(), 0);
+    // Original backups stay restorable while upscaling is off.
+    await page
+      .locator("#experimental-upscaling-restore")
+      .getByText("2 original backups", { exact: true })
+      .waitFor();
+    await enabled.check({ force: true });
+  }
+  await page.locator("#upscaling-default-scale").waitFor();
 }
 // Open Experimental › Upscaling unless it is already open.
 async function openUpscaling(page) {
@@ -123,7 +139,7 @@ async function openUpscaling(page) {
   await group.waitFor({ state: "attached" });
   if (!(await group.evaluate((d) => d.open)))
     await group.locator(":scope > summary").click();
-  await page.locator("#upscaling-default-scale").waitFor();
+  await enableUpscaling(page);
 }
 async function openSettingsGroups(page) {
   const closed = page.locator(
@@ -506,6 +522,12 @@ try {
     const budgetRequests = [];
     const GiB = 1024 ** 3;
     const budgetIDs = ["conversion_restore", "upscale_restore", "trash"];
+    // Each cache's own limit, as its menu sets it (GiB; -1 is no limit).
+    const own = {
+      conversion_restore: 5,
+      upscale_restore: 20,
+      trash: 20,
+    };
     const budgetStatus = (totalGiB, sizes = {}) => {
       const set = Object.values(sizes).filter((v) => v !== null);
       const share =
@@ -519,8 +541,10 @@ try {
           sizeGiB: sizes[id] ?? null,
           usageBytes: id === "trash" ? 3 * GiB : 0,
           limitBytes:
-            totalGiB > 0 ? Math.round((sizes[id] ?? share) * GiB) : 20 * GiB,
-          ownLimitBytes: 20 * GiB,
+            totalGiB > 0
+              ? Math.round((sizes[id] ?? share) * GiB)
+              : own[id] * GiB,
+          ownLimitBytes: own[id] < 0 ? -1 : own[id] * GiB,
         })),
       };
     };
@@ -681,19 +705,35 @@ try {
         if (body) {
           budgetRequests.push(body);
           const set = Object.values(body.sizes).filter((v) => v !== null);
-          if (set.reduce((a, b) => a + b, 0) > body.totalGiB)
+          if (
+            body.totalGiB > 0 &&
+            set.reduce((a, b) => a + b, 0) > body.totalGiB
+          )
             return route.fulfill({
               status: 400,
               body: "main cache too small: the set sizes add up to 12.00 GiB",
             });
-          if (!body.confirm)
+          // With the main size off the rows are own limits.
+          const next =
+            body.totalGiB > 0
+              ? budgetStatus(body.totalGiB, body.sizes)
+              : undefined;
+          const trashLimit = next
+            ? next.caches.find((c) => c.id === "trash").limitBytes
+            : (body.sizes.trash ?? -1) * GiB;
+          if (!body.confirm && trashLimit >= 0 && trashLimit < 3 * GiB)
             return route.fulfill({
               status: 409,
               json: {
-                trims: [{ id: "trash", usageBytes: 3 * GiB, limitBytes: GiB }],
+                trims: [
+                  { id: "trash", usageBytes: 3 * GiB, limitBytes: trashLimit },
+                ],
               },
             });
-          budget = budgetStatus(body.totalGiB, body.sizes);
+          if (!next)
+            for (const [id, v] of Object.entries(body.sizes))
+              if (v !== null || id === "trash") own[id] = v ?? -1;
+          budget = next ?? budgetStatus(0);
         }
         return route.fulfill({ json: budget });
       }
@@ -715,7 +755,11 @@ try {
           ...extra,
         });
         data = {
-          settings: { enabled: true, retentionDays: 30, maxSizeGiB: 20 },
+          settings: {
+            enabled: true,
+            retentionDays: 30,
+            maxSizeGiB: Math.max(0, own.trash),
+          },
           folder: "/cache/stashbooru-trash",
           usage: 4096,
           items: [
@@ -779,6 +823,8 @@ try {
         data = status;
       } else if (/\/(index|download|pixai\/install)$/.test(url.pathname))
         data = { jobID: 71 };
+      else if (url.pathname.endsWith("/upscale-restore"))
+        data = { historyTotal: 2 };
       else if (url.pathname.endsWith("/upscaler-config")) {
         if (failLocal) {
           await route.fulfill({ status: 503, body: "Local setup unavailable" });
@@ -1008,6 +1054,13 @@ try {
         ),
       [["trash", "/settings?tab=tasks#trash"]]
     );
+    const restoreRow = caches.getByLabel(
+      "Size of Conversion restore copies in GiB"
+    );
+    const trashRow = caches.getByLabel("Size of Trash in GiB");
+    // Off: each row is that cache's own limit, as its menu shows it.
+    assert.equal(await restoreRow.inputValue(), "5");
+    assert.equal(await trashRow.inputValue(), "20");
     await caches.locator("#cache-budget-total").fill("10");
     await caches
       .getByLabel("Size of Conversion restore copies in GiB")
@@ -1016,21 +1069,29 @@ try {
     await caches.getByText(/main cache too small/).waitFor();
     await caches
       .getByLabel("Size of Conversion restore copies in GiB")
-      .fill("4");
+      .fill("6");
+    // Turning it on starts from the own limits; clear rows to share.
+    for (const id of ["Upscaling restore copies", "Trash"])
+      await caches.getByLabel(`Size of ${id} in GiB`).fill("");
     let trimPrompt = "";
     page.once("dialog", (dialog) => {
       trimPrompt = dialog.message();
       return dialog.accept();
     });
-    await caches.locator(".cache-budget-save").click();
-    await page.waitForFunction(
-      () => !document.querySelector("#trash-max-size:not([disabled])")
-    );
-    assert.match(trimPrompt, /Trash: 3 GiB used, limit 1 GiB/);
+    await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/image/cache-budget") &&
+          r.request().method() === "POST" &&
+          r.status() === 200
+      ),
+      caches.locator(".cache-budget-save").click(),
+    ]);
+    assert.match(trimPrompt, /Trash: 3 GiB used, limit 2 GiB/);
     assert.deepEqual(budgetRequests.at(-1), {
       totalGiB: 10,
       sizes: {
-        conversion_restore: 4,
+        conversion_restore: 6,
         upscale_restore: null,
         trash: null,
       },
@@ -1044,10 +1105,47 @@ try {
     await page.waitForURL(/tab=tasks#trash$/);
     await page
       .locator("#trash")
-      .getByText(/Set by the main cache size/)
+      .getByText(/Part of the main cache size/)
       .waitFor();
-    // Settings › Tasks › Trash keeps the options and links to the page;
-    // a tighter limit asks before deleting anything.
+    // The trash's size box is its Cache sizes row: saving it keeps the
+    // other sizes, asks before trimming, and the row follows.
+    assert.equal(await page.locator("#trash-max-size").inputValue(), "");
+    await page.locator("#trash-max-size").fill("2.5");
+    page.once("dialog", (dialog) => dialog.accept());
+    await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/image/cache-budget") &&
+          r.request().method() === "POST" &&
+          r.status() === 200
+      ),
+      page.locator("#trash").getByRole("button", { name: "Save" }).click(),
+    ]);
+    assert.deepEqual(budgetRequests.at(-1), {
+      totalGiB: 10,
+      sizes: {
+        conversion_restore: 6,
+        upscale_restore: null,
+        trash: 2.5,
+      },
+      confirm: true,
+    });
+    await chooseSection(page, "system");
+    await page.waitForFunction(
+      () =>
+        document.querySelector(
+          '#cache-sizes [aria-label="Size of Trash in GiB"]'
+        )?.value === "2.5"
+    );
+    // Clearing the main size shows the own limits again (not the shares);
+    // setting it again shows the saved sizes.
+    await caches.locator("#cache-budget-total").fill("");
+    assert.equal(await restoreRow.inputValue(), "5");
+    assert.equal(await trashRow.inputValue(), "20");
+    await caches.locator("#cache-budget-total").fill("10");
+    assert.equal(await restoreRow.inputValue(), "6");
+    assert.equal(await trashRow.inputValue(), "2.5");
+    await chooseSection(page, "tasks");
     const trashOptions = page.locator("#trash");
     await trashOptions.locator(".trash-usage").getByText("4 items").waitFor();
     await page.locator("#trash-retention-days").fill("7");
