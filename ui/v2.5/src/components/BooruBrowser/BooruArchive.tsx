@@ -148,7 +148,7 @@ export function BooruArchive({
               {listing.files.slice(0, visibleCount).map((file) => {
                 const src = archiveURL(key, file.index);
                 const broken = failed.includes(file.index);
-                const video = ["mp4", "webm"].includes(file.format);
+                const video = ["mp4", "webm", "mov"].includes(file.format);
                 const fileTarget = `${target}:file:${file.index}`;
                 return (
                   <section

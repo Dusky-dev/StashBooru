@@ -237,7 +237,7 @@ func validBooruArchiveEntryWithLimit(f *zip.File, maxBytes int64) bool {
 		return false
 	}
 	switch strings.ToLower(path.Ext(name)) {
-	case ".jpg", ".jpeg", ".png", ".gif", ".apng", ".webp", ".avif", ".jxl", ".bmp", ".tiff", ".mp4", ".webm":
+	case ".jpg", ".jpeg", ".png", ".gif", ".apng", ".webp", ".avif", ".jxl", ".bmp", ".tiff", ".mp4", ".webm", ".mov":
 		return true
 	default:
 		return false
@@ -369,6 +369,20 @@ func booruArchiveContentType(format string, data []byte) string {
 		if len(data) >= 12 && string(data[4:8]) == "ftyp" &&
 			string(data[8:12]) != "avif" && string(data[8:12]) != "avis" {
 			return "video/mp4"
+		}
+	case "mov":
+		// QuickTime: an ftyp box, or an older file that starts with another
+		// top-level atom. Served as MP4, which browsers play; video/quicktime
+		// does not play in Firefox.
+		if len(data) >= 12 {
+			switch string(data[4:8]) {
+			case "ftyp":
+				if string(data[8:12]) != "avif" && string(data[8:12]) != "avis" {
+					return "video/mp4"
+				}
+			case "moov", "mdat", "wide", "free", "skip", "pnot":
+				return "video/mp4"
+			}
 		}
 	case "webm":
 		if len(data) >= 4 && bytes.Equal(data[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}) {
@@ -524,7 +538,7 @@ func (rs booruBrowserRoutes) Archive(w http.ResponseWriter, r *http.Request) {
 	}
 	var decoded []byte
 	var mime string
-	if selected.Format == "mp4" || selected.Format == "webm" {
+	if selected.Format == "mp4" || selected.Format == "webm" || selected.Format == "mov" {
 		decoded, mime, err = cachedBooruArchiveVideo(r.Context(), key, n, decode)
 	} else {
 		decoded, mime, err = decode(r.Context())

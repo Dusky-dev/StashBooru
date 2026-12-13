@@ -401,7 +401,7 @@ and Shimmie counts; these are not verified snapshot totals. Numbered browsing en
 Pawchive/Kemono ZIP, CBZ, 7z, RAR and CBR attachments are included in the post inspector.
 The server downloads the archive only when its media section is viewed, validates
 its archive structure and source URL, then exposes supported image and video entries
-as a lazy-scrolling gallery. Entries are streamed to the browser only after
+as a lazy-scrolling gallery. QuickTime `.mov` members are offered as video (served as MP4 so browsers play them). Entries are streamed to the browser only after
 media signature validation and are never extracted to the server filesystem.
 
 **Limits:** 256 MiB per archive by default (configurable 16–512 MiB in Downloads and autocomplete), 512 entries examined, 128 eligible

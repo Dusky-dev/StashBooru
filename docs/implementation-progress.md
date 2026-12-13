@@ -6,8 +6,16 @@
   `"files":null`. The copy now keeps `[]`, the UI treats a missing list as
   empty, and an archive whose only members are encrypted returns
   "password-protected; open the remote post" instead of an empty gallery.
+- The owner's archive held only `clip.mov`-style QuickTime video and an
+  extensionless file, so nothing was selectable. Archive members (ZIP, 7z,
+  RAR) now accept `.mov`: ftyp (not AVIF) or a leading moov/mdat/wide/free/
+  skip/pnot atom, served as `video/mp4` (Firefox won't play
+  video/quicktime) and range-cached like MP4; downloads keep `.mov`.
+  Direct (non-archive) .mov attachments are unchanged.
 - Checks: `TestBooruRarEmptyListingStaysAListWhenCached` (fails with the
-  old copy: `{"files":null,"skipped":1}`), updated encrypted fixture test.
+  old copy: `{"files":null,"skipped":1}`), updated encrypted fixture test,
+  `TestBooruRarServesQuickTimeMovAsVideo` (real ffmpeg MOV + "QO"),
+  `TestBooruArchiveMovSignature`.
 
 ## StashBooru 1.48.0: RAR archives in the Booru browser — 2026-12-12
 
