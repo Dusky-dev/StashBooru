@@ -1,3 +1,14 @@
+## StashBooru 1.50.2: RAR inspector crash fix — 2026-12-13
+
+- Owner report: opening a live Pawchive RAR crashed the inspector
+  (`c.files is null`). Cause: the RAR listing cache copied an empty file
+  list as a nil slice, so the second listing of a no-media archive encoded
+  `"files":null`. The copy now keeps `[]`, the UI treats a missing list as
+  empty, and an archive whose only members are encrypted returns
+  "password-protected; open the remote post" instead of an empty gallery.
+- Checks: `TestBooruRarEmptyListingStaysAListWhenCached` (fails with the
+  old copy: `{"files":null,"skipped":1}`), updated encrypted fixture test.
+
 ## StashBooru 1.48.0: RAR archives in the Booru browser — 2026-12-12
 
 - Baseline: 1.47.0. RAR/CBR join ZIP/CBZ/7z on the same path: server media

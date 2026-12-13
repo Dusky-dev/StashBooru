@@ -56,7 +56,8 @@ func cachedBooruRarListing(key booruRarListingKey) (booruArchiveListing, bool) {
 	defer booruRarListings.Unlock()
 	listing, ok := booruRarListings.entries[key]
 	if ok {
-		listing.Files = append([]booruArchiveFile(nil), listing.Files...)
+		// Never nil: the UI reads files.length, and JSON null crashed it.
+		listing.Files = append([]booruArchiveFile{}, listing.Files...)
 	}
 	return listing, ok
 }
@@ -71,7 +72,7 @@ func storeBooruRarListing(key booruRarListingKey, listing booruArchiveListing) {
 		delete(booruRarListings.entries, booruRarListings.order[0])
 		booruRarListings.order = booruRarListings.order[1:]
 	}
-	listing.Files = append([]booruArchiveFile(nil), listing.Files...)
+	listing.Files = append([]booruArchiveFile{}, listing.Files...)
 	booruRarListings.entries[key] = listing
 	booruRarListings.order = append(booruRarListings.order, key)
 }
@@ -93,6 +94,7 @@ func indexBooruRarWithLimit(data []byte, maxBytes int64) (booruArchiveListing, e
 	}
 	totalCap := uint64(maxBytes) * booruSevenZipTotalMaxMultiplier
 	var decodedBytes uint64
+	encrypted := 0
 	for i := 0; ; i++ {
 		header, err := reader.Next()
 		if errors.Is(err, io.EOF) {
@@ -116,6 +118,9 @@ func indexBooruRarWithLimit(data []byte, maxBytes int64) (booruArchiveListing, e
 			return listing, fmt.Errorf("RAR archive expands to more than %d times the size limit", booruSevenZipTotalMaxMultiplier)
 		}
 		decodedBytes += size
+		if header.Encrypted {
+			encrypted++
+		}
 		if header.IsDir || header.Encrypted || header.LinkType != 0 ||
 			!header.Mode().IsRegular() || size == 0 || size > uint64(maxBytes) ||
 			!validBooruSevenZipName(header.Name) || len(listing.Files) >= booruArchiveMaxMedia {
@@ -126,6 +131,9 @@ func indexBooruRarWithLimit(data []byte, maxBytes int64) (booruArchiveListing, e
 			Index: i, Name: header.Name, Bytes: size,
 			Format: strings.TrimPrefix(strings.ToLower(path.Ext(header.Name)), "."),
 		})
+	}
+	if len(listing.Files) == 0 && encrypted > 0 {
+		return listing, fmt.Errorf("this RAR archive is password-protected; open the remote post")
 	}
 	storeBooruRarListing(key, listing)
 	return listing, nil

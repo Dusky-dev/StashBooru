@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
@@ -74,8 +75,8 @@ func TestBooruRarListsAndServesOnlySafeMedia(t *testing.T) {
 
 func TestBooruRarSkipsEncryptedEntriesAndRefusesEncryptedHeaders(t *testing.T) {
 	listing, _, err := openBooruArchiveEntriesWithLimit(decodeBooruRarFixture(t, booruRarEncryptedFixture), "rar", 256<<20)
-	if err != nil || len(listing.Files) != 0 || listing.Skipped == 0 {
-		t.Fatalf("encrypted RAR members offered: %+v %v", listing, err)
+	if err == nil || len(listing.Files) != 0 || !strings.Contains(err.Error(), "password-protected") {
+		t.Fatalf("encrypted RAR members offered or not explained: %+v %v", listing, err)
 	}
 	if _, _, err := openBooruArchiveEntriesWithLimit(decodeBooruRarFixture(t, booruRarHeaderEncryptedFixture), "rar", 256<<20); err == nil {
 		t.Fatal("header-encrypted RAR accepted")
@@ -110,5 +111,21 @@ func TestBooruRarRejectsExpansionBombsAndWrongMagic(t *testing.T) {
 	plain := decodeBooruRarFixture(t, booruRarPlainFixture)
 	if _, _, err := openBooruArchiveEntriesWithLimit(plain, "rar", int64(len(plain)-1)); err == nil {
 		t.Fatal("RAR larger than the size limit accepted")
+	}
+}
+
+// A listing with no media must stay an empty JSON list after the cache hit.
+// A cached null made the inspector crash on files.length.
+func TestBooruRarEmptyListingStaysAListWhenCached(t *testing.T) {
+	data := decodeBooruRarFixture(t, booruRarBombFixture) // Only zeros.txt.
+	for i := 0; i < 2; i++ {
+		listing, _, err := openBooruArchiveEntriesWithLimit(data, "rar", 256<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(listing)
+		if err != nil || listing.Files == nil || !strings.Contains(string(encoded), `"files":[]`) {
+			t.Fatalf("listing %d encodes without a file list: %s %v", i, encoded, err)
+		}
 	}
 }
