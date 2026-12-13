@@ -246,7 +246,7 @@ func (c *Client) searchTwitter(ctx context.Context, s Source, query string, page
 	defer cancel()
 	if s.APIKey == "" {
 		if strings.HasPrefix(query, "id:") && page <= 1 {
-			return c.twitterSyndicatedPost(ctx, s, strings.TrimPrefix(query, "id:"), result)
+			return c.twitterPublicPost(ctx, s, strings.TrimPrefix(query, "id:"), result)
 		}
 		if strings.HasPrefix(query, "id:") {
 			return result, nil

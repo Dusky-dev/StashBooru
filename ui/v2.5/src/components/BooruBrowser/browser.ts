@@ -37,6 +37,10 @@ export interface BooruPost {
   attachments?: BooruPost[];
   remoteID?: string;
   title?: string;
+  /** Upload time from the site: RFC 3339 UTC, or YYYY-MM-DD for a day. */
+  postedAt?: string;
+  /** Last change time, sent only when the site gives no upload time. */
+  updatedAt?: string;
   favorite?: boolean;
   mediaNotice?: string;
   linkedFolderCount?: number;

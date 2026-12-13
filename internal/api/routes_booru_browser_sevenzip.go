@@ -20,7 +20,7 @@ const booruSevenZipTotalMaxMultiplier = 4
 
 func supportedBooruArchiveFormat(format string) bool {
 	switch strings.ToLower(format) {
-	case "zip", "cbz", "7z":
+	case "zip", "cbz", "7z", "rar", "cbr":
 		return true
 	}
 	return false
@@ -36,6 +36,15 @@ func validateBooruArchiveBytes(data []byte, format string, maxBytes int64) error
 func openBooruArchiveEntriesWithLimit(data []byte, format string, maxBytes int64) (
 	booruArchiveListing, func(int) (io.ReadCloser, error), error,
 ) {
+	if isBooruRarFormat(format) {
+		listing, err := indexBooruRarWithLimit(data, maxBytes)
+		if err != nil {
+			return listing, nil, err
+		}
+		return listing, func(index int) (io.ReadCloser, error) {
+			return openBooruRarEntry(data, listing, index)
+		}, nil
+	}
 	if strings.EqualFold(format, "7z") {
 		listing, reader, err := indexBooruSevenZipWithLimit(data, maxBytes)
 		if err != nil {

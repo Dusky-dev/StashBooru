@@ -45,6 +45,60 @@ function SettingsFollowing() {
   );
 }
 
+// The Nitter engine in Booru source settings: off by default; the switch
+// only shows or hides the engine option, saved Nitter sources keep working.
+function SettingsNitter() {
+  const intl = useIntl();
+  const { ui, saveUI, loading } = useSettings();
+  return (
+    <SettingsDisclosure
+      id="experimental-nitter"
+      title={intl.formatMessage({
+        id: "booru_browser.nitter_experimental.title",
+      })}
+      description={intl.formatMessage({
+        id: "booru_browser.nitter_experimental.description",
+      })}
+    >
+      <BooleanSetting
+        id="experimental-nitter-enabled"
+        headingID="booru_browser.nitter_experimental.enable"
+        subHeadingID="booru_browser.nitter_experimental.enable_help"
+        checked={ui.nitterSourceEnabled ?? false}
+        disabled={loading}
+        onChange={(value) => saveUI({ nitterSourceEnabled: value })}
+      />
+    </SettingsDisclosure>
+  );
+}
+
+// The X login cookies engine in Booru source settings: off by default, with
+// the account risk spelled out; saved sources keep working while off.
+function SettingsXCookies() {
+  const intl = useIntl();
+  const { ui, saveUI, loading } = useSettings();
+  return (
+    <SettingsDisclosure
+      id="experimental-xweb"
+      title={intl.formatMessage({
+        id: "booru_browser.xweb_experimental.title",
+      })}
+      description={intl.formatMessage({
+        id: "booru_browser.xweb_experimental.description",
+      })}
+    >
+      <BooleanSetting
+        id="experimental-xweb-enabled"
+        headingID="booru_browser.xweb_experimental.enable"
+        subHeadingID="booru_browser.xweb_experimental.enable_help"
+        checked={ui.xCookiesEnabled ?? false}
+        disabled={loading}
+        onChange={(value) => saveUI({ xCookiesEnabled: value })}
+      />
+    </SettingsDisclosure>
+  );
+}
+
 // The Stacking tab on the Duplicates page: off by default; it only groups
 // Images into stacks and never deletes or merges.
 function SettingsStacking() {
@@ -236,6 +290,8 @@ export function SettingsExperimentalPanel() {
       </p>
       <SettingsFollowing />
       <SettingsMoreLikeThis />
+      <SettingsNitter />
+      <SettingsXCookies />
       <SettingsStacking />
       <SettingsPixai />
       <SettingsMaskRestoration />
