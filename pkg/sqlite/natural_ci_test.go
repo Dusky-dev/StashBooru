@@ -73,6 +73,9 @@ func TestNaturalCICollationInSQL(t *testing.T) {
 		}
 		got = append(got, v)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	// equal names (img2/Img2) fall through to the next ORDER BY term
 	want := []string{"img2", "Img2", "IMG9", "img10", "img010"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
