@@ -53,6 +53,10 @@ type Post struct {
 	Position          int    `json:"position,omitempty"`
 	Score             int64  `json:"score,omitempty"`
 	CreatedAt         string `json:"createdAt,omitempty"`
+	// ChangedAt is a Gelbooru 0.2 "change" time (Unix seconds), the only
+	// date Safebooru and Rule34 JSON give. It is the last edit, not the
+	// upload, so it is shown as "Updated" and never used as a media date.
+	ChangedAt         string `json:"changedAt,omitempty"`
 	Favorite          bool   `json:"favorite,omitempty"`
 	MediaNotice       string `json:"mediaNotice,omitempty"`
 	LinkedFolderCount int    `json:"linkedFolderCount,omitempty"`

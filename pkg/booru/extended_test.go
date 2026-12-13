@@ -175,8 +175,8 @@ func TestPawchiveRecentAndCreatorModesUnaffected(t *testing.T) {
 	}
 }
 
-func TestArchiveSourceKeepsZIPCBZAnd7z(t *testing.T) {
-	for _, extension := range []string{"zip", "cbz", "7z"} {
+func TestArchiveSourceKeepsZIPCBZ7zAndRAR(t *testing.T) {
+	for _, extension := range []string{"zip", "cbz", "7z", "rar", "cbr"} {
 		t.Run(extension, func(t *testing.T) {
 			var raw object
 			body := fmt.Sprintf(`{"id":"123","service":"patreon","user":"42","file":{"path":"/album.%s","name":"album.%s"},"attachments":[{"path":"/page.png"}]}`, extension, extension)

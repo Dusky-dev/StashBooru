@@ -34,6 +34,31 @@ func TestSevenZipRemoteMediaRequiresArchiveOptIn(t *testing.T) {
 	}
 }
 
+func TestRarRemoteMediaRequiresArchiveOptIn(t *testing.T) {
+	for _, signature := range []string{"Rar!\x1a\x07\x00", "Rar!\x1a\x07\x01\x00"} {
+		body := signature + strings.Repeat("x", 40)
+		source := testSource("pawchive")
+		c := testClient(func(*http.Request) (*http.Response, error) {
+			res := response(http.StatusOK, body)
+			res.ContentLength = int64(len(body))
+			return res, nil
+		})
+		var output bytes.Buffer
+		_, err := c.FetchMedia(context.Background(), source, MediaRequest{
+			URL: "https://cdn.example.org/file.rar", Limit: 1024,
+		}, &output)
+		if err == nil || output.Len() != 0 {
+			t.Fatalf("RAR accepted as regular media: %v", err)
+		}
+		info, err := c.FetchMedia(context.Background(), source, MediaRequest{
+			URL: "https://cdn.example.org/file.rar", Limit: 1024, AllowZIP: true,
+		}, &output)
+		if err != nil || info.Extension != "rar" || output.String() != body {
+			t.Fatalf("RAR archive opt-in failed: %+v %v", info, err)
+		}
+	}
+}
+
 func TestFlashOriginalOnly(t *testing.T) {
 	const uncompressed = "FWS\x09\x10\x00\x00\x00\x08\x00\x00\x0c\x01\x00\x00\x00"
 	const compressed = "CWS\x09\x10\x00\x00\x00\x78\x01\x01\x08\x00\xf7\xff\x08\x00\x00\x0c\x01\x00\x00\x00\x00\x88\x00\x16"

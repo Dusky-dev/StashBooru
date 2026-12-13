@@ -144,6 +144,21 @@
   margin-left: auto;
 }
 
+.image-details-customize-actions {
+  gap: 0.5rem 0;
+}
+
+// Booru parts placed one by one keep the Booru metadata's type size.
+.booru-metadata-part {
+  font-size: 0.9rem;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.image-details-parts > .booru-metadata-part:first-child {
+  margin-top: 0.75rem;
+}
+
 .image-details-customize-bar {
   border: 1px solid rgba($text-color, 0.2);
   border-radius: 0.25rem;
@@ -166,10 +181,48 @@
     min-width: 0;
   }
 
-  .image-details-item-toggle {
+  .image-details-item-actions {
+    display: flex;
     flex: 0 0 auto;
+    gap: 0.15rem;
+  }
+
+  .image-details-item-move,
+  .image-details-item-toggle {
     line-height: 1;
     padding: 0.2rem 0.4rem;
+  }
+
+  .image-details-item-movers {
+    display: flex;
+    gap: 0.15rem;
+  }
+
+  // A part holding parts of its own: buttons on a line above it.
+  &.image-details-item-stacked {
+    flex-direction: column;
+
+    > .image-details-item-actions {
+      align-self: flex-end;
+      order: -1;
+    }
+
+    > .image-details-item-content {
+      width: 100%;
+    }
+  }
+
+  &[draggable="true"] {
+    cursor: grab;
+  }
+
+  // Where a dragged part will land.
+  &.drop-before {
+    box-shadow: inset 0 2px 0 $link-color;
+  }
+
+  &.drop-after {
+    box-shadow: inset 0 -2px 0 $link-color;
   }
 
   &.removed .image-details-item-content {
@@ -185,6 +238,16 @@
 // A label/value pair spans the details list and keeps its two columns.
 dl.details-list > .image-details-item-row {
   grid-column: 1 / -1;
+
+  // Narrow rows: the move arrows stack to leave the value its width.
+  .image-details-item-movers {
+    flex-direction: column;
+
+    .image-details-item-move {
+      font-size: 0.65rem;
+      padding: 0.05rem 0.35rem;
+    }
+  }
 
   > .image-details-item-content {
     display: grid;

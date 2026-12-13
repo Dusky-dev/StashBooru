@@ -18,7 +18,7 @@ import (
 	"github.com/stashapp/stash/pkg/booru"
 )
 
-// ZIP/CBZ and 7z files are supported. Archives are never extracted onto disk.
+// ZIP/CBZ, 7z and RAR/CBR files are supported. Archives are never extracted onto disk.
 // These limits apply before inflation and are independent of the provider's
 // advertised content length (which may be missing or untrusted).
 const (
@@ -409,7 +409,7 @@ func (rs booruBrowserRoutes) loadBooruArchive(r *http.Request, key string) ([]by
 	}
 	if post.OriginalURL == "" || source.ApprovedMediaURL(post.OriginalURL) != post.OriginalURL ||
 		!supportedBooruArchiveFormat(post.Format) {
-		return nil, fmt.Errorf("this post does not have a supported ZIP/CBZ/7z archive")
+		return nil, fmt.Errorf("this post does not have a supported ZIP/CBZ/7z/RAR archive")
 	}
 	if post.Bytes > limit {
 		return nil, fmt.Errorf("archive exceeds the configured %d MiB limit; open the remote post", limit>>20)
@@ -468,7 +468,7 @@ func readBooruArchiveStreamWithLimit(ctx context.Context, open func() (io.ReadCl
 }
 
 // Archive serves a listing or one strictly verified image/video from a
-// server-snapshot-approved ZIP/CBZ/7z. The caller can select an entry index, never
+// server-snapshot-approved ZIP/CBZ/7z/RAR. The caller can select an entry index, never
 // a remote URL or filesystem path. Existing application authentication applies.
 func (rs booruBrowserRoutes) Archive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")

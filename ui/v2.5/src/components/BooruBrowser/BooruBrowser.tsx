@@ -97,7 +97,11 @@ import { CreatorSearch } from "./CreatorSearch";
 import { appendSearchTag } from "./completion";
 import TextUtils from "src/utils/text";
 import { FileSize } from "../Shared/FileSize";
-import { normalizedRating, supportsSensitiveRating } from "./presentation";
+import {
+  normalizedRating,
+  postDateLabel,
+  supportsSensitiveRating,
+} from "./presentation";
 import "./styles.scss";
 
 const tagCategoryLabels: Record<string, string> = {
@@ -132,7 +136,7 @@ function saveGalleryView(gallery: boolean) {
 }
 
 const isArchiveFormat = (format?: string) =>
-  ["zip", "cbz", "7z"].includes(format?.toLowerCase() ?? "");
+  ["zip", "cbz", "7z", "rar", "cbr"].includes(format?.toLowerCase() ?? "");
 
 const message = (id: string, defaultMessage: string) => (
   <FormattedMessage
@@ -689,9 +693,12 @@ function PostInspection({
       }}
     >
       <Modal.Header closeButton>
-        <Modal.Title>
-          {source.name} #{post.remoteID ?? post.id}
-        </Modal.Title>
+        <div className="booru-inspection-heading">
+          <Modal.Title>
+            {source.name} #{post.remoteID ?? post.id}
+          </Modal.Title>
+          <PostMeta post={post} />
+        </div>
       </Modal.Header>
       <Modal.Body
         ref={scrollBody}
@@ -1013,7 +1020,7 @@ function PostInspection({
                       {/* Download controls stay mounted (hidden) when the file is
                       collapsed, so a started download keeps its progress and
                       a queued E press still reaches its button. */}
-                      {!["zip", "cbz", "7z", "folder"].includes(
+                      {!["zip", "cbz", "7z", "rar", "cbr", "folder"].includes(
                         asset.format?.toLowerCase() ?? ""
                       ) && (
                         <div className={open ? undefined : "d-none"}>
@@ -1300,6 +1307,33 @@ function MotionPreview({
         </>
       )}
     </section>
+  );
+}
+
+// The post's title (Pawchive, Kemono, Pixiv, X) and upload time, when the
+// site gives them.
+function PostMeta({ post }: { post: BooruPost }) {
+  const intl = useIntl();
+  const date = postDateLabel(post, intl.locale);
+  const title = post.title?.trim();
+  if (!title && !date) return null;
+  return (
+    <span className="booru-post-meta">
+      {title && (
+        <span className="booru-post-title" title={title}>
+          {title}
+        </span>
+      )}
+      {date && (
+        <time
+          className="booru-post-date"
+          dateTime={date.dateTime}
+          title={date.title}
+        >
+          {date.text}
+        </time>
+      )}
+    </span>
   );
 }
 
@@ -1890,10 +1924,11 @@ function SourceResults({
                         {normalizedRating(item.rating, source)}
                       </span>
                     )}
+                    <PostMeta post={item} />
                   </div>
                   <CoreTagActions post={item} onTag={onTag} />
                   <div className="booru-card-actions">
-                    {!["zip", "cbz", "7z"].includes(
+                    {!["zip", "cbz", "7z", "rar", "cbr"].includes(
                       item.format?.toLowerCase() ?? ""
                     ) && (
                       <BooruDownload
