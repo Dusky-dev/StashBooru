@@ -1,3 +1,20 @@
+## StashBooru 1.50.4: Faster sorting, date index and counts — 2026-12-13
+
+- Baseline: develop 374799e (1.50.3). Owner-approved upstream speedups 6–7.
+- `NATURAL_CI` moved to C (`pkg/sqlite/natural_ci.c`, auto-extension like
+  sqlite-vec); non-ASCII tails call `casefolded.NaturalLess`. Equal keys now
+  return 0, so the next ORDER BY term applies.
+- Migration 108: `images(created_at)`, `scenes(created_at)` indexes.
+- `countTotalColumn`: COUNT(*) when the subquery selects only DISTINCT ids.
+- Measured (synthetic 12k images, id-only GraphQL, median): path sort p120
+  10.8 → 6.9 ms, page 100 20.7 → 9.8 ms; created_at page 100 7.3 → 2.6 ms;
+  count 1.6 → 0.7 ms.
+- Checks: `TestNaturalCICollationMatchesGo` (200k random pairs incl. Unicode),
+  SQL ordering test, `go test -tags integration ./pkg/sqlite/`.
+- Skipped: single-pass image text search; rewriting the fingerprint join
+  changes results for negated terms, and a windowed count breaks with joins.
+- Also adds the 1.50.3 release notes.
+
 ## StashBooru 1.50.3: Faster first scan and lighter startup — 2026-12-13
 
 - Baseline: develop be243d5 (1.44.0), merged up to 1.50.2. Owner-approved
