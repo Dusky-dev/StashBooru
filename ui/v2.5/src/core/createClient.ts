@@ -207,7 +207,14 @@ Please disable it on the server and refresh the page.`);
     })
     .subscribe({
       next: () => {
-        client.resetStore();
+        // resetStore() cancels queries already in flight, and every promise
+        // awaiting one (refetch, client.query) then rejects unhandled. Clear
+        // the cache and refetch active queries instead; in-flight results
+        // land in the empty cache and the refetch replaces them.
+        void client.cache
+          .reset()
+          .then(() => client.reFetchObservableQueries())
+          .catch(() => {});
       },
     });
 
