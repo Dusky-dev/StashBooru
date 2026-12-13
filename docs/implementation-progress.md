@@ -1,3 +1,22 @@
+## StashBooru 1.50.0: Nitter and X login cookies sources — 2026-12-13
+
+- Baseline: 1.49.0. Two experimental Booru source engines, each offered in
+  Source settings only behind its own Experimental switch (UI keys
+  `nitterSourceEnabled`, `xCookiesEnabled`; saved sources keep working).
+- `nitter` (`pkg/booru/nitter.go`): RSS of a user-chosen Nitter server
+  (`/<handle>/media/rss`, `/search/rss` + `filter:media`), `Min-Id` cursor,
+  `/pic/` (plain, `orig/`, base64 `enc/`) rewritten to `twimg.com`; video
+  posts carry a thumbnail and point to `id:123`. Public Nitter servers were
+  offline on 2026-12-12 (nitter.net offline, xcancel.com HTTP 451).
+- `xweb` (`pkg/booru/xweb.go`, `xweb_transaction.go`): X web GraphQL
+  (UserByScreenName, UserMedia, SearchTimeline) with the user's `auth_token`
+  and `ct0` cookies and an `x-client-transaction-id` built from signed-in
+  `x.com/home` + `ondemand.s` (after XClientTransaction, MIT). Untested
+  against real X; account-lock risk is shown as a warning.
+- Single posts in the X, Nitter and cookie sources fall back to FxTwitter
+  (`api.fxtwitter.com/i/status/<id>`) after X's embed data.
+- Checks: `nitter_test.go`, `xweb_test.go`, `TestTwitterSinglePostWithoutToken`.
+
 ## StashBooru 1.49.0: Post titles and dates in the Booru browser — 2026-12-12
 
 - Baseline: 1.48.0. Cards and the inspector header show `title` (2-line
