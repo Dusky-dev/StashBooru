@@ -144,7 +144,13 @@ func (r *performerResolver) Birthdate(ctx context.Context, obj *models.Performer
 
 func (r *performerResolver) ImagePath(ctx context.Context, obj *models.Performer) (*string, error) {
 	var hasImage bool
-	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
+	if l := loaders.From(ctx).PerformerHasImage; l != nil {
+		n, err := l.Load(obj.ID)
+		if err != nil {
+			return nil, err
+		}
+		hasImage = n == 1
+	} else if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		var err error
 		hasImage, err = r.repository.Performer.HasImage(ctx, obj.ID)
 		return err

@@ -165,6 +165,9 @@ func (r *sceneResolver) Paths(ctx context.Context, obj *models.Scene) (*ScenePat
 }
 
 func (r *sceneResolver) SceneMarkers(ctx context.Context, obj *models.Scene) (ret []*models.SceneMarker, err error) {
+	if l := loaders.From(ctx).SceneMarkers; l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = r.repository.SceneMarker.FindBySceneID(ctx, obj.ID)
 		return err
@@ -195,12 +198,10 @@ func (r *sceneResolver) Captions(ctx context.Context, obj *models.Scene) (ret []
 }
 
 func (r *sceneResolver) Galleries(ctx context.Context, obj *models.Scene) (ret []*models.Gallery, err error) {
-	if !obj.GalleryIDs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadGalleryIDs(ctx, r.repository.Scene)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedIDs(ctx, &obj.GalleryIDs, loaders.From(ctx).SceneGalleryIDs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadGalleryIDs(ctx, r.repository.Scene)
+	}); err != nil {
+		return nil, err
 	}
 
 	var errs []error
@@ -217,14 +218,8 @@ func (r *sceneResolver) Studio(ctx context.Context, obj *models.Scene) (ret *mod
 }
 
 func (r *sceneResolver) Movies(ctx context.Context, obj *models.Scene) (ret []*SceneMovie, err error) {
-	if !obj.Groups.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			qb := r.repository.Scene
-
-			return obj.LoadGroups(ctx, qb)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadSceneGroups(ctx, obj); err != nil {
+		return nil, err
 	}
 
 	loader := loaders.From(ctx).GroupByID
@@ -248,14 +243,8 @@ func (r *sceneResolver) Movies(ctx context.Context, obj *models.Scene) (ret []*S
 }
 
 func (r *sceneResolver) Groups(ctx context.Context, obj *models.Scene) (ret []*SceneGroup, err error) {
-	if !obj.Groups.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			qb := r.repository.Scene
-
-			return obj.LoadGroups(ctx, qb)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadSceneGroups(ctx, obj); err != nil {
+		return nil, err
 	}
 
 	loader := loaders.From(ctx).GroupByID
@@ -279,12 +268,10 @@ func (r *sceneResolver) Groups(ctx context.Context, obj *models.Scene) (ret []*S
 }
 
 func (r *sceneResolver) Tags(ctx context.Context, obj *models.Scene) (ret []*models.Tag, err error) {
-	if !obj.TagIDs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadTagIDs(ctx, r.repository.Scene)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedIDs(ctx, &obj.TagIDs, loaders.From(ctx).SceneTagIDs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadTagIDs(ctx, r.repository.Scene)
+	}); err != nil {
+		return nil, err
 	}
 
 	var errs []error
@@ -307,12 +294,10 @@ func (r *sceneResolver) EffectiveAssociations(ctx context.Context, obj *models.S
 }
 
 func (r *sceneResolver) Performers(ctx context.Context, obj *models.Scene) (ret []*models.Performer, err error) {
-	if !obj.PerformerIDs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadPerformerIDs(ctx, r.repository.Scene)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedIDs(ctx, &obj.PerformerIDs, loaders.From(ctx).ScenePerformerIDs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadPerformerIDs(ctx, r.repository.Scene)
+	}); err != nil {
+		return nil, err
 	}
 
 	var errs []error
@@ -321,6 +306,11 @@ func (r *sceneResolver) Performers(ctx context.Context, obj *models.Scene) (ret 
 }
 
 func (r *sceneResolver) StashIds(ctx context.Context, obj *models.Scene) (ret []*models.StashID, err error) {
+	if !obj.StashIDs.Loaded() {
+		if ret, ok, err := batchedStashIDs(loaders.From(ctx).SceneStashIDs, obj.ID); ok {
+			return ret, err
+		}
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		return obj.LoadStashIDs(ctx, r.repository.Scene)
 	}); err != nil {
@@ -387,12 +377,10 @@ func (r *sceneResolver) InteractiveSpeed(ctx context.Context, obj *models.Scene)
 }
 
 func (r *sceneResolver) URL(ctx context.Context, obj *models.Scene) (*string, error) {
-	if !obj.URLs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadURLs(ctx, r.repository.Scene)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedStrings(ctx, &obj.URLs, loaders.From(ctx).SceneURLs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadURLs(ctx, r.repository.Scene)
+	}); err != nil {
+		return nil, err
 	}
 
 	urls := obj.URLs.List()
@@ -404,12 +392,10 @@ func (r *sceneResolver) URL(ctx context.Context, obj *models.Scene) (*string, er
 }
 
 func (r *sceneResolver) Urls(ctx context.Context, obj *models.Scene) ([]string, error) {
-	if !obj.URLs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadURLs(ctx, r.repository.Scene)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedStrings(ctx, &obj.URLs, loaders.From(ctx).SceneURLs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadURLs(ctx, r.repository.Scene)
+	}); err != nil {
+		return nil, err
 	}
 
 	return obj.URLs.List(), nil
@@ -485,4 +471,26 @@ func (r *sceneResolver) CustomFields(ctx context.Context, obj *models.Scene) (ma
 	}
 
 	return m, nil
+}
+
+// loadSceneGroups loads obj's Collections from the request's batch loader or,
+// without one, in a read transaction.
+func (r *sceneResolver) loadSceneGroups(ctx context.Context, obj *models.Scene) error {
+	if obj.Groups.Loaded() {
+		return nil
+	}
+	if l := loaders.From(ctx).SceneGroups; l != nil {
+		list, err := l.Load(obj.ID)
+		if err != nil {
+			return err
+		}
+		if list == nil {
+			list = []models.GroupsScenes{}
+		}
+		obj.Groups = models.NewRelatedGroups(list)
+		return nil
+	}
+	return r.withReadTxn(ctx, func(ctx context.Context) error {
+		return obj.LoadGroups(ctx, r.repository.Scene)
+	})
 }

@@ -1,3 +1,21 @@
+## StashBooru 1.50.5: Batched list card fields — 2026-12-13
+
+- Baseline: develop 6fb7438 (1.50.4). Owner-approved upstream speedup 4,
+  extending #474's loaders to Artist, Video, Gallery and Image lists.
+- Artist counts (Videos, Images, Galleries, Characters, Collections, markers,
+  O) at depth 0 and -1 via a root-keyed `studios.parent_id` CTE; HasImage,
+  tags, URLs, aliases, stash IDs, children. Video/Gallery/Image relation IDs,
+  URLs, stash IDs, markers, Collections, chapters; Character `image_path`.
+  Other depths and loader-less paths keep the per-record code.
+- Measured (synthetic, p40, UI fragments, median): Artists 1,124 → ~35 SQL
+  statements, 50.9 → 13.4 ms; Videos 16.7 → 9.8; Galleries 10.9 → 7.6;
+  Images 13.2 → 10.1 ms. Responses byte-identical to the previous build.
+- Checks: batched == per-id store tests (nested Artist chain, empty Artist);
+  GraphQL with loaders == with batch methods hidden; full
+  `go test -tags integration ./...`.
+- Skipped speedup 5 (trim Artist card count fields): after batching each
+  extra count is one query per page.
+
 ## StashBooru 1.50.4: Faster sorting, date index and counts — 2026-12-13
 
 - Baseline: develop 374799e (1.50.3). Owner-approved upstream speedups 6–7.

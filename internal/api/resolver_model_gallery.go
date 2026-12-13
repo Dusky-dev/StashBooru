@@ -91,12 +91,10 @@ func (r *galleryResolver) Rating100(ctx context.Context, obj *models.Gallery) (*
 }
 
 func (r *galleryResolver) Scenes(ctx context.Context, obj *models.Gallery) (ret []*models.Scene, err error) {
-	if !obj.SceneIDs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadSceneIDs(ctx, r.repository.Gallery)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedIDs(ctx, &obj.SceneIDs, loaders.From(ctx).GallerySceneIDs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadSceneIDs(ctx, r.repository.Gallery)
+	}); err != nil {
+		return nil, err
 	}
 
 	var errs []error
@@ -113,12 +111,10 @@ func (r *galleryResolver) Studio(ctx context.Context, obj *models.Gallery) (ret 
 }
 
 func (r *galleryResolver) Tags(ctx context.Context, obj *models.Gallery) (ret []*models.Tag, err error) {
-	if !obj.TagIDs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadTagIDs(ctx, r.repository.Gallery)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedIDs(ctx, &obj.TagIDs, loaders.From(ctx).GalleryTagIDs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadTagIDs(ctx, r.repository.Gallery)
+	}); err != nil {
+		return nil, err
 	}
 
 	var errs []error
@@ -127,12 +123,10 @@ func (r *galleryResolver) Tags(ctx context.Context, obj *models.Gallery) (ret []
 }
 
 func (r *galleryResolver) Performers(ctx context.Context, obj *models.Gallery) (ret []*models.Performer, err error) {
-	if !obj.PerformerIDs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadPerformerIDs(ctx, r.repository.Gallery)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedIDs(ctx, &obj.PerformerIDs, loaders.From(ctx).GalleryPerformerIDs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadPerformerIDs(ctx, r.repository.Gallery)
+	}); err != nil {
+		return nil, err
 	}
 
 	var errs []error
@@ -141,6 +135,9 @@ func (r *galleryResolver) Performers(ctx context.Context, obj *models.Gallery) (
 }
 
 func (r *galleryResolver) ImageCount(ctx context.Context, obj *models.Gallery) (ret int, err error) {
+	if l := loaders.From(ctx).GalleryImageCount; l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		var err error
 		ret, err = r.repository.Image.CountByGalleryID(ctx, obj.ID)
@@ -153,6 +150,9 @@ func (r *galleryResolver) ImageCount(ctx context.Context, obj *models.Gallery) (
 }
 
 func (r *galleryResolver) Chapters(ctx context.Context, obj *models.Gallery) (ret []*models.GalleryChapter, err error) {
+	if l := loaders.From(ctx).GalleryChapters; l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = r.repository.GalleryChapter.FindByGalleryID(ctx, obj.ID)
 		return err
@@ -164,12 +164,10 @@ func (r *galleryResolver) Chapters(ctx context.Context, obj *models.Gallery) (re
 }
 
 func (r *galleryResolver) URL(ctx context.Context, obj *models.Gallery) (*string, error) {
-	if !obj.URLs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadURLs(ctx, r.repository.Gallery)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedStrings(ctx, &obj.URLs, loaders.From(ctx).GalleryURLs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadURLs(ctx, r.repository.Gallery)
+	}); err != nil {
+		return nil, err
 	}
 
 	urls := obj.URLs.List()
@@ -181,12 +179,10 @@ func (r *galleryResolver) URL(ctx context.Context, obj *models.Gallery) (*string
 }
 
 func (r *galleryResolver) Urls(ctx context.Context, obj *models.Gallery) ([]string, error) {
-	if !obj.URLs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadURLs(ctx, r.repository.Gallery)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedStrings(ctx, &obj.URLs, loaders.From(ctx).GalleryURLs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadURLs(ctx, r.repository.Gallery)
+	}); err != nil {
+		return nil, err
 	}
 
 	return obj.URLs.List(), nil

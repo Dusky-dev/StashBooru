@@ -80,12 +80,10 @@ func (r *imageResolver) Paths(ctx context.Context, obj *models.Image) (*ImagePat
 }
 
 func (r *imageResolver) Galleries(ctx context.Context, obj *models.Image) (ret []*models.Gallery, err error) {
-	if !obj.GalleryIDs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadGalleryIDs(ctx, r.repository.Image)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedIDs(ctx, &obj.GalleryIDs, loaders.From(ctx).ImageGalleryIDs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadGalleryIDs(ctx, r.repository.Image)
+	}); err != nil {
+		return nil, err
 	}
 
 	var errs []error
@@ -106,12 +104,10 @@ func (r *imageResolver) Studio(ctx context.Context, obj *models.Image) (ret *mod
 }
 
 func (r *imageResolver) Tags(ctx context.Context, obj *models.Image) (ret []*models.Tag, err error) {
-	if !obj.TagIDs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadTagIDs(ctx, r.repository.Image)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedIDs(ctx, &obj.TagIDs, loaders.From(ctx).ImageTagIDs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadTagIDs(ctx, r.repository.Image)
+	}); err != nil {
+		return nil, err
 	}
 
 	var errs []error
@@ -134,12 +130,10 @@ func (r *imageResolver) EffectiveAssociations(ctx context.Context, obj *models.I
 }
 
 func (r *imageResolver) Performers(ctx context.Context, obj *models.Image) (ret []*models.Performer, err error) {
-	if !obj.PerformerIDs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadPerformerIDs(ctx, r.repository.Image)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedIDs(ctx, &obj.PerformerIDs, loaders.From(ctx).ImagePerformerIDs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadPerformerIDs(ctx, r.repository.Image)
+	}); err != nil {
+		return nil, err
 	}
 
 	var errs []error
@@ -148,12 +142,10 @@ func (r *imageResolver) Performers(ctx context.Context, obj *models.Image) (ret 
 }
 
 func (r *imageResolver) URL(ctx context.Context, obj *models.Image) (*string, error) {
-	if !obj.URLs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadURLs(ctx, r.repository.Image)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedStrings(ctx, &obj.URLs, loaders.From(ctx).ImageURLs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadURLs(ctx, r.repository.Image)
+	}); err != nil {
+		return nil, err
 	}
 
 	urls := obj.URLs.List()
@@ -165,12 +157,10 @@ func (r *imageResolver) URL(ctx context.Context, obj *models.Image) (*string, er
 }
 
 func (r *imageResolver) Urls(ctx context.Context, obj *models.Image) ([]string, error) {
-	if !obj.URLs.Loaded() {
-		if err := r.withReadTxn(ctx, func(ctx context.Context) error {
-			return obj.LoadURLs(ctx, r.repository.Image)
-		}); err != nil {
-			return nil, err
-		}
+	if err := r.loadRelatedStrings(ctx, &obj.URLs, loaders.From(ctx).ImageURLs, obj.ID, func(ctx context.Context) error {
+		return obj.LoadURLs(ctx, r.repository.Image)
+	}); err != nil {
+		return nil, err
 	}
 
 	return obj.URLs.List(), nil

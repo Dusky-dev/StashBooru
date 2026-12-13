@@ -398,6 +398,23 @@ func (r *imageResolver) Copyrights(ctx context.Context, obj *models.Image) (ret 
 }
 
 func (r *sceneResolver) Copyrights(ctx context.Context, obj *models.Scene) (ret []*models.Copyright, err error) {
+	if l := loaders.From(ctx).SceneCopyrightIDs; l != nil {
+		ids, err := l.Load(obj.ID)
+		if err != nil {
+			return nil, err
+		}
+		copyrights, errs := loaders.From(ctx).CopyrightByID.LoadAll(ids)
+		if err := firstError(errs); err != nil {
+			return nil, err
+		}
+		ret = make([]*models.Copyright, 0, len(copyrights))
+		for _, copyright := range copyrights {
+			if copyright != nil {
+				ret = append(ret, copyright)
+			}
+		}
+		return ret, nil
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = r.repository.Copyright.FindBySceneID(ctx, obj.ID)
 		return err
