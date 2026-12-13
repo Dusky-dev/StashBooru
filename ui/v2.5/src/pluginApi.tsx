@@ -10,9 +10,10 @@ import * as StashService from "src/core/StashService";
 import * as Apollo from "@apollo/client";
 import * as Bootstrap from "react-bootstrap";
 import * as ReactIntl from "react-intl";
-import * as FontAwesomeSolid from "@fortawesome/free-solid-svg-icons";
-import * as FontAwesomeRegular from "@fortawesome/free-regular-svg-icons";
-import * as FontAwesomeBrands from "@fortawesome/free-brands-svg-icons";
+import { faSearch } from "@fortawesome/free-solid-svg-icons";
+import type * as FontAwesomeSolidPack from "@fortawesome/free-solid-svg-icons";
+import type * as FontAwesomeRegularPack from "@fortawesome/free-regular-svg-icons";
+import type * as FontAwesomeBrandsPack from "@fortawesome/free-brands-svg-icons";
 import * as ReactFontAwesome from "@fortawesome/react-fontawesome";
 import * as ReactSelect from "react-select";
 import * as ReactSlick from "@ant-design/react-slick";
@@ -68,6 +69,40 @@ function registerRoute(path: string, component: React.FC) {
   });
 }
 
+// The three FontAwesome packs are about 1.6 MB of JavaScript, most of the
+// startup bundle when imported here. They load on demand instead:
+// loadPluginLibraries() fills them in, and plugin and custom scripts only run
+// after it resolves, so plugins still see the complete packs. Until then the
+// solid pack holds only the icons the built-in UI scripts use.
+const startupFontAwesomeSolid: Partial<typeof FontAwesomeSolidPack> = {
+  faSearch,
+};
+
+let pluginLibrariesLoad: Promise<void> | undefined;
+
+// The "?plugin-api" suffix makes the bundler treat each pack as a separate
+// module with its own chunk. Without it, these would be the same modules the
+// app's own named icon imports use, and every icon would stay in the startup
+// bundle. Types for the suffixed paths are in pluginIconPacks.d.ts.
+export function loadPluginLibraries() {
+  pluginLibrariesLoad ??= Promise.all([
+    import("@fortawesome/free-solid-svg-icons?plugin-api"),
+    import("@fortawesome/free-regular-svg-icons?plugin-api"),
+    import("@fortawesome/free-brands-svg-icons?plugin-api"),
+  ])
+    .then(([solid, regular, brands]) => {
+      PluginApi.libraries.FontAwesomeSolid = solid;
+      PluginApi.libraries.FontAwesomeRegular = regular;
+      PluginApi.libraries.FontAwesomeBrands = brands;
+    })
+    .catch((error) => {
+      // allow a later call to retry, e.g. after a chunk failed to download
+      pluginLibrariesLoad = undefined;
+      throw error;
+    });
+  return pluginLibrariesLoad;
+}
+
 export const PluginApi = {
   React,
   ReactDOM,
@@ -78,9 +113,9 @@ export const PluginApi = {
     Bootstrap,
     Apollo,
     Intl: ReactIntl,
-    FontAwesomeRegular,
-    FontAwesomeSolid,
-    FontAwesomeBrands,
+    FontAwesomeRegular: undefined as typeof FontAwesomeRegularPack | undefined,
+    FontAwesomeSolid: startupFontAwesomeSolid,
+    FontAwesomeBrands: undefined as typeof FontAwesomeBrandsPack | undefined,
     Mousetrap,
     MousetrapPause,
     ReactFontAwesome,
@@ -194,6 +229,7 @@ export const PluginApi = {
     after,
   },
   Event: Event,
+  loadPluginLibraries,
 };
 
 export default PluginApi;

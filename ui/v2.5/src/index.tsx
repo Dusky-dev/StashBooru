@@ -8,6 +8,7 @@ import { baseURL, getPlatformURL } from "./core/createClient";
 import "./index.scss";
 import "./booru-ui.scss";
 import * as serviceWorker from "./serviceWorker";
+import { loadCustomJavascript } from "./customJavascript";
 
 function loadBuiltinStylesheet(name: string) {
   const link = document.createElement("link");
@@ -71,9 +72,7 @@ async function bootstrap() {
     );
   });
 
-  const script = document.createElement("script");
-  script.src = getPlatformURL("javascript").toString();
-  document.body.appendChild(script);
+  void loadCustomJavascript();
 }
 
 void bootstrap();

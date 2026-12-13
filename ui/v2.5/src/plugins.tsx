@@ -1,4 +1,6 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { loadPluginLibraries } from "./pluginApi";
+import { loadCustomJavascript } from "./customJavascript";
 import { PatchFunction } from "./patch";
 import { usePlugins } from "./core/StashService";
 import { useMemoOnce } from "./hooks/state";
@@ -105,14 +107,41 @@ function useLoadPlugins(disableCustomizations?: boolean) {
     ];
   }, [sortedPlugins, pluginsLoading, pluginsError, disableCustomizations]);
 
+  // Plugins expect the full plugin API libraries, which load on demand.
+  const hasPluginJavascript = !!pluginJavascripts?.length;
+  const [librariesReady, setLibrariesReady] = useState(false);
+  useEffect(() => {
+    if (!hasPluginJavascript) return;
+    loadPluginLibraries()
+      .catch((err) => console.error("Could not load plugin libraries", err))
+      .finally(() => setLibrariesReady(true));
+  }, [hasPluginJavascript]);
+
   const pluginJavascriptLoaded = useScript(
     pluginJavascripts ?? [],
-    !!pluginJavascripts && !pluginsLoading && !pluginsError
+    !!pluginJavascripts &&
+      !pluginsLoading &&
+      !pluginsError &&
+      (!hasPluginJavascript || librariesReady)
   );
   useCSS(pluginCSS ?? [], !pluginsLoading && !pluginsError);
 
+  // Custom JavaScript now waits for those libraries too, so wait for it here
+  // as well, or its patches would miss UI that is already on screen.
+  const [customJavascriptReady, setCustomJavascriptReady] = useState(
+    !!disableCustomizations
+  );
+  useEffect(() => {
+    if (disableCustomizations) return;
+    void loadCustomJavascript().finally(() => setCustomJavascriptReady(true));
+  }, [disableCustomizations]);
+
   return {
-    loading: !pluginsLoading && !!pluginJavascripts && pluginJavascriptLoaded,
+    loading:
+      !pluginsLoading &&
+      !!pluginJavascripts &&
+      pluginJavascriptLoaded &&
+      customJavascriptReady,
     error: pluginsError,
   };
 }

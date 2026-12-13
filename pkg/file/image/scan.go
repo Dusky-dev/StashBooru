@@ -1,13 +1,16 @@
 package image
 
 import (
+	"bufio"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	_ "image/gif"
@@ -68,6 +71,14 @@ func (d *Decorator) Decorate(ctx context.Context, fs models.FS, f models.File) (
 
 		logger.Debugf("assuming ImageFile for non-OsFS file %q", base.Path)
 		return decorateFallback(fs, f, animationFrameRate)
+	}
+
+	// Still JPEG, PNG and WebP files don't need ffprobe: their headers give
+	// the same format and dimensions, without spawning a process per image.
+	if inspectErr == nil && base.FrameCount == 1 {
+		if ret := decorateStill(fs, base); ret != nil {
+			return ret, nil
+		}
 	}
 
 	probe, err := d.FFProbe.NewVideoFile(base.Path)
@@ -152,6 +163,78 @@ func decodeConfig(fs models.FS, path string) (config image.Config, format string
 		return
 	}
 	return
+}
+
+// stillFormats maps Go image formats to the codec names ffprobe reports for
+// them, keyed by the file extensions animation.Count inspects for frames.
+// Formats missing here (GIF, AVIF, JXL, HEIC, BMP...) still go to ffprobe.
+var stillFormats = map[string]struct {
+	codec      string
+	extensions []string
+}{
+	"jpeg": {codec: "mjpeg", extensions: []string{".jpg", ".jpeg", ".jfif", ".jpe"}},
+	"png":  {codec: "png", extensions: []string{".png", ".apng"}},
+	"webp": {codec: "webp", extensions: []string{".webp"}},
+}
+
+// decorateStill reads the format and dimensions of a single-frame image from
+// its header. It returns nil when ffprobe should decide instead: the header
+// can't be decoded, the format isn't one Go reads, or the extension doesn't
+// match the content, in which case the frame count wasn't inspected.
+func decorateStill(fs models.FS, base *models.BaseFile) *models.ImageFile {
+	ext := strings.ToLower(filepath.Ext(base.Path))
+	c, format, err := decodeConfig(fs, base.Path)
+	if err != nil || c.Width <= 0 || c.Height <= 0 {
+		return nil
+	}
+	still, ok := stillFormats[format]
+	if !ok || !slices.Contains(still.extensions, ext) {
+		return nil
+	}
+	// ffprobe reads any PNG with an animation control chunk as APNG, even
+	// one that declares a single frame. Leave those to it for the same result.
+	if format == "png" && hasAPNGControl(fs, base.Path) {
+		return nil
+	}
+
+	ret := &models.ImageFile{
+		BaseFile: base,
+		Format:   still.codec,
+		Width:    c.Width,
+		Height:   c.Height,
+	}
+	adjustForOrientation(fs, base.Path, ret)
+	return ret
+}
+
+// hasAPNGControl reports whether a PNG has an acTL chunk before its image
+// data. It also returns true when the chunks can't be read, to stay cautious.
+func hasAPNGControl(fs models.FS, path string) bool {
+	r, err := fs.Open(path)
+	if err != nil {
+		return true
+	}
+	defer r.Close()
+	br := bufio.NewReader(r)
+	if _, err := br.Discard(8); err != nil {
+		return true
+	}
+	var header [8]byte
+	for {
+		if _, err := io.ReadFull(br, header[:]); err != nil {
+			return true
+		}
+		switch string(header[4:]) {
+		case "acTL":
+			return true
+		case "IDAT":
+			return false
+		}
+		// skip the chunk data and its CRC
+		if _, err := br.Discard(int(binary.BigEndian.Uint32(header[:4])) + 4); err != nil {
+			return true
+		}
+	}
 }
 
 func decorateFallback(fs models.FS, f models.File, frameRate float64) (models.File, error) {

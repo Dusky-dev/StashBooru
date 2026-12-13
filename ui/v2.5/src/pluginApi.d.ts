@@ -619,6 +619,11 @@ declare namespace PluginApi {
     function useVersionQuery(...args: any[]): any;
     function useVersionSuspenseQuery(...args: any[]): any;
   }
+  /**
+   * Loads the FontAwesome packs in `libraries`. Plugin and custom scripts run
+   * after it resolves; other code must await it before using the packs.
+   */
+  function loadPluginLibraries(): Promise<void>;
   namespace libraries {
     const Apollo: typeof import("@apollo/client");
     const Bootstrap: typeof import("react-bootstrap");

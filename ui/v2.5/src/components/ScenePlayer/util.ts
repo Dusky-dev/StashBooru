@@ -1,9 +1,12 @@
 import videojs from "video.js";
 import type VideoJsPlayer from "video.js/dist/types/player";
+import { registerPlayerLookup } from "./playerLookup";
 
 export const VIDEO_PLAYER_ID = "VideoJsPlayer";
 
 export const getPlayer = () => videojs.getPlayer(VIDEO_PLAYER_ID);
+
+registerPlayerLookup(getPlayer);
 
 export const getPlayerPosition = () => getPlayer()?.currentTime();
 
