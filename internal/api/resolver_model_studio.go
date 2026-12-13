@@ -15,7 +15,13 @@ import (
 
 func (r *studioResolver) ImagePath(ctx context.Context, obj *models.Studio) (*string, error) {
 	var hasImage bool
-	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
+	if l := loaders.From(ctx).StudioHasImage; l != nil {
+		n, err := l.Load(obj.ID)
+		if err != nil {
+			return nil, err
+		}
+		hasImage = n == 1
+	} else if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		var err error
 		hasImage, err = r.repository.Studio.HasImage(ctx, obj.ID)
 		return err
@@ -84,6 +90,9 @@ func (r *studioResolver) Tags(ctx context.Context, obj *models.Studio) (ret []*m
 }
 
 func (r *studioResolver) SceneCount(ctx context.Context, obj *models.Studio, depth *int) (ret int, err error) {
+	if l := loaders.From(ctx).StudioSceneCount.For(depth); l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = scene.CountByStudioID(ctx, r.repository.Scene, obj.ID, depth)
 		return err
@@ -95,6 +104,9 @@ func (r *studioResolver) SceneCount(ctx context.Context, obj *models.Studio, dep
 }
 
 func (r *studioResolver) ImageCount(ctx context.Context, obj *models.Studio, depth *int) (ret int, err error) {
+	if l := loaders.From(ctx).StudioImageCount.For(depth); l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = image.CountByStudioID(ctx, r.repository.Image, obj.ID, depth)
 		return err
@@ -106,6 +118,9 @@ func (r *studioResolver) ImageCount(ctx context.Context, obj *models.Studio, dep
 }
 
 func (r *studioResolver) GalleryCount(ctx context.Context, obj *models.Studio, depth *int) (ret int, err error) {
+	if l := loaders.From(ctx).StudioGalleryCount.For(depth); l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = gallery.CountByStudioID(ctx, r.repository.Gallery, obj.ID, depth)
 		return err
@@ -117,6 +132,9 @@ func (r *studioResolver) GalleryCount(ctx context.Context, obj *models.Studio, d
 }
 
 func (r *studioResolver) PerformerCount(ctx context.Context, obj *models.Studio, depth *int) (ret int, err error) {
+	if l := loaders.From(ctx).StudioPerformerCount.For(depth); l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = performer.CountByStudioID(ctx, r.repository.Performer, obj.ID, depth)
 		return err
@@ -128,6 +146,9 @@ func (r *studioResolver) PerformerCount(ctx context.Context, obj *models.Studio,
 }
 
 func (r *studioResolver) GroupCount(ctx context.Context, obj *models.Studio, depth *int) (ret int, err error) {
+	if l := loaders.From(ctx).StudioGroupCount.For(depth); l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = group.CountByStudioID(ctx, r.repository.Group, obj.ID, depth)
 		return err
@@ -139,6 +160,9 @@ func (r *studioResolver) GroupCount(ctx context.Context, obj *models.Studio, dep
 }
 
 func (r *studioResolver) SceneMarkerCount(ctx context.Context, obj *models.Studio, depth *int) (ret int, err error) {
+	if l := loaders.From(ctx).StudioMarkerCount.For(depth); l != nil {
+		return l.Load(obj.ID)
+	}
 	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
 		ret, err = scene.MarkerCountByStudioID(ctx, r.repository.SceneMarker, obj.ID, depth)
 		return err
@@ -155,6 +179,9 @@ func (r *studioResolver) MovieCount(ctx context.Context, obj *models.Studio, dep
 }
 
 func (r *studioResolver) OCounter(ctx context.Context, obj *models.Studio, depth *int) (ret int, err error) {
+	if l := loaders.From(ctx).StudioOCount.For(depth); l != nil {
+		return l.Load(obj.ID)
+	}
 	var res_scene int
 	var res_image int
 	depthVal := 0

@@ -77,6 +77,15 @@ type Loaders struct {
 
 	StudioByID         *StudioLoader
 	StudioCustomFields *CustomFieldsLoader
+	// Artist card counts, for depth 0 and -1, and whether it has an image.
+	StudioSceneCount     *StudioCountLoaders
+	StudioImageCount     *StudioCountLoaders
+	StudioGalleryCount   *StudioCountLoaders
+	StudioPerformerCount *StudioCountLoaders
+	StudioGroupCount     *StudioCountLoaders
+	StudioMarkerCount    *StudioCountLoaders
+	StudioOCount         *StudioCountLoaders
+	StudioHasImage       *CountLoader
 
 	TagByID         *TagLoader
 	TagCustomFields *CustomFieldsLoader
@@ -157,6 +166,14 @@ func (m Middleware) Middleware(next http.Handler) http.Handler {
 			PerformerImageCount:      m.countLoader(ctx, performerCounts(m.Repository.Image)),
 			PerformerGalleryCount:    m.countLoader(ctx, performerCounts(m.Repository.Gallery)),
 			PerformerOCount:          m.countLoader(ctx, performerOCounts(m.Repository)),
+			StudioSceneCount:         m.studioCountLoaders(ctx, studioCounts(m.Repository.Scene)),
+			StudioImageCount:         m.studioCountLoaders(ctx, studioCounts(m.Repository.Image)),
+			StudioGalleryCount:       m.studioCountLoaders(ctx, studioCounts(m.Repository.Gallery)),
+			StudioPerformerCount:     m.studioCountLoaders(ctx, studioCounts(m.Repository.Performer)),
+			StudioGroupCount:         m.studioCountLoaders(ctx, studioCounts(m.Repository.Group)),
+			StudioMarkerCount:        m.studioCountLoaders(ctx, studioCounts(m.Repository.SceneMarker)),
+			StudioOCount:             m.studioCountLoaders(ctx, studioOCounts(m.Repository)),
+			StudioHasImage:           m.countLoader(ctx, studioHasImage(m.Repository.Studio)),
 			PerformerByID: &PerformerLoader{
 				wait:     wait,
 				maxBatch: maxBatch,
@@ -712,6 +729,89 @@ func (m Middleware) countLoader(ctx context.Context, count batchCounter) *CountL
 			})
 			return ret, toErrorSlice(err)
 		},
+	}
+}
+
+// StudioCountLoaders holds an Artist count's loaders for depth 0 and -1.
+type StudioCountLoaders struct {
+	direct, nested *CountLoader
+}
+
+// For returns the loader for depth, or nil when depth has none or the store
+// cannot batch, so the resolver counts one Artist at a time.
+func (l *StudioCountLoaders) For(depth *int) *CountLoader {
+	switch {
+	case l == nil:
+		return nil
+	case depth == nil || *depth == 0:
+		return l.direct
+	case *depth == -1:
+		return l.nested
+	}
+	return nil
+}
+
+type studioBatchCounter func(ctx context.Context, ids []int, nested bool) ([]int, error)
+
+type studioCounter interface {
+	CountByStudioIDs(ctx context.Context, ids []int, nested bool) ([]int, error)
+}
+
+type studioOCounter interface {
+	OCountByStudioIDs(ctx context.Context, ids []int, nested bool) ([]int, error)
+}
+
+func studioCounts(store interface{}) studioBatchCounter {
+	if s, ok := store.(studioCounter); ok {
+		return s.CountByStudioIDs
+	}
+	return nil
+}
+
+// studioOCounts adds each Artist's Video and Image O counts, as the
+// o_counter field does.
+func studioOCounts(r models.Repository) studioBatchCounter {
+	scenes, okScenes := r.Scene.(studioOCounter)
+	images, okImages := r.Image.(studioOCounter)
+	if !okScenes || !okImages {
+		return nil
+	}
+	return func(ctx context.Context, ids []int, nested bool) ([]int, error) {
+		ret, err := scenes.OCountByStudioIDs(ctx, ids, nested)
+		if err != nil {
+			return nil, err
+		}
+		imageCounts, err := images.OCountByStudioIDs(ctx, ids, nested)
+		if err != nil {
+			return nil, err
+		}
+		for i := range ret {
+			ret[i] += imageCounts[i]
+		}
+		return ret, nil
+	}
+}
+
+func studioHasImage(store interface{}) batchCounter {
+	if s, ok := store.(interface {
+		HasImageByIDs(ctx context.Context, ids []int) ([]int, error)
+	}); ok {
+		return s.HasImageByIDs
+	}
+	return nil
+}
+
+func (m Middleware) studioCountLoaders(ctx context.Context, count studioBatchCounter) *StudioCountLoaders {
+	if count == nil {
+		return nil
+	}
+	return &StudioCountLoaders{
+		direct: m.countLoader(ctx, func(ctx context.Context, ids []int) ([]int, error) {
+			return count(ctx, ids, false)
+		}),
+		nested: m.countLoader(ctx, func(ctx context.Context, ids []int) ([]int, error) {
+			return count(ctx, ids, true)
+		}),
 	}
 }
 

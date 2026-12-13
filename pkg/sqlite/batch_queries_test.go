@@ -6,9 +6,13 @@ package sqlite_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stashapp/stash/pkg/gallery"
+	"github.com/stashapp/stash/pkg/group"
 	"github.com/stashapp/stash/pkg/image"
+	"github.com/stashapp/stash/pkg/models"
+	"github.com/stashapp/stash/pkg/performer"
 	"github.com/stashapp/stash/pkg/scene"
 	"github.com/stretchr/testify/require"
 )
@@ -61,6 +65,113 @@ func TestBatchedCountsMatchSingleCounts(t *testing.T) {
 		require.Positive(t, nonZero)
 
 		empty, err := db.Image.CountByTagIDs(ctx, nil)
+		require.NoError(t, err)
+		require.Empty(t, empty)
+		return nil
+	})
+}
+
+// The batched Artist counts must equal the per-card counts they replace, for
+// depth 0 and -1, including media of nested Artists and an Artist with none.
+func TestBatchedStudioCountsMatchSingleCounts(t *testing.T) {
+	withRollbackTxn(func(ctx context.Context) error {
+		// The fixture chain is studioIdxWithGrandChild > ParentAndChild >
+		// GrandParent; give the deepest Artist media of every kind.
+		leaf := studioIDs[studioIdxWithGrandParent]
+		marker, err := db.SceneMarker.Find(ctx, markerIDs[markerIdxWithScene])
+		require.NoError(t, err)
+		_, err = db.Scene.UpdatePartial(ctx, marker.SceneID, models.ScenePartial{
+			StudioID:     models.NewOptionalInt(leaf),
+			PerformerIDs: &models.UpdateIDs{IDs: []int{performerIDs[0]}, Mode: models.RelationshipUpdateModeAdd},
+		})
+		require.NoError(t, err)
+		_, err = db.Scene.AddO(ctx, marker.SceneID, []time.Time{time.Now(), time.Now()})
+		require.NoError(t, err)
+		_, err = db.Image.UpdatePartial(ctx, imageIDs[0], models.ImagePartial{
+			StudioID:     models.NewOptionalInt(leaf),
+			OCounter:     models.NewOptionalInt(3),
+			PerformerIDs: &models.UpdateIDs{IDs: []int{performerIDs[1]}, Mode: models.RelationshipUpdateModeAdd},
+		})
+		require.NoError(t, err)
+		_, err = db.Gallery.UpdatePartial(ctx, galleryIDs[0], models.GalleryPartial{StudioID: models.NewOptionalInt(leaf)})
+		require.NoError(t, err)
+		_, err = db.Group.UpdatePartial(ctx, groupIDs[0], models.GroupPartial{StudioID: models.NewOptionalInt(leaf)})
+		require.NoError(t, err)
+
+		ids := append([]int{}, studioIDs...)
+		type batch func(ctx context.Context, ids []int, nested bool) ([]int, error)
+		type single func(ctx context.Context, id int, depth *int) (int, error)
+		cases := map[string]struct {
+			batch  batch
+			single single
+		}{
+			"scene": {db.Scene.CountByStudioIDs, func(ctx context.Context, id int, depth *int) (int, error) {
+				return scene.CountByStudioID(ctx, db.Scene, id, depth)
+			}},
+			"image": {db.Image.CountByStudioIDs, func(ctx context.Context, id int, depth *int) (int, error) {
+				return image.CountByStudioID(ctx, db.Image, id, depth)
+			}},
+			"gallery": {db.Gallery.CountByStudioIDs, func(ctx context.Context, id int, depth *int) (int, error) {
+				return gallery.CountByStudioID(ctx, db.Gallery, id, depth)
+			}},
+			"performer": {db.Performer.CountByStudioIDs, func(ctx context.Context, id int, depth *int) (int, error) {
+				return performer.CountByStudioID(ctx, db.Performer, id, depth)
+			}},
+			"group": {db.Group.CountByStudioIDs, func(ctx context.Context, id int, depth *int) (int, error) {
+				return group.CountByStudioID(ctx, db.Group, id, depth)
+			}},
+			"marker": {db.SceneMarker.CountByStudioIDs, func(ctx context.Context, id int, depth *int) (int, error) {
+				return scene.MarkerCountByStudioID(ctx, db.SceneMarker, id, depth)
+			}},
+			"scene o": {db.Scene.OCountByStudioIDs, func(ctx context.Context, id int, depth *int) (int, error) {
+				return db.Scene.OCountByStudioID(ctx, id, *depth)
+			}},
+			"image o": {db.Image.OCountByStudioIDs, func(ctx context.Context, id int, depth *int) (int, error) {
+				return db.Image.OCountByStudioID(ctx, id, *depth)
+			}},
+		}
+		root := studioIDs[studioIdxWithGrandChild]
+		for name, c := range cases {
+			for _, depth := range []int{0, -1} {
+				got, err := c.batch(ctx, ids, depth == -1)
+				require.NoError(t, err)
+				require.Len(t, got, len(ids))
+				for i, id := range ids {
+					want, err := c.single(ctx, id, &depth)
+					require.NoError(t, err)
+					require.Equal(t, want, got[i], "%s count for studio %d depth %d", name, id, depth)
+					if id == studioIDs[studioIdxWithNothing] {
+						require.Zero(t, got[i], "%s count for empty studio", name)
+					}
+					if id == root {
+						// Only the nested count sees the leaf's media.
+						require.Equal(t, depth == -1, got[i] > 0, "%s count for root studio depth %d", name, depth)
+					}
+				}
+			}
+			// nil depth is depth 0 for the per-card counts.
+			if name != "scene o" && name != "image o" {
+				got, err := c.batch(ctx, ids, false)
+				require.NoError(t, err)
+				for i, id := range ids {
+					want, err := c.single(ctx, id, nil)
+					require.NoError(t, err)
+					require.Equal(t, want, got[i], "%s count for studio %d nil depth", name, id)
+				}
+			}
+		}
+
+		require.NoError(t, db.Studio.UpdateImage(ctx, studioIDs[studioIdxWithScene], []byte("image")))
+		hasImage, err := db.Studio.HasImageByIDs(ctx, ids)
+		require.NoError(t, err)
+		require.Contains(t, hasImage, 1)
+		for i, id := range ids {
+			want, err := db.Studio.HasImage(ctx, id)
+			require.NoError(t, err)
+			require.Equal(t, want, hasImage[i] == 1, "has image for studio %d", id)
+		}
+
+		empty, err := db.Scene.CountByStudioIDs(ctx, nil, true)
 		require.NoError(t, err)
 		require.Empty(t, empty)
 		return nil

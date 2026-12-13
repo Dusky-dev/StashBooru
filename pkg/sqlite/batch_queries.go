@@ -247,3 +247,162 @@ FROM (SELECT DISTINCT d.root_id, j.image_id FROM performer_descendants d
   INNER JOIN performers_images j ON j.performer_id = d.id) m
 INNER JOIN images i ON i.id = m.image_id GROUP BY m.root_id`)
 }
+
+// studioRootsCTE maps each requested Artist to itself and, when nested, to
+// every descendant, like getHierarchicalValues does for one with depth -1.
+func studioRootsCTE(ids []int, nested bool) string {
+	query := `WITH RECURSIVE studio_descendants(root_id, id) AS (
+SELECT column1, column1 FROM (` + performerRootValues(ids) + `)`
+	if nested {
+		query += `
+UNION
+SELECT parent.root_id, child.id FROM studio_descendants parent
+INNER JOIN studios child ON child.parent_id = parent.id`
+	}
+	return query + "\n)\n"
+}
+
+// countStudioMedia counts, per Artist, the rows of table whose studio_id is
+// the Artist or, when nested, any descendant, like a Studios INCLUDES
+// filter. With a base query, only rows in it are counted.
+func countStudioMedia(ctx context.Context, table string, base *queryBuilder, ids []int, nested bool) ([]int, error) {
+	if len(ids) == 0 {
+		return []int{}, nil
+	}
+	query := studioRootsCTE(ids, nested) + `SELECT d.root_id AS id, COUNT(DISTINCT m.id) AS count
+FROM studio_descendants d INNER JOIN ` + table + ` m ON m.studio_id = d.id`
+	var args []interface{}
+	if base = restricting(base); base != nil {
+		query += " WHERE m.id IN (" + base.toSQL(false) + ")"
+		args = base.allArgs()
+	}
+	query += " GROUP BY d.root_id"
+	return selectIDCounts(ctx, ids, query, args...)
+}
+
+// CountByStudioIDs is scene.CountByStudioID for many Artists, with depth 0
+// or, when nested, -1.
+func (qb *SceneStore) CountByStudioIDs(ctx context.Context, ids []int, nested bool) ([]int, error) {
+	base, err := qb.makeQuery(ctx, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return countStudioMedia(ctx, sceneTable, base, ids, nested)
+}
+
+// CountByStudioIDs is image.CountByStudioID for many Artists, with depth 0
+// or, when nested, -1.
+func (qb *ImageStore) CountByStudioIDs(ctx context.Context, ids []int, nested bool) ([]int, error) {
+	base, err := qb.makeQuery(ctx, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return countStudioMedia(ctx, imageTable, base, ids, nested)
+}
+
+// CountByStudioIDs is gallery.CountByStudioID for many Artists, with depth 0
+// or, when nested, -1.
+func (qb *GalleryStore) CountByStudioIDs(ctx context.Context, ids []int, nested bool) ([]int, error) {
+	base, err := qb.makeQuery(ctx, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return countStudioMedia(ctx, galleryTable, base, ids, nested)
+}
+
+// CountByStudioIDs is group.CountByStudioID for many Artists, with depth 0
+// or, when nested, -1.
+func (qb *GroupStore) CountByStudioIDs(ctx context.Context, ids []int, nested bool) ([]int, error) {
+	base, err := qb.makeQuery(ctx, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return countStudioMedia(ctx, groupTable, base, ids, nested)
+}
+
+// CountByStudioIDs is performer.CountByStudioID for many Artists, with depth
+// 0 or, when nested, -1: Characters linked to a Video, Image or Gallery of
+// the Artist.
+func (qb *PerformerStore) CountByStudioIDs(ctx context.Context, ids []int, nested bool) ([]int, error) {
+	if len(ids) == 0 {
+		return []int{}, nil
+	}
+	base, err := qb.makeQuery(ctx, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	query := studioRootsCTE(ids, nested) + `SELECT root_id AS id, COUNT(DISTINCT performer_id) AS count FROM (
+  SELECT d.root_id, j.performer_id FROM studio_descendants d
+    INNER JOIN scenes m ON m.studio_id = d.id INNER JOIN performers_scenes j ON j.scene_id = m.id
+  UNION ALL
+  SELECT d.root_id, j.performer_id FROM studio_descendants d
+    INNER JOIN images m ON m.studio_id = d.id INNER JOIN performers_images j ON j.image_id = m.id
+  UNION ALL
+  SELECT d.root_id, j.performer_id FROM studio_descendants d
+    INNER JOIN galleries m ON m.studio_id = d.id INNER JOIN performers_galleries j ON j.gallery_id = m.id
+)`
+	var args []interface{}
+	if base = restricting(base); base != nil {
+		query += " WHERE performer_id IN (" + base.toSQL(false) + ")"
+		args = base.allArgs()
+	}
+	query += " GROUP BY root_id"
+	return selectIDCounts(ctx, ids, query, args...)
+}
+
+// CountByStudioIDs is scene.MarkerCountByStudioID for many Artists, with
+// depth 0 or, when nested, -1: markers of the Artist's Videos.
+func (qb *SceneMarkerStore) CountByStudioIDs(ctx context.Context, ids []int, nested bool) ([]int, error) {
+	if len(ids) == 0 {
+		return []int{}, nil
+	}
+	base, err := qb.makeQuery(ctx, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	query := studioRootsCTE(ids, nested) + `SELECT d.root_id AS id, COUNT(DISTINCT sm.id) AS count
+FROM studio_descendants d INNER JOIN scenes m ON m.studio_id = d.id
+INNER JOIN scene_markers sm ON sm.scene_id = m.id`
+	var args []interface{}
+	if base = restricting(base); base != nil {
+		query += " WHERE sm.id IN (" + base.toSQL(false) + ")"
+		args = base.allArgs()
+	}
+	query += " GROUP BY d.root_id"
+	return selectIDCounts(ctx, ids, query, args...)
+}
+
+// OCountByStudioIDs is OCountByStudioID for many Artists, with depth 0 or,
+// when nested, -1.
+func (qb *SceneStore) OCountByStudioIDs(ctx context.Context, ids []int, nested bool) ([]int, error) {
+	if len(ids) == 0 {
+		return []int{}, nil
+	}
+	return selectIDCounts(ctx, ids, studioRootsCTE(ids, nested)+`SELECT d.root_id AS id, COUNT(*) AS count
+FROM studio_descendants d INNER JOIN scenes m ON m.studio_id = d.id
+INNER JOIN scenes_o_dates o ON o.scene_id = m.id GROUP BY d.root_id`)
+}
+
+// OCountByStudioIDs is OCountByStudioID for many Artists, with depth 0 or,
+// when nested, -1.
+func (qb *ImageStore) OCountByStudioIDs(ctx context.Context, ids []int, nested bool) ([]int, error) {
+	if len(ids) == 0 {
+		return []int{}, nil
+	}
+	return selectIDCounts(ctx, ids, studioRootsCTE(ids, nested)+`SELECT d.root_id AS id, COALESCE(SUM(m.o_counter), 0) AS count
+FROM studio_descendants d INNER JOIN images m ON m.studio_id = d.id GROUP BY d.root_id`)
+}
+
+// HasImageByIDs reports, as 1 or 0, whether each Artist has an image, like
+// HasImage.
+func (qb *StudioStore) HasImageByIDs(ctx context.Context, ids []int) ([]int, error) {
+	if len(ids) == 0 {
+		return []int{}, nil
+	}
+	args := make([]interface{}, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return selectIDCounts(ctx, ids, "SELECT id, 1 AS count FROM "+studioTable+" WHERE "+studioImageBlobColumn+
+		" IS NOT NULL AND id IN "+getInBinding(len(ids)), args...)
+}
