@@ -81,7 +81,7 @@ func validBooruSevenZipName(name string) bool {
 	}
 	switch strings.ToLower(path.Ext(name)) {
 	case ".jpg", ".jpeg", ".png", ".gif", ".apng", ".webp", ".avif",
-		".jxl", ".bmp", ".tiff", ".mp4", ".webm":
+		".jxl", ".bmp", ".tiff", ".mp4", ".webm", ".mov":
 		return true
 	}
 	return false

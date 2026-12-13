@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
@@ -74,8 +75,8 @@ func TestBooruRarListsAndServesOnlySafeMedia(t *testing.T) {
 
 func TestBooruRarSkipsEncryptedEntriesAndRefusesEncryptedHeaders(t *testing.T) {
 	listing, _, err := openBooruArchiveEntriesWithLimit(decodeBooruRarFixture(t, booruRarEncryptedFixture), "rar", 256<<20)
-	if err != nil || len(listing.Files) != 0 || listing.Skipped == 0 {
-		t.Fatalf("encrypted RAR members offered: %+v %v", listing, err)
+	if err == nil || len(listing.Files) != 0 || !strings.Contains(err.Error(), "password-protected") {
+		t.Fatalf("encrypted RAR members offered or not explained: %+v %v", listing, err)
 	}
 	if _, _, err := openBooruArchiveEntriesWithLimit(decodeBooruRarFixture(t, booruRarHeaderEncryptedFixture), "rar", 256<<20); err == nil {
 		t.Fatal("header-encrypted RAR accepted")
@@ -110,5 +111,53 @@ func TestBooruRarRejectsExpansionBombsAndWrongMagic(t *testing.T) {
 	plain := decodeBooruRarFixture(t, booruRarPlainFixture)
 	if _, _, err := openBooruArchiveEntriesWithLimit(plain, "rar", int64(len(plain)-1)); err == nil {
 		t.Fatal("RAR larger than the size limit accepted")
+	}
+}
+
+// A listing with no media must stay an empty JSON list after the cache hit.
+// A cached null made the inspector crash on files.length.
+func TestBooruRarEmptyListingStaysAListWhenCached(t *testing.T) {
+	data := decodeBooruRarFixture(t, booruRarBombFixture) // Only zeros.txt.
+	for i := 0; i < 2; i++ {
+		listing, _, err := openBooruArchiveEntriesWithLimit(data, "rar", 256<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(listing)
+		if err != nil || listing.Files == nil || !strings.Contains(string(encoded), `"files":[]`) {
+			t.Fatalf("listing %d encodes without a file list: %s %v", i, encoded, err)
+		}
+	}
+}
+
+// A real 1-frame H.264 QuickTime clip.mov (ffmpeg) and an extensionless file
+// "QO", like the owner's Pawchive RAR. The MOV must be offered as video.
+const booruRarMovFixture = "UmFyIRoHAQDz4YLrCwEFBwAGAQGAgIAAxs6/JCYCAwuOBwTaC6SDAj347WqABQEIY2xpcC5tb3YKAxOx5B1rF7mECs0eigM3dVQzMvRQRnKeCEeKugEAkaGeGipFrrckIW1ESBWgTQCRpPDQIayN442o3G425LJdIaDQbxKiR8DKhG26qldBoEGgSNVojSISCiBBoNN0hFXJedbtK7SoSPh8seZ3w53nO9zHL8g758zvln/93vdGZ8XQQQ4TENt6vCiiGr5DW3Q3mS0ucn/a4uaG68+73Vy5me/pfTO+WjSzcvB0EdHlff8WptCejhIrOvnRUvH5yieIiNDqYrGKUikkQLD63X6XUwhM6PZxyEg3WKRjuvW2zhQjNTTnYQ0mziiMwwvY2Hh5I+JWSXXWzVkgc1MONHSExxsgooQtO1oMYFJqZlqKgVAT0RWAbTbdWqh/GTH8iKBm7cB6KdqderSignuBxk9pGCxTJnnIvQWwKj1VfXDCQsUCC0Adq0ddWMzEwABgEKh71QCWy+64ZUQijwic221ATOJaxF1odUtXcCUViGXyhbQCzVMEKiLBoIVQh1WnowesRV3lXWGBb4UwzQF4Qyo72C+XapmScVlQ4AirHlQAfVn72rNAhDHYGqw2fbMQYo4zywLsGGLBGeE0nwxWC6IICkSDQmdXGBsMDBVODItFsm2hUzboHxno8HDNNoXrGjNBVkxGSdqozDTJl149ZWoNSm60TVhVVT2yOwxzU9dpUGlYnhfYtYL5awJU8SZF0uVB9gZKufWV2Mujnh+is+wi5THKI8YJwEk5ISK8eGCiSoE09GfpNzWqNDFJgY6cTJ4PXh1MPRK7JEVmrjv+XZqHfL3XP4fAhzLn70Pn+cHxePKzdKf7sjOHuT9nAv7JT23LLK6Gz+bjSLTAQmRUyVE2rm2P9BD/fy+L72hwNV1XchqyKu420twJNf/lF/r+XblnXhgicc7cEMujwJVXM9ji7RoiI3/rO5sl1d65I5hCa2/FjjI3L9F7ITv+yX6cpGrAKcg0zKHTrBc5WXBUbW6MH+F5eJYfbRi+32QaE2wQGBL3e4649Lr3u/16BdMcEY1TbiZg3gXlhfIayspL4o6fT63XjxKTy/vKQ2vbID4fVIfoJpTlElE5qLbVMv8yy7a4twuD08g+PMCDe3PghxKhb+bR7ufkF19uY9PTz6WX27tu2fr8fXyc/9aenFl+8aB6NF1/OKLpj6YQlQytMsnLA1tpH2POEUvKi6+9UqGs7LH+XE5FheEuzuN5YMl9Dgdj0FjDGopQ1EwT3HCpIAIDC4cABIcApIMCv4a2q4AAAQJRTwoDE7HkHWsY1DsLUU8gZGF0YR13VlEDBQQA"
+
+func TestBooruRarServesQuickTimeMovAsVideo(t *testing.T) {
+	listing, open, err := openBooruArchiveEntriesWithLimit(decodeBooruRarFixture(t, booruRarMovFixture), "rar", 256<<20)
+	if err != nil || len(listing.Files) != 1 || listing.Files[0].Name != "clip.mov" ||
+		listing.Files[0].Format != "mov" || listing.Skipped != 1 {
+		t.Fatalf("MOV not listed or QO not skipped: %+v %v", listing, err)
+	}
+	selected := listing.Files[0]
+	got, mime, err := readBooruArchiveStreamWithLimit(context.Background(), func() (io.ReadCloser, error) {
+		return open(selected.Index)
+	}, selected, 256<<20)
+	if err != nil || mime != "video/mp4" || uint64(len(got)) != selected.Bytes || len(got) != 1498 {
+		t.Fatalf("MOV not served as playable video: %q %d %v", mime, len(got), err)
+	}
+}
+
+func TestBooruArchiveMovSignature(t *testing.T) {
+	for _, data := range []string{"\x00\x00\x00\x14ftypqt  \x00\x00", "\x00\x00\x00\x08wide\x00\x00\x00\x00", "\x00\x00\x01\x00moov\x00\x00\x00\x00"} {
+		if booruArchiveContentType("mov", []byte(data)) != "video/mp4" {
+			t.Fatalf("QuickTime header rejected: %q", data)
+		}
+	}
+	for _, data := range []string{"<html>malware", "\x00\x00\x00\x14ftypavif\x00\x00", "\x00\x00\x00\x08junk\x00\x00\x00\x00"} {
+		if booruArchiveContentType("mov", []byte(data)) != "" {
+			t.Fatalf("non-QuickTime bytes accepted as MOV: %q", data)
+		}
 	}
 }

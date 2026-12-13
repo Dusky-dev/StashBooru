@@ -403,12 +403,12 @@ and Shimmie counts; these are not verified snapshot totals. Numbered browsing en
 Pawchive/Kemono ZIP, CBZ, 7z, RAR and CBR attachments are included in the post inspector.
 The server downloads the archive only when its media section is viewed, validates
 its archive structure and source URL, then exposes supported image and video entries
-as a lazy-scrolling gallery. Entries are streamed to the browser only after
+as a lazy-scrolling gallery. QuickTime `.mov` members are offered as video (served as MP4 so browsers play them). Entries are streamed to the browser only after
 media signature validation and are never extracted to the server filesystem.
 
 **Limits:** 256 MiB per archive by default (configurable 16–512 MiB in Downloads and autocomplete), 512 entries examined, 128 eligible
 media entries per archive, 256 MiB decompressed per entry by default (same configurable limit), bounded ZIP compression
-ratio, total selectable 7z decoded bytes and total RAR decoded bytes of up to four times the configured limit, and at most four cached archives for five minutes. The 7z reader is pure Go (no external executable) and limits encoded headers to 2 MiB; encrypted, split-volume, invalid, or unsupported-codec archives fail without extracting to disk. The RAR reader (RAR 1.5 to 5, including solid archives) is also pure Go ([rardecode](https://github.com/nwaples/rardecode), BSD-2-Clause; no `unrar` executable) and caps a solid archive's dictionary at 64 MiB; password-protected entries are skipped, and archives with encrypted file names or split volumes fail. Unsafe paths, symlinks,
+ratio, total selectable 7z decoded bytes and total RAR decoded bytes of up to four times the configured limit, and at most four cached archives for five minutes. The 7z reader is pure Go (no external executable) and limits encoded headers to 2 MiB; encrypted, split-volume, invalid, or unsupported-codec archives fail without extracting to disk. The RAR reader (RAR 1.5 to 5, including solid archives) is also pure Go ([rardecode](https://github.com/nwaples/rardecode), BSD-2-Clause; no `unrar` executable) and caps a solid archive's dictionary at 64 MiB; password-protected entries are skipped (an archive with nothing else says it is password-protected), and archives with encrypted file names or split volumes fail. Unsafe paths, symlinks,
 unsupported formats and nested archives are not opened; the inspector reports
 skipped entries. If an archive is too large, corrupt or password-protected,
 open the remote post instead. Archive contents
