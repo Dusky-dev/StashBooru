@@ -15,8 +15,10 @@ import {
 } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import {
+  BudgetCacheSizeField,
   CacheBudgetNote,
-  budgetLimit,
+  budgetCache,
+  notifyCacheBudgetChanged,
   useCacheBudget,
 } from "src/components/Settings/CacheBudgetSettings";
 
@@ -126,8 +128,11 @@ function StatsView({ value }: { value: RestoreStats }) {
 export const MediaUpscalingDialog: React.FC<{
   selectedIds: string[];
   excludedVideoCount?: number;
+  /** Only the Statistics & restore tab: used from Settings, including while
+   * upscaling is turned off, so original backups stay restorable. */
+  restoreOnly?: boolean;
   onHide: () => void;
-}> = ({ selectedIds, excludedVideoCount = 0, onHide }) => {
+}> = ({ selectedIds, excludedVideoCount = 0, restoreOnly = false, onHide }) => {
   const [options, setOptions] = useState<UpscalingDefaults>(() =>
     loadUpscalingDefaults()
   );
@@ -152,7 +157,7 @@ export const MediaUpscalingDialog: React.FC<{
   const [restoreState, setRestoreState] = useState<RestoreState>();
   const [historyOffset, setHistoryOffset] = useState(0);
   const [cacheGiB, setCacheGiB] = useState<number>();
-  const restoreBudget = budgetLimit(useCacheBudget(), "upscale_restore");
+  const restoreBudget = budgetCache(useCacheBudget(), "upscale_restore");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -323,7 +328,9 @@ export const MediaUpscalingDialog: React.FC<{
     <>
       <Modal show={!confirmReplace} onHide={onHide} size="xl" scrollable>
         <Modal.Header closeButton>
-          <Modal.Title>Upscale images</Modal.Title>
+          <Modal.Title>
+            {restoreOnly ? "Restore upscaled originals" : "Upscale images"}
+          </Modal.Title>
         </Modal.Header>
         <Modal.Body>
           {excludedVideoCount > 0 && (
@@ -334,246 +341,269 @@ export const MediaUpscalingDialog: React.FC<{
           )}
           <Tabs
             id="media-upscaling-tabs"
-            defaultActiveKey="upscale"
+            defaultActiveKey={restoreOnly ? "statistics" : "upscale"}
             className="mb-3"
           >
-            <Tab eventKey="upscale" title="Upscale">
-              <p>
-                Upscale {selectedIds.length} selected image
-                {oneImage ? "" : "s"}. Choose how to save the result before
-                selecting the model, scale and format.
-              </p>
-              {error && <Alert variant="danger">{error}</Alert>}
-              {jobID && (
-                <Alert variant="info">
-                  {queuedMode === "copy"
-                    ? `Non-destructive upscaling job #${jobID} submitted. The original${
-                        oneImage ? " stays" : "s stay"
-                      } untouched.`
-                    : `Replacement upscaling job #${jobID} submitted. Originals use the dedicated upscaling restore cache.`}
-                  <div>
-                    <JobQueueLink />
-                  </div>
-                </Alert>
-              )}
-              <Form.Group className="mt-3" controlId="upscaler-save-behavior">
-                <Form.Label>Save behavior</Form.Label>
-                <Form.Check
-                  type="radio"
-                  id="upscaler-create-copy"
-                  name="upscaler-save-behavior"
-                  label="Create a new upscaled Image (recommended)"
-                  checked={!replaceOriginal}
-                  disabled={submitting || !!jobID}
-                  onChange={() => setReplaceOriginal(false)}
-                />
-                <Form.Text className="text-muted d-block mb-2">
-                  Keeps the original Image and file untouched. New files are
-                  saved beside their source files, and each new Image inherits
-                  the source metadata and relations.
-                </Form.Text>
-                <Form.Check
-                  type="radio"
-                  id="upscaler-replace-original"
-                  name="upscaler-save-behavior"
-                  label={
-                    oneImage
-                      ? "Replace current image"
-                      : "Replace selected images"
-                  }
-                  checked={replaceOriginal}
-                  disabled={submitting || !!jobID}
-                  onChange={() => setReplaceOriginal(true)}
-                />
-                <Form.Text className="text-muted d-block">
-                  Keeps the same Image entry, replaces its active file and
-                  stores the original in the separate upscaling restore cache.
-                  You will be asked to confirm before it starts.
-                </Form.Text>
-              </Form.Group>
-
-              {replaceOriginal && (
-                <Alert variant="warning" className="mt-3">
-                  Replacement changes the active library file. The original is
-                  kept only in the upscaling restore cache and may later be
-                  evicted according to its independent cache limit.
-                </Alert>
-              )}
-              {loading && (
-                <p role="status">
-                  <Spinner animation="border" size="sm" aria-hidden="true" />{" "}
-                  Checking worker…
+            {!restoreOnly && (
+              <Tab eventKey="upscale" title="Upscale">
+                <p>
+                  Upscale {selectedIds.length} selected image
+                  {oneImage ? "" : "s"}. Choose how to save the result before
+                  selecting the model, scale and format.
                 </p>
-              )}
-              <Row>
-                <Form.Group as={Col} xs={12} md={4} controlId="upscaler-model">
-                  <Form.Label>Upscaler</Form.Label>
-                  <Form.Control
-                    as="select"
-                    className="input-control"
-                    value={options.upscaler}
-                    disabled={loading || submitting || !!jobID}
-                    onChange={(event) =>
-                      setOptions({
-                        ...options,
-                        upscaler: event.target.value,
-                      })
+                {error && <Alert variant="danger">{error}</Alert>}
+                {jobID && (
+                  <Alert variant="info">
+                    {queuedMode === "copy"
+                      ? `Non-destructive upscaling job #${jobID} submitted. The original${
+                          oneImage ? " stays" : "s stay"
+                        } untouched.`
+                      : `Replacement upscaling job #${jobID} submitted. Originals use the dedicated upscaling restore cache.`}
+                    <div>
+                      <JobQueueLink />
+                    </div>
+                  </Alert>
+                )}
+                <Form.Group className="mt-3" controlId="upscaler-save-behavior">
+                  <Form.Label>Save behavior</Form.Label>
+                  <Form.Check
+                    type="radio"
+                    id="upscaler-create-copy"
+                    name="upscaler-save-behavior"
+                    label="Create a new upscaled Image (recommended)"
+                    checked={!replaceOriginal}
+                    disabled={submitting || !!jobID}
+                    onChange={() => setReplaceOriginal(false)}
+                  />
+                  <Form.Text className="text-muted d-block mb-2">
+                    Keeps the original Image and file untouched. New files are
+                    saved beside their source files, and each new Image inherits
+                    the source metadata and relations.
+                  </Form.Text>
+                  <Form.Check
+                    type="radio"
+                    id="upscaler-replace-original"
+                    name="upscaler-save-behavior"
+                    label={
+                      oneImage
+                        ? "Replace current image"
+                        : "Replace selected images"
                     }
-                  >
-                    {upscalers.length === 0 && (
-                      <option value={options.upscaler}>
-                        No upscalers detected
-                      </option>
-                    )}
-                    {upscalers.map((upscaler) => (
-                      <option
-                        key={upscaler.id}
-                        value={upscaler.id}
-                        disabled={!upscaler.available}
-                      >
-                        {upscaler.label}
-                        {!upscaler.available ? " — not installed" : ""}
-                      </option>
-                    ))}
-                  </Form.Control>
+                    checked={replaceOriginal}
+                    disabled={submitting || !!jobID}
+                    onChange={() => setReplaceOriginal(true)}
+                  />
+                  <Form.Text className="text-muted d-block">
+                    Keeps the same Image entry, replaces its active file and
+                    stores the original in the separate upscaling restore cache.
+                    You will be asked to confirm before it starts.
+                  </Form.Text>
                 </Form.Group>
-                <Form.Group as={Col} xs={12} md={4} controlId="upscaler-scale">
-                  <Form.Label>Scale</Form.Label>
-                  <Form.Control
-                    as="select"
-                    className="input-control"
-                    value={options.scale}
-                    disabled={loading || submitting || !!jobID}
-                    onChange={(event) =>
-                      setOptions({
-                        ...options,
-                        scale: Number(event.target.value) === 4 ? 4 : 2,
-                      })
-                    }
+
+                {replaceOriginal && (
+                  <Alert variant="warning" className="mt-3">
+                    Replacement changes the active library file. The original is
+                    kept only in the upscaling restore cache and may later be
+                    evicted according to its independent cache limit.
+                  </Alert>
+                )}
+                {loading && (
+                  <p role="status">
+                    <Spinner animation="border" size="sm" aria-hidden="true" />{" "}
+                    Checking worker…
+                  </p>
+                )}
+                <Row>
+                  <Form.Group
+                    as={Col}
+                    xs={12}
+                    md={4}
+                    controlId="upscaler-model"
                   >
-                    <option value={2}>2×</option>
-                    <option value={4}>4×</option>
-                  </Form.Control>
-                </Form.Group>
-                <Form.Group as={Col} xs={12} md={4} controlId="upscaler-format">
-                  <Form.Label>Output format</Form.Label>
-                  <Form.Control
-                    as="select"
-                    className="input-control"
-                    value={options.format}
-                    disabled={loading || submitting || !!jobID}
-                    onChange={(event) =>
-                      setOptions({ ...options, format: event.target.value })
-                    }
-                  >
-                    <option value="auto">Use conversion format default</option>
-                    {imageFormats.map((format) => (
-                      <option key={format.id} value={format.id}>
-                        {format.label}
-                      </option>
-                    ))}
-                  </Form.Control>
-                </Form.Group>
-              </Row>
-              {!loading && cpuUnsupported && (
-                <Alert variant="warning">
-                  This model requires a GPU. Change Processor in Worker and
-                  processing options, or choose a CPU-compatible model.
-                </Alert>
-              )}
-              <details className="settings-details mb-3">
-                <summary>
-                  Worker and processing options
-                  {options.hardware !== "auto"
-                    ? ` · ${options.hardware.toUpperCase()} only`
-                    : ""}
-                  {!loading && (!selectedUpscaler?.available || cpuUnsupported)
-                    ? " — setup needed"
-                    : ""}
-                </summary>
-                <div className="pt-3">
-                  <Row>
-                    <Form.Group
-                      as={Col}
-                      xs={12}
-                      md={6}
-                      controlId="upscaler-processor"
+                    <Form.Label>Upscaler</Form.Label>
+                    <Form.Control
+                      as="select"
+                      className="input-control"
+                      value={options.upscaler}
+                      disabled={loading || submitting || !!jobID}
+                      onChange={(event) =>
+                        setOptions({
+                          ...options,
+                          upscaler: event.target.value,
+                        })
+                      }
                     >
-                      <Form.Label>Processor</Form.Label>
-                      <Form.Control
-                        as="select"
-                        className="input-control"
-                        value={options.hardware}
-                        disabled={loading || submitting || !!jobID}
-                        onChange={(event) =>
-                          setOptions({
-                            ...options,
-                            hardware: event.target
-                              .value as UpscalingDefaults["hardware"],
-                          })
-                        }
-                      >
-                        <option value="auto">Prefer GPU, otherwise CPU</option>
-                        <option value="gpu">GPU</option>
-                        <option
-                          value="cpu"
-                          disabled={selectedUpscaler?.cpu === false}
-                        >
-                          CPU
+                      {upscalers.length === 0 && (
+                        <option value={options.upscaler}>
+                          No upscalers detected
                         </option>
-                      </Form.Control>
-                    </Form.Group>
-                  </Row>
-                  <p className="text-muted">
-                    Worker: {capabilities?.backend ?? "unknown"}.{" "}
-                    {!loading && selectedUpscaler?.notice}
-                  </p>
-                  {!loading && capabilities?.notice && (
-                    <Alert variant="info">{capabilities.notice}</Alert>
-                  )}
-                  {!loading && !selectedUpscaler?.available && (
-                    <Alert variant="secondary">
-                      Configure the local executable/model paths in Experimental
-                      → Upscaling, or configure the equivalent STASH_WAIFU2X_* /
-                      STASH_SEEDVR2_* environment variables on a remote worker.
-                    </Alert>
-                  )}
-                  <p>
-                    <Link
-                      to="/settings?tab=experimental#media-upscaling"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Edit upscaler defaults and model paths in Experimental
-                      settings (new tab)
-                    </Link>
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="mr-2"
-                    disabled={loading || submitting || !!jobID}
-                    onClick={() => setAttempt((value) => value + 1)}
+                      )}
+                      {upscalers.map((upscaler) => (
+                        <option
+                          key={upscaler.id}
+                          value={upscaler.id}
+                          disabled={!upscaler.available}
+                        >
+                          {upscaler.label}
+                          {!upscaler.available ? " — not installed" : ""}
+                        </option>
+                      ))}
+                    </Form.Control>
+                  </Form.Group>
+                  <Form.Group
+                    as={Col}
+                    xs={12}
+                    md={4}
+                    controlId="upscaler-scale"
                   >
-                    Recheck worker
-                  </Button>
-                </div>
-              </details>
-              <Button
-                disabled={submitting || !!jobID || !ready}
-                onClick={start}
-              >
-                {submitting
-                  ? "Queuing…"
-                  : replaceOriginal
-                    ? oneImage
-                      ? "Upscale and replace image…"
-                      : `Upscale and replace ${selectedIds.length} images…`
-                    : oneImage
-                      ? "Create upscaled image"
-                      : `Create ${selectedIds.length} upscaled images`}
-              </Button>
-            </Tab>
+                    <Form.Label>Scale</Form.Label>
+                    <Form.Control
+                      as="select"
+                      className="input-control"
+                      value={options.scale}
+                      disabled={loading || submitting || !!jobID}
+                      onChange={(event) =>
+                        setOptions({
+                          ...options,
+                          scale: Number(event.target.value) === 4 ? 4 : 2,
+                        })
+                      }
+                    >
+                      <option value={2}>2×</option>
+                      <option value={4}>4×</option>
+                    </Form.Control>
+                  </Form.Group>
+                  <Form.Group
+                    as={Col}
+                    xs={12}
+                    md={4}
+                    controlId="upscaler-format"
+                  >
+                    <Form.Label>Output format</Form.Label>
+                    <Form.Control
+                      as="select"
+                      className="input-control"
+                      value={options.format}
+                      disabled={loading || submitting || !!jobID}
+                      onChange={(event) =>
+                        setOptions({ ...options, format: event.target.value })
+                      }
+                    >
+                      <option value="auto">
+                        Use conversion format default
+                      </option>
+                      {imageFormats.map((format) => (
+                        <option key={format.id} value={format.id}>
+                          {format.label}
+                        </option>
+                      ))}
+                    </Form.Control>
+                  </Form.Group>
+                </Row>
+                {!loading && cpuUnsupported && (
+                  <Alert variant="warning">
+                    This model requires a GPU. Change Processor in Worker and
+                    processing options, or choose a CPU-compatible model.
+                  </Alert>
+                )}
+                <details className="settings-details mb-3">
+                  <summary>
+                    Worker and processing options
+                    {options.hardware !== "auto"
+                      ? ` · ${options.hardware.toUpperCase()} only`
+                      : ""}
+                    {!loading &&
+                    (!selectedUpscaler?.available || cpuUnsupported)
+                      ? " — setup needed"
+                      : ""}
+                  </summary>
+                  <div className="pt-3">
+                    <Row>
+                      <Form.Group
+                        as={Col}
+                        xs={12}
+                        md={6}
+                        controlId="upscaler-processor"
+                      >
+                        <Form.Label>Processor</Form.Label>
+                        <Form.Control
+                          as="select"
+                          className="input-control"
+                          value={options.hardware}
+                          disabled={loading || submitting || !!jobID}
+                          onChange={(event) =>
+                            setOptions({
+                              ...options,
+                              hardware: event.target
+                                .value as UpscalingDefaults["hardware"],
+                            })
+                          }
+                        >
+                          <option value="auto">
+                            Prefer GPU, otherwise CPU
+                          </option>
+                          <option value="gpu">GPU</option>
+                          <option
+                            value="cpu"
+                            disabled={selectedUpscaler?.cpu === false}
+                          >
+                            CPU
+                          </option>
+                        </Form.Control>
+                      </Form.Group>
+                    </Row>
+                    <p className="text-muted">
+                      Worker: {capabilities?.backend ?? "unknown"}.{" "}
+                      {!loading && selectedUpscaler?.notice}
+                    </p>
+                    {!loading && capabilities?.notice && (
+                      <Alert variant="info">{capabilities.notice}</Alert>
+                    )}
+                    {!loading && !selectedUpscaler?.available && (
+                      <Alert variant="secondary">
+                        Configure the local executable/model paths in
+                        Experimental → Upscaling, or configure the equivalent
+                        STASH_WAIFU2X_* / STASH_SEEDVR2_* environment variables
+                        on a remote worker.
+                      </Alert>
+                    )}
+                    <p>
+                      <Link
+                        to="/settings?tab=experimental#media-upscaling"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Edit upscaler defaults and model paths in Experimental
+                        settings (new tab)
+                      </Link>
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="mr-2"
+                      disabled={loading || submitting || !!jobID}
+                      onClick={() => setAttempt((value) => value + 1)}
+                    >
+                      Recheck worker
+                    </Button>
+                  </div>
+                </details>
+                <Button
+                  disabled={submitting || !!jobID || !ready}
+                  onClick={start}
+                >
+                  {submitting
+                    ? "Queuing…"
+                    : replaceOriginal
+                      ? oneImage
+                        ? "Upscale and replace image…"
+                        : `Upscale and replace ${selectedIds.length} images…`
+                      : oneImage
+                        ? "Create upscaled image"
+                        : `Create ${selectedIds.length} upscaled images`}
+                </Button>
+              </Tab>
+            )}
 
             <Tab eventKey="statistics" title="Statistics & restore">
               {restoreError && <Alert variant="danger">{restoreError}</Alert>}
@@ -614,43 +644,56 @@ export const MediaUpscalingDialog: React.FC<{
                 disables retention. This setting does not affect the converter
                 restore cache.
               </p>
-              <Row className="align-items-end">
-                <Form.Group as={Col} xs={6} controlId="upscaler-restore-cache">
-                  <Form.Label>Upscaling restore cache limit (GiB)</Form.Label>
-                  <Form.Control
-                    className="text-input"
-                    type="number"
-                    min={0}
-                    step={0.25}
-                    value={cacheGiB ?? ""}
-                    disabled={restoreBusy || restoreBudget !== undefined}
-                    onChange={(event) =>
-                      setCacheGiB(Number(event.target.value))
-                    }
-                  />
-                  <CacheBudgetNote limitBytes={restoreBudget} />
-                </Form.Group>
-                <Col className="mb-3">
-                  <Button
-                    variant="secondary"
-                    disabled={
-                      restoreBusy ||
-                      restoreBudget !== undefined ||
-                      cacheGiB === undefined ||
-                      !Number.isFinite(cacheGiB) ||
-                      cacheGiB < 0
-                    }
-                    onClick={() =>
-                      void restoreAction({
-                        action: "configure",
-                        cacheLimitBytes: Math.round((cacheGiB ?? 20) * GiB),
-                      })
-                    }
+              {restoreBudget ? (
+                <BudgetCacheSizeField
+                  cache={restoreBudget}
+                  controlId="upscaler-restore-cache"
+                  label="Upscaling restore cache limit (GiB)"
+                  saveLabel="Save limit and trim cache"
+                  disabled={restoreBusy}
+                />
+              ) : (
+                <Row className="align-items-end">
+                  <Form.Group
+                    as={Col}
+                    xs={6}
+                    controlId="upscaler-restore-cache"
                   >
-                    Save limit and trim cache
-                  </Button>
-                </Col>
-              </Row>
+                    <Form.Label>Upscaling restore cache limit (GiB)</Form.Label>
+                    <Form.Control
+                      className="text-input"
+                      type="number"
+                      min={0}
+                      step={0.25}
+                      value={cacheGiB ?? ""}
+                      disabled={restoreBusy}
+                      onChange={(event) =>
+                        setCacheGiB(Number(event.target.value))
+                      }
+                    />
+                    <CacheBudgetNote />
+                  </Form.Group>
+                  <Col className="mb-3">
+                    <Button
+                      variant="secondary"
+                      disabled={
+                        restoreBusy ||
+                        cacheGiB === undefined ||
+                        !Number.isFinite(cacheGiB) ||
+                        cacheGiB < 0
+                      }
+                      onClick={() =>
+                        void restoreAction({
+                          action: "configure",
+                          cacheLimitBytes: Math.round((cacheGiB ?? 20) * GiB),
+                        }).then(notifyCacheBudgetChanged)
+                      }
+                    >
+                      Save limit and trim cache
+                    </Button>
+                  </Col>
+                </Row>
+              )}
 
               <h5>Upscaling replacement history</h5>
               <div className="mb-2">

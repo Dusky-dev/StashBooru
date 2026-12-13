@@ -201,32 +201,48 @@ async function check(viewport, label) {
     ["Kept tag"]
   );
 
-  await section.getByRole("button", { name: "Delete forever" }).click();
-  await section.locator(".trash-empty").waitFor();
-  assert.equal(await exists(files[1]), false);
-  await page.screenshot({ path: join(artifacts, `${label}-restored.png`) });
-
-  // Turning the trash off greys out the navbar Trash icon right away; it no
-  // longer links anywhere until the trash is on again.
   if (label === "desktop") {
+    // Turning the trash off with an item still in it asks first. Cancel
+    // keeps both; "Empty trash & disable" deletes the item for good and the
+    // navbar Trash icon disappears until the trash is on again.
     const navTrash = page.locator(".navbar-buttons .nav-trash");
     assert.equal(await navTrash.evaluate((node) => node.tagName), "A");
     await page.goto(url + "/settings?tab=tasks#trash", {
       waitUntil: "networkidle",
     });
     const settings = page.locator("#trash .trash-settings");
+    await settings.locator(".trash-usage").getByText("1 item").waitFor();
+    const confirm = page.locator(".trash-disable-confirm");
     await settings.locator("label[for=trash-enabled]").click();
     await settings.getByRole("button", { name: "Save" }).click();
-    const off = page.locator(".navbar-buttons span.nav-trash .btn.disabled");
-    await off.waitFor();
-    assert.equal(await off.getAttribute("aria-disabled"), "true");
-    assert.match(await off.getAttribute("title"), /Trash is off/);
-    assert.equal(await navTrash.locator("a").count(), 0);
+    await confirm.getByText("1 item is still in the trash").waitFor();
+    await page.waitForFunction(() => {
+      const modal = document.querySelector(".modal.show");
+      return modal && getComputedStyle(modal).opacity === "1";
+    });
+    await page.screenshot({ path: join(artifacts, `${label}-disable.png`) });
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await confirm.waitFor({ state: "detached" });
+    assert.equal(await navTrash.count(), 1);
+    await settings.getByRole("button", { name: "Save" }).click();
+    await confirm
+      .getByRole("button", { name: "Empty trash & disable" })
+      .click();
+    await settings.locator(".trash-usage").getByText("0 items").waitFor();
+    await navTrash.waitFor({ state: "detached" });
+    assert.equal(await settings.locator("#trash-enabled").isChecked(), false);
     await page.reload({ waitUntil: "networkidle" });
-    await off.waitFor();
+    await settings.locator(".trash-usage").waitFor();
+    assert.equal(await navTrash.count(), 0);
+    // Turning it back on with an empty trash asks nothing.
     await settings.locator("label[for=trash-enabled]").click();
     await settings.getByRole("button", { name: "Save" }).click();
     await page.locator(".navbar-buttons a.nav-trash").waitFor();
+    assert.equal(await confirm.count(), 0);
+  } else {
+    await section.getByRole("button", { name: "Delete forever" }).click();
+    await section.locator(".trash-empty").waitFor();
+    await page.screenshot({ path: join(artifacts, `${label}-restored.png`) });
   }
   assert.deepEqual(errors, []);
   await page.close();

@@ -53,15 +53,15 @@ func TestBooruSevenZipRejectsWrongMagicOrHeaderBounds(t *testing.T) {
 			t.Fatal("invalid input accepted as 7z archive")
 		}
 	}
-	for _, format := range []string{"7z", "zip", "cbz"} {
+	for _, format := range []string{"7z", "zip", "cbz", "rar", "cbr"} {
 		if !supportedBooruArchiveFormat(format) {
 			t.Fatalf("supported archive format omitted: %s", format)
 		}
 	}
-	if supportedBooruArchiveFormat("rar") {
-		t.Fatal("RAR incorrectly accepted")
+	if supportedBooruArchiveFormat("arj") {
+		t.Fatal("ARJ incorrectly accepted")
 	}
-	_, _, err := openBooruArchiveEntriesWithLimit([]byte("archive"), "rar", 256<<20)
+	_, _, err := openBooruArchiveEntriesWithLimit([]byte("archive"), "arj", 256<<20)
 	if err == nil || !strings.Contains(err.Error(), "unsupported archive") {
 		t.Fatalf("unsupported archive not rejected: %v", err)
 	}

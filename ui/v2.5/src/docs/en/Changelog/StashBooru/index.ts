@@ -55,12 +55,30 @@ import v1420 from "./1.42.0.md";
 import v1430 from "./1.43.0.md";
 import v1440 from "./1.44.0.md";
 import v1441 from "./1.44.1.md";
-import v1443 from "./1.44.3.md";
+import v1450 from "./1.45.0.md";
+import v1460 from "./1.46.0.md";
+import v1461 from "./1.46.1.md";
+import v1470 from "./1.47.0.md";
+import v1480 from "./1.48.0.md";
+import v1490 from "./1.49.0.md";
+import v1500 from "./1.50.0.md";
+import v1501 from "./1.50.1.md";
+import v1502 from "./1.50.2.md";
+import v1503 from "./1.50.3.md";
 
 // Newest first. Every user-visible change bumps
 // internal/build/stashbooru-version.txt and adds an entry here.
 export const stashBooruChangelog: IStashBooruChange[] = [
-  { version: "1.44.3", date: "2026-12-12", content: v1443 },
+  { version: "1.50.3", date: "2026-12-13", content: v1503 },
+  { version: "1.50.2", date: "2026-12-13", content: v1502 },
+  { version: "1.50.1", date: "2026-12-13", content: v1501 },
+  { version: "1.50.0", date: "2026-12-13", content: v1500 },
+  { version: "1.49.0", date: "2026-12-12", content: v1490 },
+  { version: "1.48.0", date: "2026-12-12", content: v1480 },
+  { version: "1.47.0", date: "2026-12-12", content: v1470 },
+  { version: "1.46.1", date: "2026-12-12", content: v1461 },
+  { version: "1.46.0", date: "2026-12-12", content: v1460 },
+  { version: "1.45.0", date: "2026-12-12", content: v1450 },
   { version: "1.44.1", date: "2026-12-12", content: v1441 },
   { version: "1.44.0", date: "2026-12-12", content: v1440 },
   { version: "1.43.0", date: "2026-12-12", content: v1430 },

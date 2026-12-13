@@ -18,7 +18,7 @@ import (
 	"github.com/stashapp/stash/pkg/booru"
 )
 
-// ZIP/CBZ and 7z files are supported. Archives are never extracted onto disk.
+// ZIP/CBZ, 7z and RAR/CBR files are supported. Archives are never extracted onto disk.
 // These limits apply before inflation and are independent of the provider's
 // advertised content length (which may be missing or untrusted).
 const (
@@ -237,7 +237,7 @@ func validBooruArchiveEntryWithLimit(f *zip.File, maxBytes int64) bool {
 		return false
 	}
 	switch strings.ToLower(path.Ext(name)) {
-	case ".jpg", ".jpeg", ".png", ".gif", ".apng", ".webp", ".avif", ".jxl", ".bmp", ".tiff", ".mp4", ".webm":
+	case ".jpg", ".jpeg", ".png", ".gif", ".apng", ".webp", ".avif", ".jxl", ".bmp", ".tiff", ".mp4", ".webm", ".mov":
 		return true
 	default:
 		return false
@@ -370,6 +370,20 @@ func booruArchiveContentType(format string, data []byte) string {
 			string(data[8:12]) != "avif" && string(data[8:12]) != "avis" {
 			return "video/mp4"
 		}
+	case "mov":
+		// QuickTime: an ftyp box, or an older file that starts with another
+		// top-level atom. Served as MP4, which browsers play; video/quicktime
+		// does not play in Firefox.
+		if len(data) >= 12 {
+			switch string(data[4:8]) {
+			case "ftyp":
+				if string(data[8:12]) != "avif" && string(data[8:12]) != "avis" {
+					return "video/mp4"
+				}
+			case "moov", "mdat", "wide", "free", "skip", "pnot":
+				return "video/mp4"
+			}
+		}
 	case "webm":
 		if len(data) >= 4 && bytes.Equal(data[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}) {
 			return "video/webm"
@@ -409,7 +423,7 @@ func (rs booruBrowserRoutes) loadBooruArchive(r *http.Request, key string) ([]by
 	}
 	if post.OriginalURL == "" || source.ApprovedMediaURL(post.OriginalURL) != post.OriginalURL ||
 		!supportedBooruArchiveFormat(post.Format) {
-		return nil, fmt.Errorf("this post does not have a supported ZIP/CBZ/7z archive")
+		return nil, fmt.Errorf("this post does not have a supported ZIP/CBZ/7z/RAR archive")
 	}
 	if post.Bytes > limit {
 		return nil, fmt.Errorf("archive exceeds the configured %d MiB limit; open the remote post", limit>>20)
@@ -468,7 +482,7 @@ func readBooruArchiveStreamWithLimit(ctx context.Context, open func() (io.ReadCl
 }
 
 // Archive serves a listing or one strictly verified image/video from a
-// server-snapshot-approved ZIP/CBZ/7z. The caller can select an entry index, never
+// server-snapshot-approved ZIP/CBZ/7z/RAR. The caller can select an entry index, never
 // a remote URL or filesystem path. Existing application authentication applies.
 func (rs booruBrowserRoutes) Archive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -524,7 +538,7 @@ func (rs booruBrowserRoutes) Archive(w http.ResponseWriter, r *http.Request) {
 	}
 	var decoded []byte
 	var mime string
-	if selected.Format == "mp4" || selected.Format == "webm" {
+	if selected.Format == "mp4" || selected.Format == "webm" || selected.Format == "mov" {
 		decoded, mime, err = cachedBooruArchiveVideo(r.Context(), key, n, decode)
 	} else {
 		decoded, mime, err = decode(r.Context())
