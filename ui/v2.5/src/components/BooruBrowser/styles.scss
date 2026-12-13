@@ -216,6 +216,29 @@
     small {
       opacity: 0.75;
     }
+
+    .booru-post-meta {
+      flex-basis: 100%;
+    }
+  }
+
+  .booru-post-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    .booru-post-title {
+      -webkit-box-orient: vertical;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+
+    .booru-post-date {
+      opacity: 0.75;
+    }
   }
 
   .booru-tags-toggle {
@@ -987,5 +1010,21 @@
   .booru-sample,
   .booru-asset-heading {
     opacity: 0.5;
+  }
+}
+
+.booru-browser-inspection .booru-inspection-heading {
+  min-width: 0;
+
+  .booru-post-meta {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.875rem;
+    margin-top: 0.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .booru-post-date {
+    opacity: 0.75;
   }
 }
