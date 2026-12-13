@@ -150,6 +150,20 @@ async function checkVideoList(page, url, videoID) {
       (location) => location.pathname === `/scenes/${videoID}`
     );
     await page.evaluate(() => window.scrollTo(0, 0));
+    // Record every frame after Back: the list must first paint at its saved
+    // position, never at the top followed by a jump.
+    await page.evaluate(() => {
+      window.__listFrames = [];
+      const tick = () => {
+        if (document.querySelector(".scene-list a.scene-card-link")) {
+          window.__listFrames.push(scrollY);
+        }
+        if (window.__listFrames.length < 10) requestAnimationFrame(tick);
+      };
+      addEventListener("popstate", () => requestAnimationFrame(tick), {
+        once: true,
+      });
+    });
     await page.goBack();
     await page.waitForURL((location) => location.pathname === "/scenes");
     if (holdScripts) {
@@ -160,6 +174,11 @@ async function checkVideoList(page, url, videoID) {
     }
     await link.waitFor();
     await page.waitForFunction((saved) => Math.abs(scrollY - saved) < 2, top);
+    const frames = await page.evaluate(() => window.__listFrames);
+    assert.ok(
+      frames.length && frames.every((y) => Math.abs(y - top) < 2),
+      `Videos list painted away from its saved position ${top}: ${frames}`
+    );
     await page.evaluate(() => window.scrollTo(0, 0));
   }
   await tallList.evaluate((style) => style.remove());

@@ -263,6 +263,10 @@ const twitterSyndicated = `{"__typename":"Tweet","favorite_count":226,"possibly_
 func TestTwitterSinglePostWithoutToken(t *testing.T) {
 	var asked []*http.Request
 	client := testClient(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "api.fxtwitter.com" {
+			// FxTwitter, tried when X's embed data has no post, has none either.
+			return response(404, `{"code":404,"message":"NOT_FOUND"}`), nil
+		}
 		asked = append(asked, r)
 		if r.URL.Host != "cdn.syndication.twimg.com" || r.URL.Path != "/tweet-result" || r.Header.Get("Authorization") != "" {
 			t.Errorf("unexpected request %s %v", r.URL, r.Header)

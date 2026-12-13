@@ -26,24 +26,47 @@ var postDateLayouts = []string{
 // calendar day; no time-zone conversion). It returns false for empty,
 // unparseable, pre-1990 or future values.
 func PostDate(raw string, now time.Time) (time.Time, bool) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || len(raw) > 64 {
+	at, _, ok := parsePostTime(raw, now)
+	if !ok {
 		return time.Time{}, false
 	}
-	var at time.Time
+	return time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC), true
+}
+
+// PostedAt formats a post's raw upload time for the browser: RFC 3339 in
+// UTC, or a bare YYYY-MM-DD when the site gives only a day. Times without
+// a zone (Pawchive, Kemono, Paheal) are read as UTC. It returns "" when
+// PostDate would reject the value.
+func PostedAt(raw string, now time.Time) string {
+	at, dateOnly, ok := parsePostTime(raw, now)
+	switch {
+	case !ok:
+		return ""
+	case dateOnly:
+		return at.Format("2006-01-02")
+	default:
+		return at.UTC().Format(time.RFC3339)
+	}
+}
+
+func parsePostTime(raw string, now time.Time) (at time.Time, dateOnly bool, ok bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > 64 {
+		return time.Time{}, false, false
+	}
 	parsed := false
 	if seconds, err := strconv.ParseInt(raw, 10, 64); err == nil {
 		at, parsed = time.Unix(seconds, 0).UTC(), true
 	} else {
 		for _, layout := range postDateLayouts {
 			if value, err := time.Parse(layout, raw); err == nil {
-				at, parsed = value, true
+				at, parsed, dateOnly = value, true, layout == "2006-01-02"
 				break
 			}
 		}
 	}
 	if !parsed || at.Year() < 1990 || at.After(now.Add(24*time.Hour)) {
-		return time.Time{}, false
+		return time.Time{}, false, false
 	}
-	return time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC), true
+	return at, dateOnly, true
 }

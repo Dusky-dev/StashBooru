@@ -97,7 +97,11 @@ import { CreatorSearch } from "./CreatorSearch";
 import { appendSearchTag } from "./completion";
 import TextUtils from "src/utils/text";
 import { FileSize } from "../Shared/FileSize";
-import { normalizedRating, supportsSensitiveRating } from "./presentation";
+import {
+  normalizedRating,
+  postDateLabel,
+  supportsSensitiveRating,
+} from "./presentation";
 import "./styles.scss";
 
 const tagCategoryLabels: Record<string, string> = {
@@ -689,9 +693,12 @@ function PostInspection({
       }}
     >
       <Modal.Header closeButton>
-        <Modal.Title>
-          {source.name} #{post.remoteID ?? post.id}
-        </Modal.Title>
+        <div className="booru-inspection-heading">
+          <Modal.Title>
+            {source.name} #{post.remoteID ?? post.id}
+          </Modal.Title>
+          <PostMeta post={post} />
+        </div>
       </Modal.Header>
       <Modal.Body
         ref={scrollBody}
@@ -1303,6 +1310,33 @@ function MotionPreview({
   );
 }
 
+// The post's title (Pawchive, Kemono, Pixiv, X) and upload time, when the
+// site gives them.
+function PostMeta({ post }: { post: BooruPost }) {
+  const intl = useIntl();
+  const date = postDateLabel(post, intl.locale);
+  const title = post.title?.trim();
+  if (!title && !date) return null;
+  return (
+    <span className="booru-post-meta">
+      {title && (
+        <span className="booru-post-title" title={title}>
+          {title}
+        </span>
+      )}
+      {date && (
+        <time
+          className="booru-post-date"
+          dateTime={date.dateTime}
+          title={date.title}
+        >
+          {date.text}
+        </time>
+      )}
+    </span>
+  );
+}
+
 function RemoteImage({
   src,
   alt,
@@ -1890,6 +1924,7 @@ function SourceResults({
                         {normalizedRating(item.rating, source)}
                       </span>
                     )}
+                    <PostMeta post={item} />
                   </div>
                   <CoreTagActions post={item} onTag={onTag} />
                   <div className="booru-card-actions">
@@ -2178,9 +2213,15 @@ export default function BooruBrowser() {
   const unsupportedRating =
     !!active.favorites ||
     selected.some((id) =>
-      ["shimmie", "pixiv", "pawchive", "kemono", "twitter"].includes(
-        sources?.find((source) => source.id === id)?.engine ?? ""
-      )
+      [
+        "shimmie",
+        "pixiv",
+        "pawchive",
+        "kemono",
+        "twitter",
+        "nitter",
+        "xweb",
+      ].includes(sources?.find((source) => source.id === id)?.engine ?? "")
     );
   function searchTag(name: string, mode: "add" | "replace" = "replace") {
     const value =
@@ -2591,6 +2632,8 @@ export default function BooruBrowser() {
                       "pawchive",
                       "kemono",
                       "twitter",
+                      "nitter",
+                      "xweb",
                     ].includes(selectedSource?.engine ?? ""),
                 },
                 {
@@ -2604,6 +2647,8 @@ export default function BooruBrowser() {
                       "pawchive",
                       "kemono",
                       "twitter",
+                      "nitter",
+                      "xweb",
                     ].includes(selectedSource?.engine ?? ""),
                 },
                 {
@@ -2617,6 +2662,8 @@ export default function BooruBrowser() {
                       "pawchive",
                       "kemono",
                       "twitter",
+                      "nitter",
+                      "xweb",
                     ].includes(selectedSource?.engine ?? ""),
                 },
                 {
@@ -2630,6 +2677,8 @@ export default function BooruBrowser() {
                       "pawchive",
                       "kemono",
                       "twitter",
+                      "nitter",
+                      "xweb",
                     ].includes(selectedSource?.engine ?? ""),
                 },
                 {

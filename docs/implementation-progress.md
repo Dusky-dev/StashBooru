@@ -16,6 +16,58 @@
   old copy: `{"files":null,"skipped":1}`), updated encrypted fixture test,
   `TestBooruRarServesQuickTimeMovAsVideo` (real ffmpeg MOV + "QO"),
   `TestBooruArchiveMovSignature`.
+## StashBooru 1.50.1: List position restores before paint — 2026-12-12
+
+- Baseline: 1.50.0.
+- Cause: Back to Images/Videos/All painted the list at the top, then
+  `useListScrollRestoration` applied the saved offset 100–500 ms later (it
+  waited for grid card widths, which `useContainerDimensions` only measured
+  after a 50 ms debounced observer). A wheel/touch in that window cancelled
+  the restore.
+- Fix: `useContainerDimensions` measures in a layout effect before the first
+  paint; the restore runs in a layout effect and re-applies the offset from a
+  ResizeObserver (also before paint) for up to 1 s, ending on the first
+  wheel/touch/key/pointer input.
+- Measured (local 400-image library): desktop and mobile go from post
+  straight to the saved offset; a wheel 60 ms after Back scrolls on from it.
+- Checks: `tsc`, Biome; browser `first-library` (desktop and mobile) now
+  asserts every painted list frame after Back is at the saved offset (fails
+  on 1.47.0: `0,0,0,0,0,0,0,1209`).
+## StashBooru 1.50.0: Nitter and X login cookies sources — 2026-12-13
+
+- Baseline: 1.49.0. Two experimental Booru source engines, each offered in
+  Source settings only behind its own Experimental switch (UI keys
+  `nitterSourceEnabled`, `xCookiesEnabled`; saved sources keep working).
+- `nitter` (`pkg/booru/nitter.go`): RSS of a user-chosen Nitter server
+  (`/<handle>/media/rss`, `/search/rss` + `filter:media`), `Min-Id` cursor,
+  `/pic/` (plain, `orig/`, base64 `enc/`) rewritten to `twimg.com`; video
+  posts carry a thumbnail and point to `id:123`. Public Nitter servers were
+  offline on 2026-12-12 (nitter.net offline, xcancel.com HTTP 451).
+- `xweb` (`pkg/booru/xweb.go`, `xweb_transaction.go`): X web GraphQL
+  (UserByScreenName, UserMedia, SearchTimeline) with the user's `auth_token`
+  and `ct0` cookies and an `x-client-transaction-id` built from signed-in
+  `x.com/home` + `ondemand.s` (after XClientTransaction, MIT). Untested
+  against real X; account-lock risk is shown as a warning.
+- Single posts in the X, Nitter and cookie sources fall back to FxTwitter
+  (`api.fxtwitter.com/i/status/<id>`) after X's embed data.
+- Checks: `nitter_test.go`, `xweb_test.go`, `TestTwitterSinglePostWithoutToken`.
+
+## StashBooru 1.49.0: Post titles and dates in the Booru browser — 2026-12-12
+
+- Baseline: 1.48.0. Cards and the inspector header show `title` (2-line
+  clamp on cards) and the upload time in the viewer's zone.
+- Server: `Post` JSON gains `postedAt` (RFC 3339 UTC, or `YYYY-MM-DD` when
+  the site gives a day only) from the raw `createdAt`, via `PostedAt` in
+  `pkg/booru/postdate.go`; zone-less times (Pawchive, Kemono, Paheal) are
+  UTC. Raw `createdAt` is unchanged for media dates and filenames.
+- Paheal: its XML gives `date`, now read into `createdAt`.
+- Gelbooru 0.2 JSON (Safebooru, Rule34) has no upload time, only `change`
+  (last edit, Unix seconds): kept in `changedAt`, sent as `updatedAt` and
+  shown as "Updated …"; never used as a media date.
+- Sources with an upload time: Danbooru, e621/e926, Gelbooru, Yande.re,
+  Konachan, Derpibooru, Paheal, Pixiv, Pawchive, Kemono, X.
+- Checks: `TestPostedAt`, `TestPostJSONDates`, `TestParsePostDateFields`;
+  `tests/booruPostDate.test.ts`; browser `booru-browser.mjs` (dated cards).
 
 ## StashBooru 1.48.0: RAR archives in the Booru browser — 2026-12-12
 
