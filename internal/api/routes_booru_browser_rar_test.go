@@ -144,7 +144,7 @@ func TestBooruRarServesQuickTimeMovAsVideo(t *testing.T) {
 	got, mime, err := readBooruArchiveStreamWithLimit(context.Background(), func() (io.ReadCloser, error) {
 		return open(selected.Index)
 	}, selected, 256<<20)
-	if err != nil || mime != "video/mp4" || uint64(len(got)) != selected.Bytes || 1498 != len(got) {
+	if err != nil || mime != "video/mp4" || uint64(len(got)) != selected.Bytes || len(got) != 1498 {
 		t.Fatalf("MOV not served as playable video: %q %d %v", mime, len(got), err)
 	}
 }
