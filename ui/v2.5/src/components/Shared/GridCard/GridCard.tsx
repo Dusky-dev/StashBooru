@@ -1,4 +1,10 @@
-import React, { MutableRefObject, useMemo, useRef, useState } from "react";
+import React, {
+  MutableRefObject,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Card, Form } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import cx from "classnames";
@@ -76,6 +82,20 @@ export const useContainerDimensions = <T extends HTMLElement = HTMLDivElement>(
   }, 50);
 
   useResizeObserver(target, debouncedSetDimension);
+
+  // Measure once before the first paint. Waiting for the debounced observer
+  // painted every grid at the default card width and then reflowed it, which
+  // also moved a list that Back had just scrolled to its saved position.
+  useLayoutEffect(() => {
+    const element = target.current;
+    if (!element) return;
+    const style = window.getComputedStyle(element);
+    const width =
+      element.clientWidth -
+      parseFloat(style.paddingLeft || "0") -
+      parseFloat(style.paddingRight || "0");
+    if (width > 0) setDimension({ width, height: element.clientHeight });
+  }, []);
 
   return [target, dimension];
 };
