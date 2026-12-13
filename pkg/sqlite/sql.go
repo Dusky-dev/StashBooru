@@ -21,6 +21,16 @@ func distinctIDs(qb *queryBuilder, tableName string) {
 	qb.from = tableName
 }
 
+// countTotalColumn counts the rows of query, used as a subquery named temp.
+// When it only selects DISTINCT ids, every row is a different id, so COUNT(*)
+// gives the same total without SQLite building a second distinct set.
+func countTotalColumn(query queryBuilder) string {
+	if len(query.columns) == 1 && strings.HasPrefix(query.columns[0], "DISTINCT ") {
+		return "COUNT(*) as total"
+	}
+	return "COUNT(DISTINCT temp.id) as total"
+}
+
 func selectIDs(qb *queryBuilder, tableName string) {
 	qb.addColumn(getColumn(tableName, "id"))
 	qb.from = tableName

@@ -1072,7 +1072,12 @@ func (qb *ImageStore) queryGroupedFields(ctx context.Context, options models.Ima
 	aggregateQuery := imageRepository.newQuery()
 
 	if options.Count {
-		aggregateQuery.addColumn("COUNT(DISTINCT temp.id) as total")
+		// extra aggregate columns join files, which can repeat an id
+		if !options.Megapixels && !options.TotalSize {
+			aggregateQuery.addColumn(countTotalColumn(query))
+		} else {
+			aggregateQuery.addColumn("COUNT(DISTINCT temp.id) as total")
+		}
 	}
 
 	if options.Megapixels {

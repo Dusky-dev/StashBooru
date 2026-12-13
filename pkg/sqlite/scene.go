@@ -1124,7 +1124,12 @@ func (qb *SceneStore) queryGroupedFields(ctx context.Context, options models.Sce
 	aggregateQuery := sceneRepository.newQuery()
 
 	if options.Count {
-		aggregateQuery.addColumn("COUNT(DISTINCT temp.id) as total")
+		// extra aggregate columns join files, which can repeat an id
+		if !options.TotalDuration && !options.TotalSize {
+			aggregateQuery.addColumn(countTotalColumn(query))
+		} else {
+			aggregateQuery.addColumn("COUNT(DISTINCT temp.id) as total")
+		}
 	}
 
 	if options.TotalDuration {
