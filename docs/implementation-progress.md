@@ -1,6 +1,6 @@
 ## StashBooru 1.49.0: Post titles and dates in the Booru browser — 2026-12-12
 
-- Baseline: 1.46.0. Cards and the inspector header show `title` (2-line
+- Baseline: 1.48.0. Cards and the inspector header show `title` (2-line
   clamp on cards) and the upload time in the viewer's zone.
 - Server: `Post` JSON gains `postedAt` (RFC 3339 UTC, or `YYYY-MM-DD` when
   the site gives a day only) from the raw `createdAt`, via `PostedAt` in
@@ -15,6 +15,54 @@
 - Checks: `TestPostedAt`, `TestPostJSONDates`, `TestParsePostDateFields`;
   `tests/booruPostDate.test.ts`; browser `booru-browser.mjs` (dated cards).
 
+## StashBooru 1.48.0: RAR archives in the Booru browser — 2026-12-12
+
+- Baseline: 1.47.0. RAR/CBR join ZIP/CBZ/7z on the same path: server media
+  keys, size limit, inflation semaphore, signature-checked image/video
+  responses, per-entry downloads. Nothing is extracted to disk.
+- Reader: `github.com/nwaples/rardecode/v2` v2.4.6 (pure Go, BSD-2-Clause,
+  RAR 1.5–5, solid). No `unrar` executable (its licence forbids reuse in
+  compressors and it is not installed with Stash).
+- Bounds: RAR signature required; 512 entries; entries with unknown size
+  refuse the archive; total declared unpacked size of all members capped at
+  4× the file limit, because reaching a later member of a solid archive
+  decodes the earlier ones; solid dictionary capped at 64 MiB (non-solid
+  windows are already limited to the member size). Encrypted members,
+  directories, links and unsafe names are skipped; encrypted headers and
+  split volumes fail. Listings are cached by SHA-256 (8 entries) since every
+  archive request lists the archive.
+- Sniffing: `Rar!\x1a\x07\x00` / `Rar!\x1a\x07\x01\x00` only with
+  `AllowZIP`; Dropbox single-file shares still refuse archives.
+- Checks: `TestBooruRar*` with RAR5 fixtures made by RAR 7.00 (plain with a
+  symlink, solid, encrypted, encrypted headers, split volume, expansion
+  bomb), `TestRarRemoteMediaRequiresArchiveOptIn`,
+  `TestArchiveSourceKeepsZIPCBZ7zAndRAR`.
+
+## StashBooru 1.47.0: rearrange the Image details panel — 2026-12-12
+
+- Baseline: 1.46.1.
+- UI: `DetailsGroup` (ImageDetailsCustomize.tsx) renders parts in the user's
+  order; groups `header` (title, summary, rating row), `details` (Booru parts
+  via `useBooruSections`, galleries … More like this, File info) and `file`
+  (file info rows). Move arrows skip parts with nothing to show; drag works
+  within a group. Order in localStorage `stashbooru.imageDetails.order`;
+  `arrangeDetails` (detailsOrder.ts) places parts the user never moved after
+  their default neighbour. Reset to default position clears it.
+- Checks: `tests/imageDetailsOrder.test.ts`; browser `image-details-panel`.
+
+## StashBooru 1.46.1: Hide Trash when the trash is off — 2026-12-12
+
+- Baseline: 1.46.1. Follow-up to PR 468.
+- Navbar: the Trash icon is no longer rendered while `trash.enabled` is
+  false (it was greyed out). Leftovers stay reachable from Settings › Tasks
+  › Trash ("Open the trash").
+- Settings: saving with the trash switched off while items remain opens a
+  confirm dialog; "Empty trash & disable" posts `empty`, then runs the
+  normal save (settings and any cache size change). A failed empty leaves
+  the trash on (`useTrash().act` now resolves to false on failure). An
+  empty trash turns off without asking.
+- Checks: `tsc`, Biome; browser `trash` (desktop: cancel, then empty &
+  disable, icon gone after reload, back on without a prompt).
 ## StashBooru 1.46.0: Upscaling on/off switch — 2026-12-12
 
 - Baseline: 1.45.0. Design reviewed by two advisors (UX; jobs and data safety).

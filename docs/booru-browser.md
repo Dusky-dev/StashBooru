@@ -279,7 +279,7 @@ Downloaded history. No remote follow or automated download is created.
 | Paheal / Shimmie | Native tags through the anonymous Danbooru XML endpoint (`/api/danbooru/find_posts`) | Category information may be unavailable; no live completion endpoint. Originals on the hash-sharded `r34i.paheal-cdn.net` CDN are supported, including for older saved source settings. The inspector uses original resolution if there is no separate provider sample and the original fits the 24 MiB proxy limit; card thumbnails remain small. The legacy `/api/danbooru/find_posts/index.xml` URL can return HTML rather than XML. |
 | Pixiv | OAuth **access token** in source API key; text search, `user:123` for artist works, `id:123` for a work | Static illustration/manga pages selectable in the inspector. Ugoira frame ZIPs are explicitly unavailable. No login/token refresh is implemented; replace expired tokens in Settings. |
 | Pawchive | Post-text search using provider-wide `q=` and offset paging, `*` for recent posts, or artist-name directory; anonymous API. Older API releases may ignore `q=` and are detected before unrelated results are shown. | Optional API key is the `session` cookie value, sent only to `file.pawchive.pw`. Preview-only/deferred/unavailable originals cannot be downloaded. |
-| Kemono | Artist-name directory search, `*` for recent posts, or text of at least three bytes; anonymous API | Supported image/video attachments and bounded ZIP/CBZ/7z previews; documents and unsupported archives are omitted. |
+| Kemono | Artist-name directory search, `*` for recent posts, or text of at least three bytes; anonymous API | Supported image/video attachments and bounded ZIP/CBZ/7z/RAR/CBR previews; documents and unsupported archives are omitted. |
 | Twitter / X | **Without a token:** `id:123` or a pasted `x.com`/`twitter.com` post link reads that one post from the public data X's embedded-post widget uses (`cdn.syndication.twimg.com`); deleted, protected and age-restricted posts are not shown. **With your own X API v2 bearer token** in source API key (X charges per post and account read, from credits at console.x.com): `@handle` or `user:123` browse an account's posts (retweets and replies left out; a handle's account ID is remembered so X bills its lookup once), `id:123` one post, other text a recent search (X covers only the last 7 days; `has:media -is:retweet` is appended). X's own reason is shown when it refuses a request (token, credits, app access, IP allowlist, protected account), and its rate-limit pause is honoured. | Photos at original size and videos/GIFs as the highest-bitrate MP4 from `twimg.com`; a post's images are its media files. Posts without media are skipped. X pages by cursor: page numbers map to remembered cursors, and a page more than five past the last one opened is refused. No sort or rating filters; possibly-sensitive posts are rated explicit. The post-fields parameter is sent as `post.fields` (current docs) and retried once as `tweet.fields` on HTTP 400. Token searches verified with fixtures only; token-free single posts (photo and video) were also read live on 2026-12-10. |
 
 Paheal may return old `rule34.paheal.net/_images/` links in its XML
@@ -396,9 +396,9 @@ deduplication yet. Totals are unknown except for provider-reported Philomena
 and Shimmie counts; these are not verified snapshot totals. Numbered browsing ends at page
 750; narrow the query to continue.
 
-### Archive-contained media (ZIP/CBZ/7z)
+### Archive-contained media (ZIP/CBZ/7z/RAR)
 
-Pawchive/Kemono ZIP, CBZ, and 7z attachments are included in the post inspector.
+Pawchive/Kemono ZIP, CBZ, 7z, RAR and CBR attachments are included in the post inspector.
 The server downloads the archive only when its media section is viewed, validates
 its archive structure and source URL, then exposes supported image and video entries
 as a lazy-scrolling gallery. Entries are streamed to the browser only after
@@ -406,10 +406,10 @@ media signature validation and are never extracted to the server filesystem.
 
 **Limits:** 256 MiB per archive by default (configurable 16–512 MiB in Downloads and autocomplete), 512 entries examined, 128 eligible
 media entries per archive, 256 MiB decompressed per entry by default (same configurable limit), bounded ZIP compression
-ratio and total selectable 7z decoded bytes of up to four times the configured limit, and at most four cached archives for five minutes. The 7z reader is pure Go (no external executable) and limits encoded headers to 2 MiB; encrypted, split-volume, invalid, or unsupported-codec archives fail without extracting to disk. Unsafe paths, symlinks,
+ratio, total selectable 7z decoded bytes and total RAR decoded bytes of up to four times the configured limit, and at most four cached archives for five minutes. The 7z reader is pure Go (no external executable) and limits encoded headers to 2 MiB; encrypted, split-volume, invalid, or unsupported-codec archives fail without extracting to disk. The RAR reader (RAR 1.5 to 5, including solid archives) is also pure Go ([rardecode](https://github.com/nwaples/rardecode), BSD-2-Clause; no `unrar` executable) and caps a solid archive's dictionary at 64 MiB; password-protected entries are skipped, and archives with encrypted file names or split volumes fail. Unsafe paths, symlinks,
 unsupported formats and nested archives are not opened; the inspector reports
 skipped entries. If an archive is too large, corrupt or password-protected,
-open the remote post instead. RAR is not supported; archive contents
+open the remote post instead. Archive contents
 can be saved individually using **Download to Stash** or **Download to…**. Each extracted media file has its own download job, native scan and optional converter settings.
 
 ### Posts with multiple media files

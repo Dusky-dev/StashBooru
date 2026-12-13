@@ -136,7 +136,7 @@ function saveGalleryView(gallery: boolean) {
 }
 
 const isArchiveFormat = (format?: string) =>
-  ["zip", "cbz", "7z"].includes(format?.toLowerCase() ?? "");
+  ["zip", "cbz", "7z", "rar", "cbr"].includes(format?.toLowerCase() ?? "");
 
 const message = (id: string, defaultMessage: string) => (
   <FormattedMessage
@@ -1020,7 +1020,7 @@ function PostInspection({
                       {/* Download controls stay mounted (hidden) when the file is
                       collapsed, so a started download keeps its progress and
                       a queued E press still reaches its button. */}
-                      {!["zip", "cbz", "7z", "folder"].includes(
+                      {!["zip", "cbz", "7z", "rar", "cbr", "folder"].includes(
                         asset.format?.toLowerCase() ?? ""
                       ) && (
                         <div className={open ? undefined : "d-none"}>
@@ -1928,7 +1928,7 @@ function SourceResults({
                   </div>
                   <CoreTagActions post={item} onTag={onTag} />
                   <div className="booru-card-actions">
-                    {!["zip", "cbz", "7z"].includes(
+                    {!["zip", "cbz", "7z", "rar", "cbr"].includes(
                       item.format?.toLowerCase() ?? ""
                     ) && (
                       <BooruDownload

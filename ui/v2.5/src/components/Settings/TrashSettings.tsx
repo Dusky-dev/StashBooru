@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form } from "react-bootstrap";
 import { FormattedMessage, useIntl } from "react-intl";
 import { Link } from "react-router-dom";
+import { faTrashAlt } from "@fortawesome/free-solid-svg-icons";
 import { FileSize } from "../Shared/FileSize";
+import { ModalComponent } from "../Shared/Modal";
 import {
   CacheBudgetNote,
   budgetCache,
@@ -30,6 +32,7 @@ export const TrashSettings: React.FC = () => {
   const intl = useIntl();
   const { status, error, busy, act, refresh } = useTrash();
   const [draft, setDraft] = useState<TrashSettingsValue>();
+  const [confirmDisable, setConfirmDisable] = useState(false);
   // With the main cache size on, the size box is the trash's row there.
   const budget = useCacheBudget();
   const managed = budgetCache(budget, "trash");
@@ -74,9 +77,22 @@ export const TrashSettings: React.FC = () => {
   const shareChanged = !!managed && share !== savedShare;
   const changed = settingsChanged || shareChanged;
 
-  async function save() {
+  /** `emptied`: the trash was just emptied to turn it off. */
+  async function save(emptied = false) {
     if (!draft || !status) return;
+    // Turning the trash off with items still in it empties it first, so
+    // nothing lingers on disk with no way to reach it from the navbar.
     if (
+      !emptied &&
+      status.settings.enabled &&
+      !draft.enabled &&
+      status.items.length > 0
+    ) {
+      setConfirmDisable(true);
+      return;
+    }
+    if (
+      !emptied &&
       status.items.length > 0 &&
       limitsTighten(status.settings, draft, !!managed) &&
       !window.confirm(intl.formatMessage({ id: "config.trash.limits_confirm" }))
@@ -101,6 +117,12 @@ export const TrashSettings: React.FC = () => {
       if (draft.maxSizeGiB !== status.settings.maxSizeGiB)
         notifyCacheBudgetChanged();
     }
+  }
+
+  async function emptyAndDisable() {
+    setConfirmDisable(false);
+    // Empty first: if that fails, the trash stays on with its items.
+    if (await act({ action: "empty" })) await save(true);
   }
 
   return (
@@ -179,6 +201,31 @@ export const TrashSettings: React.FC = () => {
       {(error || shareError) && (
         <Alert variant="danger">{error || shareError}</Alert>
       )}
+      <ModalComponent
+        show={confirmDisable}
+        icon={faTrashAlt}
+        header={intl.formatMessage({
+          id: "config.trash.disable_confirm_title",
+        })}
+        dialogClassName="trash-disable-confirm"
+        onHide={() => setConfirmDisable(false)}
+        accept={{
+          text: intl.formatMessage({
+            id: "config.trash.disable_confirm_action",
+          }),
+          variant: "danger",
+          onClick: () => void emptyAndDisable(),
+        }}
+        cancel={{
+          variant: "secondary",
+          onClick: () => setConfirmDisable(false),
+        }}
+      >
+        <FormattedMessage
+          id="config.trash.disable_confirm"
+          values={{ count: status.items.length }}
+        />
+      </ModalComponent>
       <div className="d-flex align-items-center mt-3">
         <strong className="mr-3 trash-usage">
           <FormattedMessage

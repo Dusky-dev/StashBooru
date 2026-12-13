@@ -40,7 +40,7 @@ func sharedFormat(name string) string {
 	ext := strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")
 	switch ext {
 	case "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "jxl", "avif",
-		"mp4", "webm", "zip", "cbz", "7z":
+		"mp4", "webm", "zip", "cbz", "7z", "rar", "cbr":
 		return ext
 	}
 	return ""
@@ -124,7 +124,8 @@ func SharedLinkPost(raw string) (Post, error) {
 			post.MediaNotice = "Linked Dropbox folder: select a supported image or video from the bounded ZIP archive below."
 		} else {
 			post.Format = sharedFormat(post.Filename)
-			if post.Format == "" || post.Format == "zip" || post.Format == "cbz" || post.Format == "7z" {
+			if post.Format == "" || post.Format == "zip" || post.Format == "cbz" || post.Format == "7z" ||
+				post.Format == "rar" || post.Format == "cbr" {
 				return Post{}, fmt.Errorf("dropbox share does not identify a supported image or video")
 			}
 			if post.Format != "mp4" && post.Format != "webm" {
