@@ -5,7 +5,6 @@ import (
 	"database/sql/driver"
 	"fmt"
 
-	"github.com/WithoutPants/sortorder/casefolded"
 	sqlite3 "github.com/mattn/go-sqlite3"
 )
 
@@ -36,19 +35,6 @@ func (d *CustomSQLiteDriver) Open(dsn string) (driver.Conn, error) {
 				if err := conn.RegisterFunc(name, fn, true); err != nil {
 					return fmt.Errorf("error registering function %s: %v", name, err)
 				}
-			}
-
-			// COLLATE NATURAL_CI - Case insensitive natural sort
-			err := conn.RegisterCollation("NATURAL_CI", func(s string, s2 string) int {
-				if casefolded.NaturalLess(s, s2) {
-					return -1
-				} else {
-					return 1
-				}
-			})
-
-			if err != nil {
-				return fmt.Errorf("error registering natural sort collation: %v", err)
 			}
 
 			return nil

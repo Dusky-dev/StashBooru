@@ -67,3 +67,9 @@ func TestSchemaVersionIncludesStudioParentIndex(t *testing.T) {
 		t.Fatalf("schema version %d does not include studio parent index migration 107", appSchemaVersion)
 	}
 }
+
+func TestStashBooruSchemaIncludesCreatedAtIndexes(t *testing.T) {
+	if appSchemaVersion < 108 {
+		t.Fatalf("schema version %d does not include created_at indexes 108", appSchemaVersion)
+	}
+}
