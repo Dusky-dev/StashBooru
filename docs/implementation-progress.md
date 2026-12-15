@@ -16,6 +16,46 @@
 - Checks: manager cache budget tests, internal/manager suite,
   scripts/tests/test_visual_embedding_model_files.py (added to build.yml).
 
+## StashBooru 1.52.0: smaller tag lists, capped logs/backups/WAL, previews not upscaled — 2026-12-15
+
+- Baseline: develop 60c9a78 (1.50.6). Storage report items 8, 9 and 16
+  (project files benchmarks/storage-2026-12-15/; owner approved all).
+- Tag catalogs: download → compact CSV (header columns the parser reads) →
+  gzip → parse back → atomic rename to `<name>.csv.gz`; the legacy full CSV
+  is converted on first load and removed. Real Rule34 list: 46,193,178 →
+  12,538,655 bytes.
+- Logs: `logfile_max_size` unset now means 10 MB (explicit 0 still off);
+  lumberjack MaxBackups 3.
+- Migration backups: the migrate job records the backups it kept in
+  `.stashbooru-migration-backups.json` in that folder and deletes recorded
+  ones beyond the newest 2. Manual/backup-task files (same names) are never
+  recorded, so never pruned.
+- SQLite: `PRAGMA journal_size_limit=67108864` in the connect hook.
+- Previews: `scale='min(640,trunc(iw/2)*2)':-2` for the mp4 and webp
+  previews (320 px source stays 320; 1280 → 640; 321 → 320).
+- Checks: catalog tests (compact output, legacy conversion), migrate prune
+  test, config/sqlite/generate packages.
+
+## StashBooru 1.51.0: smaller binaries and Docker image — 2026-12-15
+
+- Baseline: develop 60c9a78 (1.50.6). From the storage comparison in project
+  files benchmarks/storage-2026-12-15/ (items 1–4; owner approved all).
+- Makefile: `-extldflags` is now built from `EXTLDFLAGS` so flags combine;
+  new `flags-packed-relocs` (`-Wl,-z,pack-relative-relocs`) on linux amd64,
+  arm64 and the Docker build. Local amd64 static-pie: 104,773,952 →
+  95,140,232 bytes, `.relr.dyn` 124 KB, `.rela.dyn` 120 B.
+- Dockerfile: drop mesa-vulkan-swrast and the yt-dlp pip install; remove
+  sympy/mpmath/onnx_test_runner in the same layer, then import-check
+  onnxruntime, numpy and PIL. Inference without sympy checked with PyPI
+  onnxruntime. Repacking the 1.50.5 apk layer without those files: 721 →
+  385 MB unpacked, 258 → 137 MB gzip (whole image ≈297 → 175 MB). Applying the same removals inside the
+  develop image (apk del mesa-vulkan-swrast, pip uninstall yt-dlp, rm):
+  docker export 843 → 502 MB; onnxruntime 1.30.0, numpy and PIL import.
+- media_upscale_worker reports `cpuWarning` for upstream waifu2x on Linux
+  when no Lavapipe/SwiftShader ICD is visible (icd.d dirs, VK_DRIVER_FILES,
+  VK_ICD_FILENAMES); the dialog and settings show it when CPU is selected.
+- Checks: scripts/tests/test_media_upscale.py (4 new), tsc, go vet.
+
 ## StashBooru 1.50.6: App starts when browser storage is unusable — 2026-12-15
 
 - Baseline: develop 785b247 (1.50.5). Owner report: blank page in Firefox,

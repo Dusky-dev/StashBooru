@@ -108,9 +108,18 @@ func indexBooruSevenZipWithLimit(data []byte, maxBytes int64) (booruArchiveListi
 	if len(reader.File) > booruArchiveMaxFiles {
 		return listing, nil, fmt.Errorf("7z archive contains too many entries")
 	}
-	var mediaBytes uint64
+	totalCap := uint64(maxBytes) * booruSevenZipTotalMaxMultiplier
+	var mediaBytes, decodedBytes uint64
 	for i, file := range reader.File {
 		size := file.UncompressedSize
+		// Opening a member of a solid folder decodes every member before it,
+		// including ones skipped below, so cap all members as RAR does. Without
+		// this a small archive could hide a huge padding entry in front of a
+		// tiny image and tie up a decoder slot for minutes.
+		if size > totalCap-decodedBytes {
+			return listing, nil, fmt.Errorf("7z archive expands to more than %d times the size limit", booruSevenZipTotalMaxMultiplier)
+		}
+		decodedBytes += size
 		if !file.FileInfo().Mode().IsRegular() || size == 0 || size > uint64(maxBytes) ||
 			!validBooruSevenZipName(file.Name) || len(listing.Files) >= booruArchiveMaxMedia {
 			listing.Skipped++

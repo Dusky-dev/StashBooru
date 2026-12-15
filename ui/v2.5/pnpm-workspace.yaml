@@ -5,7 +5,9 @@ onlyBuiltDependencies:
 overrides:
   "yaml@1.10.2": "~1.10.3"
   "brace-expansion@1.1.12": "~1.1.13"
-  "@xmldom/xmldom@0.8.12": "~0.8.13"
+  # mpd-parser (video.js) and formik pin releases with published advisories
+  "@xmldom/xmldom@<0.8.15": "~0.8.15"
+  "lodash@<4.18.0": "^4.18.1"
   # videojs-vr pins video.js 7 as a hard dependency; share the app's v8 copy
   "@blaineam/videojs-vr>video.js": "$video.js"
   # videojs-contrib-dash pins video.js 7 as a hard dependency; share the app's v8 copy
