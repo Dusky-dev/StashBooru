@@ -269,7 +269,7 @@ func TestFindSimilarImagesIsBoundedAndExcludesReference(t *testing.T) {
 	require.NoError(t, err)
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	_, err = db.Exec("CREATE VIRTUAL TABLE image_embedding_vectors USING vec0(embedding FLOAT[1024] DISTANCE_METRIC=cosine)")
+	_, err = db.Exec("CREATE VIRTUAL TABLE image_embedding_vectors USING vec0(embedding INT8[1024] DISTANCE_METRIC=cosine)")
 	require.NoError(t, err)
 	ctx := context.WithValue(context.Background(), dbKey, db)
 
@@ -277,9 +277,9 @@ func TestFindSimilarImagesIsBoundedAndExcludesReference(t *testing.T) {
 		vector := make([]float32, VisualEmbeddingDimensions)
 		vector[0] = 1 - weight
 		vector[1] = weight
-		serialized, serializeErr := sqlite_vec.SerializeFloat32(vector)
+		serialized, serializeErr := serializeVisualEmbeddingInt8(vector)
 		require.NoError(t, serializeErr)
-		_, err = db.Exec("INSERT INTO image_embedding_vectors(rowid, embedding) VALUES (?, ?)", id, serialized)
+		_, err = db.Exec("INSERT INTO image_embedding_vectors(rowid, embedding) VALUES (?, vec_int8(?))", id, serialized)
 		require.NoError(t, err)
 	}
 
