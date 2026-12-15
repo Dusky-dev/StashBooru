@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -114,6 +115,8 @@ func (s *MigrateJob) Execute(ctx context.Context, progress *job.Progress) error 
 		if err := os.Remove(backupPath); err != nil {
 			logger.Warnf("error removing unwanted database backup (%s): %s", backupPath, err.Error())
 		}
+	} else {
+		pruneMigrationBackups(backupPath, keptMigrationBackups)
 	}
 
 	// reinitialise the database
@@ -191,4 +194,51 @@ func (s *MigrateJob) runMigrations(ctx context.Context, progress *job.Progress) 
 	}
 
 	return nil
+}
+
+// keptMigrationBackups is how many automatic pre-migration database copies
+// are kept in a backup folder. Each is a full copy of the database.
+const keptMigrationBackups = 2
+
+// migrationBackupRecord lists the backups this job created in a folder, so
+// pruning never touches backups made by hand or by the backup task, which
+// use the same file names.
+const migrationBackupRecord = ".stashbooru-migration-backups.json"
+
+// pruneMigrationBackups records backupPath and deletes the oldest recorded
+// migration backups in its folder beyond keep. Errors are logged only.
+func pruneMigrationBackups(backupPath string, keep int) {
+	dir := filepath.Dir(backupPath)
+	record := filepath.Join(dir, migrationBackupRecord)
+	var paths []string
+	if data, err := os.ReadFile(record); err == nil {
+		if err := json.Unmarshal(data, &paths); err != nil {
+			logger.Warnf("ignoring unreadable migration backup record %s: %v", record, err)
+			paths = nil
+		}
+	}
+	base := filepath.Base(backupPath)
+	kept := make([]string, 0, len(paths)+1)
+	for _, p := range paths {
+		if p != base && filepath.Base(p) == p {
+			kept = append(kept, p)
+		}
+	}
+	kept = append(kept, base)
+	for len(kept) > keep {
+		old := filepath.Join(dir, kept[0])
+		if err := os.Remove(old); err != nil && !os.IsNotExist(err) {
+			logger.Warnf("error removing old migration backup %s: %v", old, err)
+			break
+		}
+		logger.Infof("Removed old migration backup %s", old)
+		kept = kept[1:]
+	}
+	data, err := json.Marshal(kept)
+	if err == nil {
+		err = os.WriteFile(record, data, 0600)
+	}
+	if err != nil {
+		logger.Warnf("error writing migration backup record %s: %v", record, err)
+	}
 }

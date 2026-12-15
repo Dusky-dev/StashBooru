@@ -150,6 +150,13 @@ func (g *Generator) previewVideo(input string, videoDuration float64, options Pr
 	}
 }
 
+// previewScale scales previews to scenePreviewWidth but never above the
+// source width (kept even for yuv420p), so small videos are not upscaled
+// into larger files with no extra detail.
+func previewScale(f ffmpeg.VideoFilter) ffmpeg.VideoFilter {
+	return f.Append(fmt.Sprintf("scale='min(%d,trunc(iw/2)*2)':-2", scenePreviewWidth))
+}
+
 func (g *Generator) previewVideoSingle(input string, videoDuration float64, options PreviewOptions, fallback bool, useVsync2 bool) generateFn {
 	return func(lockCtx *fsutil.LockContext, tmpFn string) error {
 		chunkOptions := previewChunkOptions{
@@ -174,7 +181,7 @@ type previewChunkOptions struct {
 
 func (g Generator) previewVideoChunk(lockCtx *fsutil.LockContext, fn string, options previewChunkOptions, fallback bool, useVsync2 bool) error {
 	var videoFilter ffmpeg.VideoFilter
-	videoFilter = videoFilter.ScaleWidth(scenePreviewWidth)
+	videoFilter = previewScale(videoFilter)
 
 	var videoArgs ffmpeg.Args
 	videoArgs = videoArgs.VideoFilter(videoFilter)
@@ -286,7 +293,7 @@ func (g Generator) PreviewWebp(ctx context.Context, input string, hash string) e
 func (g Generator) previewVideoToImage(input string) generateFn {
 	return func(lockCtx *fsutil.LockContext, tmpFn string) error {
 		var videoFilter ffmpeg.VideoFilter
-		videoFilter = videoFilter.ScaleWidth(scenePreviewWidth)
+		videoFilter = previewScale(videoFilter)
 		videoFilter = videoFilter.Fps(scenePreviewImageFPS)
 
 		var videoArgs ffmpeg.Args

@@ -71,7 +71,9 @@ func (log *Logger) Init(logFile string, logOut bool, logLevel string, logFileMax
 			logger = &lumberjack.Logger{
 				Filename: logFile,
 				MaxSize:  logFileMaxSize, // Megabytes
-				Compress: true,
+				// keep three compressed old logs instead of every one
+				MaxBackups: 3,
+				Compress:   true,
 			}
 		}
 	}
