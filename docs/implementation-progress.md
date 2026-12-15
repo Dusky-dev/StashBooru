@@ -1,3 +1,21 @@
+## StashBooru 1.54.0: small originals as thumbnails, WebP default — 2026-12-15
+
+- Baseline: develop 60c9a78 (1.50.6). Storage report items 7 and 11.
+- `image.ReuseOriginalAsThumbnail`: static JPEG/PNG/WebP ImageFile, both
+  sides <= limit, 0 < size <= 256 KiB. serveThumbnail serves the original
+  for those (no cache write); Generate's `required()` skips them. Other
+  small sources now get a thumbnail like any image.
+- Config: `GetImageThumbnailFormat` defaults to webp (Q70, native path
+  `<md5>_640_q70.webp`); `GetThumbnailReuseOriginalMax` = 640 unless the
+  experimental still-image switch is on (UI key `thumbnailImageReuseMax`,
+  0 or 160-1280 step 80). Default WebP falls back to JPEG on encode
+  failure (serve and Generate); a format picked in Experimental still 422s.
+- Cleanup: one-time job at startup deletes native `<md5>_<w>.jpg` files,
+  marker `thumbnails/.stashbooru-webp-thumbnails`. Keep old now treats
+  `_q70.webp` as native too. Image delete, rehash and Trash use
+  `GetNativeImageThumbnailPaths` (WebP then JPEG).
+- Checks: config, pkg/image, manager thumbnail rebuild, api thumbnail tests.
+
 ## StashBooru 1.50.6: App starts when browser storage is unusable — 2026-12-15
 
 - Baseline: develop 785b247 (1.50.5). Owner report: blank page in Firefox,

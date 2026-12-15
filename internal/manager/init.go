@@ -249,6 +249,7 @@ func (s *Manager) postInit(ctx context.Context) error {
 	if err := s.RecoverMediaConversions(ctx); err != nil {
 		logger.Errorf("Media conversion recovery requires attention: %v", err)
 	}
+	s.queueLegacyJPEGThumbnailCleanup(context.Background())
 
 	return nil
 }

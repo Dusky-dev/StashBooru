@@ -31,9 +31,10 @@ func (f VideoFilter) ScaleDimensions(w, h int) VideoFilter {
 	return f.Append(fmt.Sprintf("scale=%v:%v", w, h))
 }
 
-// ScaleMaxSize returns a VideoFilter scaling to maxDimensions, maintaining aspect ratio using force_original_aspect_ratio=decrease.
+// ScaleMaxSize returns a VideoFilter scaling down to fit maxDimensions, maintaining aspect ratio using force_original_aspect_ratio=decrease.
+// Smaller sources keep their size, like libvips thumbnail --size down.
 func (f VideoFilter) ScaleMaxSize(maxDimensions int) VideoFilter {
-	return f.Append(fmt.Sprintf("scale=%v:%v:force_original_aspect_ratio=decrease", maxDimensions, maxDimensions))
+	return f.Append(fmt.Sprintf("scale='min(iw,%v)':'min(ih,%v)':force_original_aspect_ratio=decrease", maxDimensions, maxDimensions))
 }
 
 // ScaleMax returns a VideoFilter scaling to maxSize. It will scale width if it is larger than height, otherwise it will scale height.

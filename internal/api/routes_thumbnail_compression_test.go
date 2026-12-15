@@ -100,3 +100,21 @@ func TestAVIFThumbnailCompressionRequest(t *testing.T) {
 		t.Fatal("animated AVIF output must not be accepted")
 	}
 }
+
+func TestValidateThumbnailReuseMax(t *testing.T) {
+	for _, tc := range []struct {
+		value *int
+		ok    bool
+	}{
+		{nil, true}, {intPtr(0), true}, {intPtr(160), true}, {intPtr(640), true}, {intPtr(1280), true},
+		{intPtr(80), false}, {intPtr(650), false}, {intPtr(1360), false}, {intPtr(-80), false},
+	} {
+		req := thumbnailCompressionRequest{Category: "image", Enabled: true, Acknowledged: true, Format: "webp", Quality: 70, ReuseMax: tc.value}
+		err := validateThumbnailCompressionRequest(req)
+		if (err == nil) != tc.ok {
+			t.Errorf("reuseMax %v: err %v; want ok=%v", tc.value, err, tc.ok)
+		}
+	}
+}
+
+func intPtr(v int) *int { return &v }

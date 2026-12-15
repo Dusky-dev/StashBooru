@@ -35,12 +35,15 @@ export const SettingsThumbnailCompression: React.FC = () => {
   const { ui, refetch } = useSettings();
   const [imageFormat, setImageFormat] = useState<
     "jpg" | "webp" | "jxl" | "avif"
-  >(ui.thumbnailImageFormat ?? "jpg");
+  >(ui.thumbnailImageFormat ?? "webp");
   const [imageQuality, setImageQuality] = useState(
     ui.thumbnailImageQuality ?? 70
   );
   const [imageResolution, setImageResolution] = useState(
     ui.thumbnailImageResolution ?? 320
+  );
+  const [imageReuseMax, setImageReuseMax] = useState(
+    ui.thumbnailImageReuseMax ?? 640
   );
   const [imageMode, setImageMode] = useState<"fixed" | "adaptive">(
     ui.thumbnailImageMode ?? "fixed"
@@ -78,9 +81,10 @@ export const SettingsThumbnailCompression: React.FC = () => {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    setImageFormat(ui.thumbnailImageFormat ?? "jpg");
+    setImageFormat(ui.thumbnailImageFormat ?? "webp");
     setImageQuality(ui.thumbnailImageQuality ?? 70);
     setImageResolution(ui.thumbnailImageResolution ?? 320);
+    setImageReuseMax(ui.thumbnailImageReuseMax ?? 640);
     setImageMode(ui.thumbnailImageMode ?? "fixed");
     setImageMinQuality(
       ui.thumbnailImageMinQuality ??
@@ -97,6 +101,7 @@ export const SettingsThumbnailCompression: React.FC = () => {
     ui.thumbnailImageFormat,
     ui.thumbnailImageQuality,
     ui.thumbnailImageResolution,
+    ui.thumbnailImageReuseMax,
     ui.thumbnailImageMode,
     ui.thumbnailImageMinQuality,
     ui.thumbnailImageBudget,
@@ -167,9 +172,10 @@ export const SettingsThumbnailCompression: React.FC = () => {
 
   const unchanged: Record<Category, boolean> = {
     image:
-      imageFormat === (ui.thumbnailImageFormat ?? "jpg") &&
+      imageFormat === (ui.thumbnailImageFormat ?? "webp") &&
       imageQuality === (ui.thumbnailImageQuality ?? 70) &&
       imageResolution === (ui.thumbnailImageResolution ?? 320) &&
+      imageReuseMax === (ui.thumbnailImageReuseMax ?? 640) &&
       imageMode === (ui.thumbnailImageMode ?? "fixed") &&
       (imageMode !== "adaptive" ||
         (imageMinQuality ===
@@ -237,6 +243,7 @@ export const SettingsThumbnailCompression: React.FC = () => {
           mode: category === "image" ? imageMode : "fixed",
           minQuality: category === "image" ? imageMinQuality : 0,
           budget: category === "image" ? imageBudget : 0,
+          ...(category === "image" ? { reuseMax: imageReuseMax } : {}),
           keepOld,
           acknowledged: turnOn || action === "deleteOld",
         }),
@@ -283,11 +290,14 @@ export const SettingsThumbnailCompression: React.FC = () => {
     >
       <p className="text-muted">
         Choose whether to retain the native cache before enabling compression.
-        With Keep old thumbnails selected, the original JPEG/WebM files remain
-        untouched, and disabling the experiment selects them again. You can
-        explicitly delete retained native thumbnails to reclaim disk space.
-        Changes rebuild only the chosen category; no library scan is required.
-        Original media and scene previews are never deleted.
+        By default, still-image thumbnails are 640 px WebP, and JPEG, PNG and
+        WebP originals of 640 px or smaller are shown as their own thumbnail.
+        Turning on the still-image experiment lets you change the format, size
+        and that limit. With Keep old thumbnails selected, the default WebP/WebM
+        files remain untouched, and disabling the experiment selects them again.
+        You can explicitly delete retained native thumbnails to reclaim disk
+        space. Changes rebuild only the chosen category; no library scan is
+        required. Original media and scene previews are never deleted.
       </p>
       {error && <Alert variant="danger">{error}</Alert>}
       {message && (
@@ -341,8 +351,8 @@ export const SettingsThumbnailCompression: React.FC = () => {
             )
           }
         >
-          <option value="jpg">JPEG (native)</option>
-          <option value="webp">WebP</option>
+          <option value="jpg">JPEG</option>
+          <option value="webp">WebP (default)</option>
           <option value="jxl">JPEG XL (experimental)</option>
           <option value="avif">AVIF (experimental)</option>
         </Form.Control>
@@ -377,8 +387,32 @@ export const SettingsThumbnailCompression: React.FC = () => {
           onChange={(e) => setImageResolution(Number(e.currentTarget.value))}
         />
         <Form.Text className="text-muted">
-          Applies to experimental still-image thumbnails only. Native thumbnails
-          remain 320 px; smaller originals are never upscaled.
+          Applies to experimental still-image thumbnails only. Default
+          thumbnails are 640 px WebP; smaller originals are never upscaled.
+        </Form.Text>
+      </Form.Group>
+      <Form.Group controlId="experimental-image-reuse-max">
+        <Form.Label>
+          {imageReuseMax === 0
+            ? "Show small originals as thumbnails: off"
+            : `Show originals up to ${imageReuseMax} px as their own thumbnail`}
+        </Form.Label>
+        <Form.Control
+          type="range"
+          min={0}
+          max={1280}
+          step={80}
+          value={imageReuseMax}
+          disabled={disabled}
+          onChange={(e) => {
+            const value = Number(e.currentTarget.value);
+            setImageReuseMax(value > 0 && value < 160 ? 160 : value);
+          }}
+        />
+        <Form.Text className="text-muted">
+          A JPEG, PNG or WebP original this small (and up to 256 KB) is shown as
+          is, with no thumbnail file written. The default is 640 px. Set it to 0
+          to always make a thumbnail.
         </Form.Text>
       </Form.Group>
       <Form.Group controlId="experimental-image-quality-mode">
@@ -630,7 +664,7 @@ export const SettingsThumbnailCompression: React.FC = () => {
             </strong>{" "}
             using your selected codec, resolution and quality settings.
             {pending === "image" && imageKeepOld
-              ? " Existing native JPEG thumbnails will be retained for instant restoration."
+              ? " Existing default thumbnails will be retained for instant restoration."
               : pending === "clip" && videoKeepOld
                 ? " Existing native WebM clip previews will be retained for instant restoration."
                 : pending === "animated"

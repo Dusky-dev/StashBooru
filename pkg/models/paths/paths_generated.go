@@ -100,6 +100,16 @@ func (gp *generatedPaths) GetThumbnailPathForEncoding(checksum string, width int
 	return filepath.Join(gp.Thumbnails, fsutil.GetIntraDir(checksum, thumbDirDepth, thumbDirLength), fname)
 }
 
+// GetNativeImageThumbnailPaths lists the native (non-experimental) image
+// thumbnails an image can have, newest default first: WebP since 1.54.0, and
+// the JPEG written by earlier versions or when WebP encoding failed.
+func (gp *generatedPaths) GetNativeImageThumbnailPaths(checksum string, width int) []string {
+	return []string{
+		gp.GetThumbnailPathForEncoding(checksum, width, "webp", 70),
+		gp.GetThumbnailPath(checksum, width),
+	}
+}
+
 func (gp *generatedPaths) GetClipPreviewPathForEncoding(checksum string, width int, format string, quality int) string {
 	if format == "webm" && quality == 75 {
 		return gp.GetClipPreviewPath(checksum, width)

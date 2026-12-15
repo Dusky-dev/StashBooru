@@ -159,9 +159,18 @@ func (r *ImageTrash) TrashImage(ctx context.Context, i *models.Image, files []im
 	r.entries = append(r.entries, e)
 	r.deleter = d
 	if r.paths != nil && i.Checksum != "" {
-		thumb := r.paths.Generated.GetThumbnailPath(i.Checksum, models.DefaultGthumbWidth)
-		if err := r.store.SaveThumbnail(e, thumb); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			logger.Debugf("Trash entry %s: no thumbnail: %v", e.ID, err)
+		// Browsers show the WebP bytes even though the entry names the file
+		// thumbnail.jpg. Small originals have no thumbnail; the entry then
+		// shows its stored original instead.
+		for _, thumb := range r.paths.Generated.GetNativeImageThumbnailPaths(i.Checksum, models.DefaultGthumbWidth) {
+			err := r.store.SaveThumbnail(e, thumb)
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, fs.ErrNotExist) {
+				logger.Debugf("Trash entry %s: no thumbnail: %v", e.ID, err)
+				break
+			}
 		}
 	}
 	for _, f := range files {
