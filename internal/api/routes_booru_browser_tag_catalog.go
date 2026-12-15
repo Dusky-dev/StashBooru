@@ -1,7 +1,10 @@
 package api
 
 import (
+	"compress/gzip"
 	"context"
+	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -74,8 +77,8 @@ func autoTagCatalogRedirectAllowed(raw string) bool {
 	return false
 }
 
-// Redirects are restricted to the dataset's known download hosts. Validate a
-// complete bounded CSV before atomic publication.
+// Redirects are restricted to the dataset's known download hosts. A complete
+// bounded CSV is compacted and validated before atomic publication.
 func downloadAutoTagCatalog(ctx context.Context, spec autoTagCatalogSpec, path string, client *http.Client) (*booru.TagIndex, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
@@ -113,9 +116,99 @@ func downloadAutoTagCatalog(ctx context.Context, spec autoTagCatalogSpec, path s
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
-	index, err := booru.ReadTagCSVForEngine(file, "gelbooru")
+	index, err := publishCompactTagCatalog(file, path)
 	if err != nil {
 		return nil, fmt.Errorf("invalid tag catalog: %w", err)
+	}
+	return index, nil
+}
+
+// compactTagCatalogPath is where a list is kept: only the columns the parser
+// reads, gzipped. The Rule34 list drops from 46 MB to about 12 MB.
+func compactTagCatalogPath(path string) string { return path + ".gz" }
+
+// tagCatalogColumns are the header names booru.ReadTagCSVForEngine reads.
+var tagCatalogColumns = map[string]bool{
+	"name": true, "tag": true, "type": true, "category": true,
+	"count": true, "post_count": true, "aliases": true,
+}
+
+// compactTagCatalog copies a header CSV keeping only tagCatalogColumns, in
+// their original order. Lists without a recognised header are copied whole.
+func compactTagCatalog(input io.Reader, output io.Writer) error {
+	reader := csv.NewReader(io.LimitReader(input, autoTagCatalogLimit+1))
+	reader.FieldsPerRecord = -1
+	writer := csv.NewWriter(output)
+	var keep []int
+	first := true
+	for {
+		fields, err := reader.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if first {
+			first = false
+			if len(fields) > 0 {
+				fields[0] = strings.TrimPrefix(fields[0], "\ufeff")
+			}
+			for col, name := range fields {
+				if tagCatalogColumns[name] {
+					keep = append(keep, col)
+				}
+			}
+			if len(keep) < 2 {
+				keep = nil
+			}
+		}
+		row := fields
+		if keep != nil {
+			row = make([]string, 0, len(keep))
+			for _, col := range keep {
+				if col < len(fields) {
+					row = append(row, fields[col])
+				} else {
+					row = append(row, "")
+				}
+			}
+		}
+		if err := writer.Write(row); err != nil {
+			return err
+		}
+	}
+	writer.Flush()
+	return writer.Error()
+}
+
+// publishCompactTagCatalog writes the compact gzipped list next to path,
+// validates it by parsing it back, then replaces any previous list and
+// removes the full-size legacy CSV at path.
+func publishCompactTagCatalog(input io.Reader, path string) (*booru.TagIndex, error) {
+	target := compactTagCatalogPath(path)
+	file, err := os.CreateTemp(filepath.Dir(path), ".tag-catalog-*.csv.gz")
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	zw, err := gzip.NewWriterLevel(file, gzip.BestCompression)
+	if err != nil {
+		return nil, err
+	}
+	if err := compactTagCatalog(input, zw); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	index, err := readCompactTagCatalog(file)
+	if err != nil {
+		return nil, err
 	}
 	if err := file.Sync(); err != nil {
 		return nil, err
@@ -123,10 +216,53 @@ func downloadAutoTagCatalog(ctx context.Context, spec autoTagCatalogSpec, path s
 	if err := file.Close(); err != nil {
 		return nil, err
 	}
-	if err := os.Rename(file.Name(), path); err != nil {
+	if err := os.Rename(file.Name(), target); err != nil {
 		return nil, err
 	}
+	_ = os.Remove(path)
 	return index, nil
+}
+
+func readCompactTagCatalog(input io.Reader) (*booru.TagIndex, error) {
+	zr, err := gzip.NewReader(input)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	return booru.ReadTagCSVForEngine(zr, "gelbooru")
+}
+
+// loadSavedTagCatalog reads the compact list, or converts a full-size CSV
+// saved by an earlier version (keeping it in place if conversion fails).
+func loadSavedTagCatalog(path string) *booru.TagIndex {
+	if file, err := os.Open(compactTagCatalogPath(path)); err == nil {
+		info, statErr := file.Stat()
+		var index *booru.TagIndex
+		if statErr == nil && info.Mode().IsRegular() && info.Size() <= autoTagCatalogLimit {
+			index, _ = readCompactTagCatalog(file)
+		}
+		file.Close()
+		if index != nil {
+			return index
+		}
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > autoTagCatalogLimit {
+		return nil
+	}
+	if index, err := publishCompactTagCatalog(file, path); err == nil {
+		return index
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil
+	}
+	index, _ := booru.ReadTagCSVForEngine(file, "gelbooru")
+	return index
 }
 
 // fetchAutoTagCatalog is replaced in tests, which never fetch the lists.
@@ -168,17 +304,7 @@ func (rs booruBrowserRoutes) autoTagCatalog(source booru.Source) (*booru.TagInde
 	autoTagCatalogs.Unlock()
 
 	go func() {
-		var index *booru.TagIndex
-		file, err := os.Open(path)
-		if err == nil {
-			info, statErr := file.Stat()
-			if statErr == nil && info.Mode().IsRegular() && info.Size() <= autoTagCatalogLimit {
-				if cached, parseErr := booru.ReadTagCSVForEngine(file, "gelbooru"); parseErr == nil {
-					index = cached
-				}
-			}
-			file.Close()
-		}
+		index := loadSavedTagCatalog(path)
 		if index == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()

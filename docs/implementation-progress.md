@@ -1,3 +1,23 @@
+## StashBooru 1.52.0: smaller tag lists, capped logs/backups/WAL, previews not upscaled — 2026-12-15
+
+- Baseline: develop 60c9a78 (1.50.6). Storage report items 8, 9 and 16
+  (project files benchmarks/storage-2026-12-15/; owner approved all).
+- Tag catalogs: download → compact CSV (header columns the parser reads) →
+  gzip → parse back → atomic rename to `<name>.csv.gz`; the legacy full CSV
+  is converted on first load and removed. Real Rule34 list: 46,193,178 →
+  12,538,655 bytes.
+- Logs: `logfile_max_size` unset now means 10 MB (explicit 0 still off);
+  lumberjack MaxBackups 3.
+- Migration backups: the migrate job records the backups it kept in
+  `.stashbooru-migration-backups.json` in that folder and deletes recorded
+  ones beyond the newest 2. Manual/backup-task files (same names) are never
+  recorded, so never pruned.
+- SQLite: `PRAGMA journal_size_limit=67108864` in the connect hook.
+- Previews: `scale='min(640,trunc(iw/2)*2)':-2` for the mp4 and webp
+  previews (320 px source stays 320; 1280 → 640; 321 → 320).
+- Checks: catalog tests (compact output, legacy conversion), migrate prune
+  test, config/sqlite/generate packages.
+
 ## StashBooru 1.50.6: App starts when browser storage is unusable — 2026-12-15
 
 - Baseline: develop 785b247 (1.50.5). Owner report: blank page in Firefox,
