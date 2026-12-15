@@ -1,3 +1,18 @@
+## StashBooru 1.50.6: App starts when browser storage is unusable — 2026-12-15
+
+- Baseline: develop 785b247 (1.50.5). Owner report: blank page in Firefox,
+  `Uncaught NS_ERROR_FAILURE` from `set connectionKey`.
+- Cause: the upstream Interactive context builds a Handy client while the
+  module loads; thehandy's `connectionKey` setter calls
+  `localStorage.setItem` unguarded, and Firefox throws NS_ERROR_FAILURE when
+  the site's storage is corrupted or the disk is full. Inherited from
+  upstream Stash, not a StashBooru regression.
+- Fix: `src/core/safeStorage.ts`, imported first, probes localStorage and
+  sessionStorage and swaps in an in-memory Storage when either cannot be
+  written or read. The Handy key setter also catches storage errors.
+- Checks: `tests/browser/storage-unavailable.mjs` (writes throw; access
+  throws) renders the app with no page errors.
+
 ## StashBooru 1.50.5: Batched list card fields — 2026-12-13
 
 - Baseline: develop 6fb7438 (1.50.4). Owner-approved upstream speedup 4,

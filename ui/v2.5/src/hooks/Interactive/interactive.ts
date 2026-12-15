@@ -102,7 +102,7 @@ export class Interactive {
 
   constructor(handyKey: string, scriptOffset: number) {
     this._handy = new Handy();
-    this._handy.connectionKey = handyKey;
+    this.handyKey = handyKey;
     this._scriptOffset = scriptOffset;
     this._useStashHostedFunscript = false;
     this._connected = false;
@@ -130,7 +130,14 @@ export class Interactive {
   }
 
   set handyKey(key: string) {
-    this._handy.connectionKey = key;
+    try {
+      // The Handy client also saves the key to localStorage, which throws
+      // when the browser refuses storage for this site.
+      this._handy.connectionKey = key;
+    } catch {
+      (this._handy as unknown as { _connectionKey: string })._connectionKey =
+        key;
+    }
   }
 
   get handyKey(): string {
