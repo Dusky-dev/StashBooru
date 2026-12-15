@@ -267,6 +267,11 @@ export const MediaUpscalingSettings: React.FC = () => {
                   CPU
                 </option>
               </Form.Control>
+              {defaults.hardware === "cpu" && selectedUpscaler?.cpuWarning && (
+                <Alert variant="warning" className="mt-2">
+                  {selectedUpscaler.cpuWarning}
+                </Alert>
+              )}
             </Form.Group>
 
             <Form.Group controlId="upscaling-default-format">

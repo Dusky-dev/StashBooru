@@ -46,11 +46,16 @@ RUN make generate-backend generate-login-locale
 COPY --from=frontend /stash /stash/
 ARG GITHASH
 ARG STASH_VERSION
-RUN make flags-release flags-pie stash
+RUN make flags-release flags-pie flags-packed-relocs stash
 
 # Final Runnable Image
 FROM alpine:latest
 
+# Software Vulkan (mesa-vulkan-swrast, ~250 MB with LLVM) is not included:
+# CPU-only waifu2x needs it, see docker/production/README.md for a one-line
+# derived image. vulkan-loader and gcompat stay for GPU waifu2x passthrough.
+# sympy/mpmath and onnx_test_runner come with py3-onnxruntime but inference
+# never uses them, so they are removed in the same layer (~66 MB).
 RUN apk upgrade --no-cache \
     && apk add --no-cache \
     ca-certificates \
@@ -65,11 +70,13 @@ RUN apk upgrade --no-cache \
     gcompat \
     libstdc++ \
     vulkan-loader \
-    mesa-vulkan-swrast \
-    && python3 -m pip install \
-        --break-system-packages \
-        --no-cache-dir \
-        yt-dlp
+    && rm -rf /usr/lib/python3*/site-packages/sympy \
+        /usr/lib/python3*/site-packages/sympy-* \
+        /usr/lib/python3*/site-packages/mpmath \
+        /usr/lib/python3*/site-packages/mpmath-* \
+        /usr/lib/python3*/site-packages/isympy.py \
+        /usr/bin/onnx_test_runner \
+    && python3 -c "import onnxruntime, numpy, PIL"
 
 COPY --from=backend /stash/stash /usr/bin/
 # Native image storage tasks run Python entry points under scripts/*.py.
