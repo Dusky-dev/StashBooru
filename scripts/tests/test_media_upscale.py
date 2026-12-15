@@ -102,5 +102,33 @@ class Waifu2xHardwareTests(unittest.TestCase):
         self.assertFalse(upscaler._waifu2x_model_dir_supported(Path("/models/anime")))
 
 
+
+class CPUVulkanWarningTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.icd = Path(self.directory.name)
+
+    def warning(self, platform="linux", executable="/usr/bin/waifu2x-ncnn-vulkan", env=None):
+        with patch.object(upscaler, "VULKAN_ICD_DIRS", (str(self.icd),)), \
+                patch.object(upscaler.sys, "platform", platform), \
+                patch.dict(upscaler.os.environ, env or {}, clear=True):
+            return upscaler._cpu_warning(executable)
+
+    def test_warns_without_software_icd(self):
+        (self.icd / "nvidia_icd.json").write_text("{}")
+        self.assertEqual(upscaler.CPU_VULKAN_WARNING, self.warning())
+
+    def test_lavapipe_icd_clears_warning(self):
+        (self.icd / "lvp_icd.x86_64.json").write_text("{}")
+        self.assertEqual("", self.warning())
+
+    def test_driver_files_environment_clears_warning(self):
+        self.assertEqual("", self.warning(env={"VK_DRIVER_FILES": "/opt/vk_swiftshader_icd.json"}))
+
+    def test_no_warning_off_linux_or_for_other_executables(self):
+        self.assertEqual("", self.warning(platform="win32"))
+        self.assertEqual("", self.warning(executable="/opt/custom-upscaler"))
+
 if __name__ == "__main__":
     unittest.main()

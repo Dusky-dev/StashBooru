@@ -49,10 +49,43 @@ def _waifu2x_vulkan_help(error: RuntimeError) -> RuntimeError:
     return RuntimeError(
         f"{error}\nwaifu2x could not initialize Vulkan. Upstream waifu2x-ncnn-vulkan initializes Vulkan "
         "even for -g -1 CPU mode, so the container still needs a working Vulkan ICD. On CPU-only Docker "
-        "hosts, use a software Vulkan ICD such as Mesa Lavapipe (the standard StashBooru Alpine image "
-        "includes mesa-vulkan-swrast). On GPU hosts, expose the GPU through the appropriate container "
+        "hosts, add a software Vulkan ICD such as Mesa Lavapipe (on the StashBooru Docker image: "
+        "apk add mesa-vulkan-swrast, see docker/production/README.md). On GPU hosts, expose the GPU through the appropriate container "
         "runtime and make the matching Vulkan ICD/loader visible inside the container."
     )
+
+
+VULKAN_ICD_DIRS = (
+    "/usr/share/vulkan/icd.d",
+    "/usr/local/share/vulkan/icd.d",
+    "/etc/vulkan/icd.d",
+)
+
+CPU_VULKAN_WARNING = (
+    "CPU mode needs a software Vulkan driver. None was found, so waifu2x will fail with "
+    "vkCreateInstance failed. On the StashBooru Docker image add mesa-vulkan-swrast "
+    "(see docker/production/README.md); elsewhere install Mesa Lavapipe."
+)
+
+
+def _software_vulkan_icd_present() -> bool:
+    """Whether a CPU Vulkan driver (Lavapipe or SwiftShader) is visible."""
+    names: list[str] = []
+    for variable in ("VK_DRIVER_FILES", "VK_ICD_FILENAMES"):
+        names += [Path(p).name for p in os.environ.get(variable, "").split(os.pathsep) if p]
+    for directory in VULKAN_ICD_DIRS:
+        try:
+            names += [entry.name for entry in Path(directory).iterdir()]
+        except OSError:
+            continue
+    return any(n.lower().startswith(("lvp_icd", "vk_swiftshader", "swiftshader")) for n in names)
+
+
+def _cpu_warning(executable: str | None) -> str:
+    """Only Linux upstream waifu2x needs a Vulkan ICD for -g -1."""
+    if not sys.platform.startswith("linux") or not _waifu2x_uses_upstream_cli(executable):
+        return ""
+    return "" if _software_vulkan_icd_present() else CPU_VULKAN_WARNING
 
 
 def capabilities() -> list[dict]:
@@ -71,7 +104,7 @@ def capabilities() -> list[dict]:
         waifu_notice = "Install waifu2x-ncnn-vulkan and configure its model directory."
     return [
         {"id": "waifu2x", "label": "waifu2x", "available": waifu, "cpu": True,
-         "notice": waifu_notice},
+         "notice": waifu_notice, "cpuWarning": _cpu_warning(c["waifu"]) if waifu else ""},
         {"id": "seedvr2", "label": "SeedVR2", "available": seed, "cpu": False,
          "notice": "Still images; requires a working SeedVR2 GPU environment." if seed else "Configure the SeedVR2 CLI, Python environment and downloaded DiT/VAE models."},
     ]

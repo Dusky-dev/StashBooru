@@ -1587,7 +1587,7 @@ func (i *Config) SetCSS(css string) {
 
 	buf := []byte(css)
 
-	if err := os.WriteFile(fn, buf, 0777); err != nil {
+	if err := os.WriteFile(fn, buf, 0o644); err != nil {
 		logger.Warnf("error while writing %v bytes to %v: %v", len(buf), fn, err)
 	}
 }
@@ -1630,7 +1630,7 @@ func (i *Config) SetJavascript(javascript string) {
 
 	buf := []byte(javascript)
 
-	if err := os.WriteFile(fn, buf, 0777); err != nil {
+	if err := os.WriteFile(fn, buf, 0o644); err != nil {
 		logger.Warnf("error while writing %v bytes to %v: %v", len(buf), fn, err)
 	}
 }
@@ -1673,7 +1673,7 @@ func (i *Config) SetCustomLocales(customLocales string) {
 
 	buf := []byte(customLocales)
 
-	if err := os.WriteFile(fn, buf, 0777); err != nil {
+	if err := os.WriteFile(fn, buf, 0o644); err != nil {
 		logger.Warnf("error while writing %v bytes to %v: %v", len(buf), fn, err)
 	}
 }
