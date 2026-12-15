@@ -297,7 +297,8 @@ func (s Store) RestoreCacheBytes() (int64, error) {
 }
 
 func (s Store) Config() (Config, error) {
-	c := Config{CacheLimitBytes: 20 * 1024 * 1024 * 1024}
+	// 5 GiB per restore cache when the shared cache size is turned off.
+	c := Config{CacheLimitBytes: 5 * 1024 * 1024 * 1024}
 	err := readJSON(filepath.Join(s.Root, "config.json"), &c)
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil

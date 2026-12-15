@@ -8,8 +8,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCacheBudgetDefaultsUntilSaved(t *testing.T) {
+	c := config.InitializeEmpty()
+	limits, active := CacheBudget(c)
+	require.True(t, active, "a fresh config uses the 20 GiB default budget")
+	require.Equal(t, cachebudget.Bytes(5), limits[cachebudget.ConversionRestore])
+	require.Equal(t, cachebudget.Bytes(5), limits[cachebudget.UpscaleRestore])
+	require.Equal(t, cachebudget.Bytes(10), limits[cachebudget.Trash])
+	require.Equal(t, cachebudget.Bytes(10), TrashMaxBytes(c))
+
+	// Once a total is saved, the default per-cache sizes no longer apply.
+	c.SetFloat(config.CacheTotalGiB, 9)
+	limits, active = CacheBudget(c)
+	require.True(t, active)
+	require.Equal(t, cachebudget.Bytes(9)/3, limits[cachebudget.ConversionRestore])
+}
+
 func TestCacheBudgetOffKeepsEachCachesOwnLimit(t *testing.T) {
 	c := config.InitializeEmpty()
+	c.SetFloat(config.CacheTotalGiB, 0)
 	_, active := CacheBudget(c)
 	require.False(t, active)
 	require.Equal(t, int64(20)<<30, TrashMaxBytes(c))

@@ -311,13 +311,30 @@ export const VisualSimilaritySettings: React.FC = () => {
                   <>
                     <p>Model downloads start only when requested.</p>
                     {status?.installed && (
-                      <Button
-                        variant="secondary"
-                        disabled={loading || submitting || !status.workerOK}
-                        onClick={() => void startJob("download")}
-                      >
-                        Re-download EVA02 model
-                      </Button>
+                      <div className="settings-actions">
+                        <Button
+                          variant="secondary"
+                          disabled={loading || submitting || !status.workerOK}
+                          onClick={() => void startJob("download")}
+                        >
+                          Re-download EVA02 model
+                        </Button>
+                        <Button
+                          id="eva02-model-delete"
+                          variant="outline-danger"
+                          disabled={loading || submitting || !status.workerOK}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                "Remove the EVA02 model files (about 1.3 GB)? Saved embeddings and Find similar results stay; indexing new Images or tagging with EVA02 needs the model again."
+                              )
+                            )
+                              void startJob("delete");
+                          }}
+                        >
+                          Delete EVA02 model
+                        </Button>
+                      </div>
                     )}
                   </>
                 )}
