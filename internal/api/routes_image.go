@@ -89,6 +89,7 @@ func (rs imageRoutes) Routes() chi.Router {
 		r.Get("/remote-config", rs.VisualSimilarityRemoteConfig)
 		r.Post("/remote-config", rs.VisualSimilarityRemoteConfigUpdate)
 		r.Post("/download", rs.VisualSimilarityDownload)
+		r.Post("/delete", rs.VisualSimilarityDelete)
 		r.Post("/index", rs.VisualSimilarityIndexImages)
 		r.Get("/clusters", rs.ImageSimilarityClusters)
 		r.Post("/clusters/copy-metadata", rs.CopySimilarityClusterMetadata)

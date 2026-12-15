@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"github.com/stashapp/stash/pkg/cachebudget"
 	"net"
 	"net/url"
 	"os"
@@ -328,6 +329,12 @@ const (
 	// without one share what the total has left.
 	CacheTotalGiB      = "cache_total_gib"
 	CacheSizeGiBPrefix = "cache_size_gib_"
+
+	// Defaults while cache_total_gib has never been saved: 20 GiB in all,
+	// 5 GiB each for the conversion and upscaling restore caches, and the
+	// remaining 10 GiB for Trash. Saving 0 turns the shared size off.
+	CacheTotalGiBDefault       = 20.0
+	CacheRestoreSizeGiBDefault = 5.0
 
 	TrashRetentionDaysDefault = 30
 	TrashMaxSizeGiBDefault    = 20
@@ -1751,22 +1758,37 @@ func (i *Config) GetTrashMaxSizeGiB() int {
 	return TrashMaxSizeGiBDefault
 }
 
-// GetCacheTotalGiB is the unified cache size; 0 means not in use.
+// GetCacheTotalGiB is the unified cache size; 0 means not in use. Until
+// the owner saves a size, CacheTotalGiBDefault applies.
 func (i *Config) GetCacheTotalGiB() float64 {
+	if !i.cacheBudgetConfigured() {
+		return CacheTotalGiBDefault
+	}
 	if v := i.getFloat64(CacheTotalGiB); v > 0 {
 		return v
 	}
 	return 0
 }
 
+func (i *Config) cacheBudgetConfigured() bool {
+	i.RLock()
+	defer i.RUnlock()
+	return i.forKey(CacheTotalGiB).Exists(CacheTotalGiB)
+}
+
 // GetCacheSizeGiB returns a cache's own size, or false when it shares the
-// rest of the total.
+// rest of the total. With the default budget (never saved), each restore
+// cache defaults to CacheRestoreSizeGiBDefault and Trash shares the rest.
 func (i *Config) GetCacheSizeGiB(name string) (float64, bool) {
+	configured := i.cacheBudgetConfigured()
 	i.RLock()
 	defer i.RUnlock()
 	key := CacheSizeGiBPrefix + name
 	v := i.forKey(key)
 	if !v.Exists(key) {
+		if !configured && (name == cachebudget.ConversionRestore || name == cachebudget.UpscaleRestore) {
+			return CacheRestoreSizeGiBDefault, true
+		}
 		return 0, false
 	}
 	return v.Float64(key), true

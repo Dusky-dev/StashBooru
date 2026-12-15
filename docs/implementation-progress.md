@@ -1,3 +1,21 @@
+## StashBooru 1.53.0: default cache budget, EVA02 delete and dedupe — 2026-12-15
+
+- Baseline: develop 60c9a78 (1.50.6). Storage report items 5 and 6.
+- Config: `cache_total_gib` unset → 20 GiB; while unset, conversion and
+  upscale restore sizes default to 5 GiB (Trash on Automatic = 10 GiB).
+  Explicit 0 keeps the budget off. Own restore limit default 20 → 5 GiB.
+  trash_scene_integration_test now turns the budget off before testing the
+  trash's own limit.
+- EVA02: worker `delete` op (refuses custom model paths), removes model,
+  legacy-name and subfolder copies and tags_info in both cache folders;
+  `remove_duplicate_models` after download and on session load deletes
+  same-size copies other than the one in use. Go `Client.Delete`, POST
+  `/image/visual-similarity/delete` job, button in EVA02 model details.
+- No feature on/off switch exists for EVA02/Camie/PixAI, so "offer delete
+  when turned off" is covered by the delete buttons (Camie/PixAI had them).
+- Checks: manager cache budget tests, internal/manager suite,
+  scripts/tests/test_visual_embedding_model_files.py (added to build.yml).
+
 ## StashBooru 1.52.0: smaller tag lists, capped logs/backups/WAL, previews not upscaled — 2026-12-15
 
 - Baseline: develop 60c9a78 (1.50.6). Storage report items 8, 9 and 16

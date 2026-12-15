@@ -104,6 +104,19 @@ func (c *Client) Status(ctx context.Context) (ModelStatus, error) {
 	return statusFromResponse(res), nil
 }
 
+// Delete removes the downloaded model and tag files, including copies in
+// the legacy cache folder. Only called from an explicit user action.
+func (c *Client) Delete(ctx context.Context) (ModelStatus, error) {
+	res, err := c.call(ctx, "delete", "")
+	if err != nil {
+		return ModelStatus{}, err
+	}
+	if err := validateWorker(res); err != nil {
+		return ModelStatus{}, err
+	}
+	return statusFromResponse(res), nil
+}
+
 // Download explicitly downloads the pinned default embedding model. Nothing in
 // the worker or client calls this implicitly; callers must opt in deliberately.
 func (c *Client) Download(ctx context.Context) (ModelStatus, error) {
