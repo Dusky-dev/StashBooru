@@ -37,6 +37,7 @@ func TestMediaUploadPublicIPBlocksLocalAndReserved(t *testing.T) {
 		"127.0.0.1", "10.3.4.5", "192.168.0.1", "169.254.169.254",
 		"100.64.22.10", "198.18.0.1", "0.0.0.0", "::1",
 		"fd12::1234", "fe80::1", "::ffff:127.0.0.1", "2001:db8::1",
+		"64:ff9b::a9fe:a9fe", "64:ff9b:1::a00:1", "2002:a9fe:a9fe::1", "203.0.113.7",
 	} {
 		if mediaUploadPublicIP(netip.MustParseAddr(ip)) {
 			t.Errorf("nonpublic IP accepted: %s", ip)
