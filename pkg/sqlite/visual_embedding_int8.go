@@ -116,36 +116,10 @@ func RebuildVisualEmbeddingTable(ctx context.Context, db VisualEmbeddingDB, tabl
 
 	// Read everything first: writing while a vec0 cursor is open on the same
 	// connection is not something to rely on. int8 rows are 1 KB each.
-	type row struct {
-		id   int64
-		blob []byte
-	}
-	var rows []row
-	cursor, err := db.QueryxContext(ctx, fmt.Sprintf("SELECT rowid, embedding FROM %s", table))
+	rows, err := readInt8EmbeddingRows(ctx, db, table)
 	if err != nil {
 		return 0, err
 	}
-	for cursor.Next() {
-		var id int64
-		var blob []byte
-		if err := cursor.Scan(&id, &blob); err != nil {
-			cursor.Close()
-			return 0, err
-		}
-		converted, err := toInt8Blob(blob)
-		if err != nil {
-			// A broken vector would only fail every search; drop it so the
-			// item is embedded again by the next index run.
-			logger.Warnf("dropping %s row %d: %v", table, id, err)
-			continue
-		}
-		rows = append(rows, row{id: id, blob: converted})
-	}
-	if err := cursor.Err(); err != nil {
-		cursor.Close()
-		return 0, err
-	}
-	cursor.Close()
 
 	for _, r := range rows {
 		if _, err := db.ExecContext(ctx, "INSERT INTO temp.visual_embedding_rebuild(id, embedding) VALUES (?, ?)", r.id, r.blob); err != nil {
@@ -162,6 +136,36 @@ func RebuildVisualEmbeddingTable(ctx context.Context, db VisualEmbeddingDB, tabl
 		return 0, err
 	}
 	return len(rows), nil
+}
+
+type int8EmbeddingRow struct {
+	id   int64
+	blob []byte
+}
+
+func readInt8EmbeddingRows(ctx context.Context, db VisualEmbeddingDB, table string) ([]int8EmbeddingRow, error) {
+	cursor, err := db.QueryxContext(ctx, fmt.Sprintf("SELECT rowid, embedding FROM %s", table))
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close()
+	var rows []int8EmbeddingRow
+	for cursor.Next() {
+		var id int64
+		var blob []byte
+		if err := cursor.Scan(&id, &blob); err != nil {
+			return nil, err
+		}
+		converted, err := toInt8Blob(blob)
+		if err != nil {
+			// A broken vector would only fail every search; drop it so the
+			// item is embedded again by the next index run.
+			logger.Warnf("dropping %s row %d: %v", table, id, err)
+			continue
+		}
+		rows = append(rows, int8EmbeddingRow{id: id, blob: converted})
+	}
+	return rows, cursor.Err()
 }
 
 func isVisualEmbeddingTable(table string) bool {
