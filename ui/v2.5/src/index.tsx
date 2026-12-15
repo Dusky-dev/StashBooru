@@ -1,3 +1,4 @@
+import "./core/safeStorage";
 import { ApolloProvider } from "@apollo/client";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
