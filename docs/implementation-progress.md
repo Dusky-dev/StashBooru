@@ -1,6 +1,6 @@
 ## StashBooru 1.55.2: long download names, very large image conversion — 2026-12-16
 
-- Baseline: develop 1d632da (1.53.0); 1.55.0 and 1.55.1 are in open PRs.
+- Baseline: develop f8c1716 (1.55.1).
 - `pkg/booru/filename.go`: a rendered component over 200 bytes is shortened
   instead of erroring. Longest non-fixed token shrinks first (tag lists drop
   tags from the end + `<sep>more`; text cut at a rune boundary, not inside
@@ -18,6 +18,21 @@
   paths. `animation_metadata()` converts to RGBA only for modes that can be
   transparent. Tests: `PixelLimitTests` (header-only PNGs, no big buffers).
 
+## StashBooru 1.55.1: GIFs sort by real resolution — 2026-12-16
+
+- Cause: pkg/file/image/scan.go stores GIF/APNG (any codec other than
+  png/mjpeg/webp/bmp/jpegxl) as a VideoFile, so the image has a video_files
+  row and no image_files row. Resolution sort read only image_files → NULL →
+  first ASC.
+- pkg/sqlite: `imageWidthColumn`/`imageHeightColumn` =
+  COALESCE(NULLIF(image_files.x,0), NULLIF(image_video_files.x,0)); used by
+  the image resolution sort (unknown sizes last in both directions), image
+  resolution/orientation filters (`addImageDimensionsTables`, file tables
+  left joined), megapixels stat, gallery average-resolution filter.
+  Megapixel aggregate divides by 1000000.0 (was integer division).
+- resolver_query_find_image: id-list megapixels counts any VisualFile.
+- Not changed: multi-file images still sort by any of their files (upstream).
+- Checks: TestImageQueryVideoBackedResolution, full pkg/sqlite suite.
 ## StashBooru 1.55.0: int8 embeddings, re-embed leak fix — 2026-12-15
 
 - Baseline: develop 958620c (1.50.7). Storage report item 10 (item 12, fp16
