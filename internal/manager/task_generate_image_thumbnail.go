@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 
+	"github.com/stashapp/stash/internal/manager/config"
 	"github.com/stashapp/stash/pkg/fsutil"
 	"github.com/stashapp/stash/pkg/image"
 	"github.com/stashapp/stash/pkg/logger"
@@ -96,6 +97,15 @@ func (t *GenerateImageThumbnailTask) Start(ctx context.Context) {
 		}
 	default:
 		data, err = encoder.GetThumbnail(f, width)
+		if err != nil && !animated && format == config.DefaultImageThumbnailFormat && !mgr.Config.IsExperimentalImageThumbnailEnabled() && !errors.Is(err, image.ErrNotSupportedForThumbnail) {
+			// The default WebP falls back to JPEG when this FFmpeg/libvips
+			// cannot write it; a format the user selected fails loudly.
+			logger.Warnf("[generator] WebP thumbnail failed for %s, using JPEG: %v", path, err)
+			format, quality = "jpg", 70
+			thumbPath = mgr.Paths.Generated.GetThumbnailPathForEncoding(t.Image.Checksum, width, format, quality)
+			encoder.ThumbnailFormat, encoder.ThumbnailQuality = format, quality
+			data, err = encoder.GetThumbnail(f, width)
+		}
 	}
 	if err != nil {
 		// Unsupported animated images are expected; selected JXL encoder errors
@@ -128,24 +138,17 @@ func (t *GenerateImageThumbnailTask) required() bool {
 	if animated && !mgr.Config.IsExperimentalAnimatedThumbnailEnabled() {
 		return false
 	}
-	vf, ok := f.(models.VisualFile)
-	if !ok {
+	if _, ok := f.(models.VisualFile); !ok {
 		return false
 	}
 
-	// Native mode keeps Stash's no-reencode behavior for small images.
-	// Explicit experimental codecs rebuild every eligible source regardless
-	// of size so the user-selected cache is actually populated.
-	if vf.GetHeight() <= models.DefaultGthumbWidth && vf.GetWidth() <= models.DefaultGthumbWidth {
-		// Native mode does not need resized thumbnails for small sources,
-		// while an explicitly enabled codec still rebuilds them.
-		if animated && !mgr.Config.IsExperimentalAnimatedThumbnailEnabled() {
-			return false
-		}
-		if !animated && !mgr.Config.IsExperimentalImageThumbnailEnabled() {
-			return false
-		}
+	// A small static original is served as its own thumbnail (see
+	// serveThumbnail), so writing a copy would only waste disk.
+	if !animated && image.ReuseOriginalAsThumbnail(f, mgr.Config.GetThumbnailReuseOriginalMax()) {
+		return false
 	}
+	// Other small sources (heavy PNGs, BMP, JXL, video-backed images) get a
+	// thumbnail like any other image, matching what serveThumbnail writes.
 
 	if t.Overwrite {
 		return true

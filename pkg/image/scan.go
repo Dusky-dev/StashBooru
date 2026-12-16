@@ -171,7 +171,9 @@ func (h *ScanHandler) Handle(ctx context.Context, f models.File, oldFile models.
 
 		if oldHash != "" && newHash != "" && oldHash != newHash {
 			// remove cache dir of gallery
-			_ = os.Remove(h.Paths.Generated.GetThumbnailPath(oldHash, models.DefaultGthumbWidth))
+			for _, thumbPath := range h.Paths.Generated.GetNativeImageThumbnailPaths(oldHash, models.DefaultGthumbWidth) {
+				_ = os.Remove(thumbPath)
+			}
 		}
 	}
 

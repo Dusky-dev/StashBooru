@@ -14,7 +14,8 @@ import (
 )
 
 var thumbnailCacheName = regexp.MustCompile(`^[a-fA-F0-9]{32}_[0-9]+(?:(?:_exp)?_q[0-9]+|_exp_aq[0-9]+_m[0-9]+_b[0-9]+)?\.(?:jpg|webp|jxl|avif|webm|mp4)$`)
-var legacyImageCacheName = regexp.MustCompile(`^[a-fA-F0-9]{32}_[0-9]+\.jpg$`)
+var legacyImageCacheName = regexp.MustCompile(`^[a-fA-F0-9]{32}_[0-9]+(?:_q70\.webp|\.jpg)$`)
+var legacyJPEGImageCacheName = regexp.MustCompile(`^[a-fA-F0-9]{32}_[0-9]+\.jpg$`)
 var legacyClipCacheName = regexp.MustCompile(`^[a-fA-F0-9]{32}_[0-9]+\.webm$`)
 var animationCacheName = regexp.MustCompile(`^[a-fA-F0-9]{32}_[0-9]+_anim_q[0-9]+\.webp$`)
 
@@ -154,4 +155,55 @@ func (s *Manager) RebuildExperimentalThumbnailCache(ctx context.Context, progres
 		input:             input,
 		ThumbnailCategory: category,
 	}).Execute(ctx, progress)
+}
+
+// webpDefaultMarker records that the one-time removal of pre-1.54.0 JPEG
+// thumbnails finished, so it never runs again.
+const webpDefaultMarker = ".stashbooru-webp-thumbnails"
+
+// RemoveLegacyJPEGThumbnails deletes the native JPEG thumbnails written before
+// WebP became the default. Thumbnails are regenerated as WebP on demand (or by
+// Generate), and small originals no longer need one at all. Experimental and
+// animated caches are left alone.
+func RemoveLegacyJPEGThumbnails(ctx context.Context, root string) (int, error) {
+	return removeMatchingThumbnailCache(ctx, root, "image", func(name, _ string) bool {
+		return legacyJPEGImageCacheName.MatchString(name)
+	})
+}
+
+// queueLegacyJPEGThumbnailCleanup runs RemoveLegacyJPEGThumbnails once per
+// generated folder, as a job so a large cache does not delay startup.
+func (s *Manager) queueLegacyJPEGThumbnailCleanup(ctx context.Context) {
+	if s.Config.GetGeneratedPath() == "" || s.Paths == nil || s.Paths.Generated == nil {
+		return
+	}
+	root := s.Paths.Generated.Thumbnails
+	marker := filepath.Join(root, webpDefaultMarker)
+	if _, err := os.Stat(marker); err == nil {
+		return
+	}
+	if _, err := os.Lstat(root); os.IsNotExist(err) {
+		// Nothing to clean: a new library starts with WebP thumbnails.
+		if err := os.MkdirAll(root, 0755); err == nil {
+			_ = os.WriteFile(marker, []byte("1\n"), 0644)
+		}
+		return
+	}
+	s.JobManager.Add(ctx, "Removing old JPEG thumbnails", job.MakeJobExec(func(ctx context.Context, progress *job.Progress) error {
+		progress.SetTotal(1)
+		var removed int
+		var err error
+		progress.ExecuteTask("Removing old JPEG thumbnails", func() {
+			removed, err = RemoveLegacyJPEGThumbnails(ctx, root)
+		})
+		if err != nil {
+			logger.Errorf("Removing old JPEG thumbnails: %v (removed %d, will retry on next start)", err, removed)
+			return err
+		}
+		logger.Infof("Removed %d old JPEG thumbnails; thumbnails are now WebP and small originals are shown directly", removed)
+		if err := os.WriteFile(marker, []byte("1\n"), 0644); err != nil {
+			logger.Warnf("could not record thumbnail cleanup: %v", err)
+		}
+		return nil
+	}))
 }

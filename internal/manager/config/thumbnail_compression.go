@@ -39,9 +39,19 @@ func (i *Config) GetAnimatedThumbnailQuality() int {
 	return experimentalQuality(i.GetUIConfiguration(), "thumbnailAnimatedQuality", 70)
 }
 
+// DefaultImageThumbnailFormat is used unless the experimental thumbnail
+// switch is on and selects another format. WebP thumbnails are about a third
+// smaller than JPEG at the same quality and every supported browser shows them.
+const DefaultImageThumbnailFormat = "webp"
+
+// DefaultThumbnailReuseOriginalMax is the largest original, in pixels on its
+// longest side, that is served as its own thumbnail instead of being copied
+// into the thumbnail cache.
+const DefaultThumbnailReuseOriginalMax = 640
+
 func (i *Config) GetImageThumbnailFormat() string {
 	if !i.IsExperimentalImageThumbnailEnabled() {
-		return "jpg"
+		return DefaultImageThumbnailFormat
 	}
 
 	value, _ := i.GetUIConfiguration()["thumbnailImageFormat"].(string)
@@ -49,8 +59,25 @@ func (i *Config) GetImageThumbnailFormat() string {
 	case "jpg", "webp", "jxl", "avif":
 		return value
 	default:
-		return "jpg"
+		return DefaultImageThumbnailFormat
 	}
+}
+
+// GetThumbnailReuseOriginalMax returns the largest original (longest side, in
+// pixels) that is shown as its own thumbnail. 0 means thumbnails are always
+// generated. Only the experimental thumbnail switch can change the default.
+func (i *Config) GetThumbnailReuseOriginalMax() int {
+	if !i.IsExperimentalImageThumbnailEnabled() {
+		return DefaultThumbnailReuseOriginalMax
+	}
+	value := experimentalInt(i.GetUIConfiguration(), "thumbnailImageReuseMax", DefaultThumbnailReuseOriginalMax)
+	if value == 0 {
+		return 0
+	}
+	if value < 160 || value > 1280 || value%80 != 0 {
+		return DefaultThumbnailReuseOriginalMax
+	}
+	return value
 }
 
 func (i *Config) GetImageThumbnailQuality() int {
