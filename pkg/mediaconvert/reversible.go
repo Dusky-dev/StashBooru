@@ -63,6 +63,11 @@ func (s Store) ToggleRestore(ctx context.Context, id string) error {
 	afterHash := after.Base().Fingerprints.GetString("md5")
 
 	if r.Status == "complete" {
+		if r.Cached && r.ReconstructJPEG && current.Base().Path == after.Base().Path {
+			if err := s.materializeOriginal(ctx, r); err != nil {
+				return err
+			}
+		}
 		if !r.Cached || !matches(s.backup(id), beforeHash) {
 			return fmt.Errorf("original is no longer in the restore cache")
 		}
@@ -155,6 +160,9 @@ func (s Store) ToggleRestore(ctx context.Context, id string) error {
 	if err := s.save(r); err != nil {
 		return err
 	}
+	if err := s.dropRebuildableOriginal(r); err != nil {
+		return err
+	}
 	return s.TrimVersions()
 }
 
@@ -171,7 +179,7 @@ func (s Store) TrimVersions() error {
 	}
 	var used int64
 	for _, r := range records {
-		if r.Cached && r.Before.File() != nil && matches(s.backup(r.ID), r.Before.File().Base().Fingerprints.GetString("md5")) {
+		if r.Cached && r.Before.File() != nil && !r.reconstructOnly() && matches(s.backup(r.ID), r.Before.File().Base().Fingerprints.GetString("md5")) {
 			used += r.Before.File().Base().Size
 		}
 		if s.ConvertedCached(r) {
@@ -183,7 +191,7 @@ func (s Store) TrimVersions() error {
 	}
 	for _, r := range records {
 		changed := false
-		if used > config.CacheLimitBytes && r.Cached && r.Before.File() != nil {
+		if used > config.CacheLimitBytes && r.Cached && r.Before.File() != nil && !r.reconstructOnly() {
 			valid := matches(s.backup(r.ID), r.Before.File().Base().Fingerprints.GetString("md5"))
 			if err := os.Remove(s.backup(r.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err

@@ -1,3 +1,18 @@
+## StashBooru 1.60.0: rebuild lossless JPEG originals from JXL — 2026-12-16
+
+- Baseline: develop 548c5e3 (1.55.0); version after the queued 1.55.1 to
+  1.59.0 PRs. Storage report item 17.
+- pkg/mediaconvert/reconstruct.go: after encoding a JPEG source to .jxl,
+  djxl rebuilds the staged output; an MD5 match sets
+  Record.ReconstructJPEG. Activation still copies and verifies the original
+  (crash recovery unchanged), then removes it once the record is complete.
+  ToggleRestore rebuilds it into the cache (temp file, MD5 check, rename)
+  before the usual restore; re-applying drops it again. Trim/TrimVersions/
+  Summarize skip these records (no bytes, never evicted).
+- Checks: reconstruct_test.go (fake djxl round trip, mismatch keeps copy,
+  missing djxl fails without changes, PNG never tried, real cjxl/djxl when
+  installed).
+
 ## StashBooru 1.55.0: int8 embeddings, re-embed leak fix — 2026-12-15
 
 - Baseline: develop 958620c (1.50.7). Storage report item 10 (item 12, fp16

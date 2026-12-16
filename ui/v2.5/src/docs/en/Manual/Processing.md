@@ -28,7 +28,7 @@ Optional GPU runtimes, models and encoders are installed separately on the machi
 
 ## Media converter
 
-Conversion rules configure new jobs. Run **Estimate savings** to measure a sample, or convert selected media; the original is kept in the restore cache. Original-file restore history is accessible from the converter.
+Conversion rules configure new jobs. Run **Estimate savings** to measure a sample, or convert selected media; the original is kept in the restore cache. Lossless JPEG to JPEG XL conversions are the exception: the JXL file holds the original JPEG, so no copy is kept and restoring rebuilds it byte for byte with `djxl` (part of the JPEG XL tools, included in the Docker image). A conversion only skips the copy after `djxl` rebuilt a matching file, and restoring checks the checksum again. Original-file restore history is accessible from the converter.
 
 **Format rules:** Each input format has an output, quality, effort, optional decode speed and codec-specific options. The **Enabled** checkbox determines whether that saved rule can be selected automatically.
 

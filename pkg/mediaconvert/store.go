@@ -103,19 +103,22 @@ func (s Snapshot) File() models.File {
 }
 
 type Record struct {
-	ID        string             `json:"id"`
-	Batch     string             `json:"batch"`
-	CreatedAt time.Time          `json:"createdAt"`
-	Status    string             `json:"status"`
-	Error     string             `json:"error,omitempty"`
-	Before    Snapshot           `json:"before"`
-	After     Snapshot           `json:"after"`
-	Options   Options            `json:"options"`
-	Backend   string             `json:"backend"`
-	Result    Result             `json:"result"`
-	Cached    bool               `json:"cached"`
-	Staging   string             `json:"staging,omitempty"`
-	Savings   *SavingsThresholds `json:"savings,omitempty"`
+	ID        string    `json:"id"`
+	Batch     string    `json:"batch"`
+	CreatedAt time.Time `json:"createdAt"`
+	Status    string    `json:"status"`
+	Error     string    `json:"error,omitempty"`
+	Before    Snapshot  `json:"before"`
+	After     Snapshot  `json:"after"`
+	Options   Options   `json:"options"`
+	Backend   string    `json:"backend"`
+	Result    Result    `json:"result"`
+	Cached    bool      `json:"cached"`
+	// ReconstructJPEG marks a lossless JPEG to JPEG XL conversion whose
+	// original is rebuilt from the JXL file instead of kept in the cache.
+	ReconstructJPEG bool               `json:"reconstructJpeg,omitempty"`
+	Staging         string             `json:"staging,omitempty"`
+	Savings         *SavingsThresholds `json:"savings,omitempty"`
 }
 
 type Config struct {
@@ -156,7 +159,7 @@ func Summarize(records []*Record) Stats {
 		if r.Status == "failed" {
 			ret.Failed++
 		}
-		if r.Cached && r.Before.File() != nil {
+		if r.Cached && r.Before.File() != nil && !r.reconstructOnly() {
 			ret.CacheBytes += r.Before.File().Base().Size
 		}
 		if r.Status != "complete" {
@@ -682,6 +685,7 @@ func (s Store) convert(ctx context.Context, fileID models.FileID, batch string, 
 	if err != nil {
 		return r, err
 	}
+	r.ReconstructJPEG = canReconstructOriginal(ctx, before, staged, stageDir, checksum)
 	return s.activate(ctx, r, before, staged, outputHash, stat)
 }
 
@@ -748,6 +752,9 @@ func (s Store) activate(ctx context.Context, r *Record, before models.File, stag
 	r.Status = "complete"
 	appendRecordWarning(r, warning)
 	if err := s.save(r); err != nil {
+		return r, err
+	}
+	if err := s.dropRebuildableOriginal(r); err != nil {
 		return r, err
 	}
 	return r, s.Trim()
@@ -858,6 +865,13 @@ func (s Store) Trim() error {
 	}
 	used := Summarize(records).CacheBytes
 	for _, r := range records {
+		if r.Cached && r.reconstructOnly() {
+			// Nothing to evict; clear a copy left by an interrupted restore.
+			if err := s.dropRebuildableOriginal(r); err != nil {
+				return err
+			}
+			continue
+		}
 		if !r.Cached || (r.Status != "complete" && r.Status != "restored" && r.Status != "failed") {
 			continue
 		}
