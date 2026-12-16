@@ -1,3 +1,22 @@
+## StashBooru 1.55.0: int8 embeddings, re-embed leak fix — 2026-12-15
+
+- Baseline: develop 958620c (1.50.7). Storage report item 10 (item 12, fp16
+  models, is a separate PR).
+- Schema 109 (comment-only SQL + post109): image/scene_embedding_vectors
+  rebuilt as vec0 INT8[1024] cosine. Per-vector scale (max |x| -> 127),
+  so cosine is unaffected by the scale. `RebuildVisualEmbeddingTable`
+  copies rows to a temp table, drops and recreates the vec0 table.
+- sqlite-vec 0.1.6: deleted rows' slots are never reused (re-embed doubled
+  the table), and UPDATE of an int8 vector fails ("expected int8, float32
+  provided"). So upsert stays DELETE+INSERT and `CompactVisualEmbeddings`
+  rebuilds a table after an index run when dead slots exceed 2048 and a
+  quarter of the allocated slots (from `<table>_chunks.size`).
+- Queries pass `vec_int8(?)` for MATCH and vec_distance_cosine;
+  ImageEmbeddingVectors decodes int8 or float32.
+- Checks: synthetic clustered set, top-10 overlap float32 vs int8 0.9987;
+  compaction 5120 -> 2048 slots; real server migrated a 108 DB (3 float
+  rows -> int8). Downgrade-and-migrate api tests now also run 109.
+
 ## StashBooru 1.54.0: small originals as thumbnails, WebP default — 2026-12-15
 
 - Baseline: develop 60c9a78 (1.50.6). Storage report items 7 and 11.

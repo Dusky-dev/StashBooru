@@ -2,9 +2,7 @@ package sqlite
 
 import (
 	"context"
-	"encoding/binary"
 	"fmt"
-	"math"
 )
 
 // ImageEmbeddingVector is an existing Image's stored EVA02 vector.
@@ -36,15 +34,9 @@ ORDER BY v.rowid`
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if len(row.Embedding) != 4*VisualEmbeddingDimensions {
-			return nil, fmt.Errorf("image %d embedding has %d bytes, expected %d", row.ID, len(row.Embedding), 4*VisualEmbeddingDimensions)
-		}
-		values := make([]float32, VisualEmbeddingDimensions)
-		for i := range values {
-			values[i] = math.Float32frombits(binary.LittleEndian.Uint32(row.Embedding[4*i:]))
-			if math.IsNaN(float64(values[i])) || math.IsInf(float64(values[i]), 0) {
-				return nil, fmt.Errorf("image %d embedding contains a non-finite value", row.ID)
-			}
+		values, err := decodeVisualEmbedding(row.Embedding)
+		if err != nil {
+			return nil, fmt.Errorf("image %d: %w", row.ID, err)
 		}
 		vectors = append(vectors, ImageEmbeddingVector{ID: row.ID, Values: values})
 	}

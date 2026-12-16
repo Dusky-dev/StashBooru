@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 )
 
 const (
@@ -59,14 +57,6 @@ func normalizeVisualEmbedding(embedding []float32) ([]float32, error) {
 	return normalized, nil
 }
 
-func serializeVisualEmbedding(embedding []float32) ([]byte, error) {
-	normalized, err := normalizeVisualEmbedding(embedding)
-	if err != nil {
-		return nil, err
-	}
-	return sqlite_vec.SerializeFloat32(normalized)
-}
-
 func (s *VisualEmbeddingStore) UpsertImage(ctx context.Context, imageID int, embedding []float32, sourceKey string) error {
 	return s.upsert(ctx, visualEmbeddingEntityImage, "image_embedding_vectors", imageID, embedding, sourceKey)
 }
@@ -80,15 +70,18 @@ func (s *VisualEmbeddingStore) upsert(ctx context.Context, entityType, vectorTab
 		return fmt.Errorf("invalid %s id %d", entityType, entityID)
 	}
 
-	serialized, err := serializeVisualEmbedding(embedding)
+	serialized, err := serializeVisualEmbeddingInt8(embedding)
 	if err != nil {
 		return fmt.Errorf("serializing %s %d visual embedding: %w", entityType, entityID, err)
 	}
 
+	// sqlite-vec 0.1.6 cannot UPDATE an int8 vector, and the slot of a
+	// deleted row is not reused; CompactVisualEmbeddings gives the space back
+	// after an index run.
 	if _, err := dbWrapper.Exec(ctx, fmt.Sprintf("DELETE FROM %s WHERE rowid = ?", vectorTable), entityID); err != nil {
 		return fmt.Errorf("deleting previous %s %d visual embedding: %w", entityType, entityID, err)
 	}
-	if _, err := dbWrapper.Exec(ctx, fmt.Sprintf("INSERT INTO %s(rowid, embedding) VALUES (?, ?)", vectorTable), entityID, serialized); err != nil {
+	if _, err := dbWrapper.Exec(ctx, fmt.Sprintf("INSERT INTO %s(rowid, embedding) VALUES (?, vec_int8(?))", vectorTable), entityID, serialized); err != nil {
 		return fmt.Errorf("inserting %s %d visual embedding: %w", entityType, entityID, err)
 	}
 
@@ -168,7 +161,7 @@ func (s *VisualEmbeddingStore) findSimilar(ctx context.Context, vectorTable stri
 	if limit+1 <= sqliteVecKNNMaxK {
 		query := fmt.Sprintf(`SELECT rowid AS id, distance
 FROM %s
-WHERE embedding MATCH ? AND k = ?
+WHERE embedding MATCH vec_int8(?) AND k = ?
 ORDER BY distance`, vectorTable)
 
 		var candidates []VisualSimilarityMatch
@@ -192,7 +185,7 @@ ORDER BY distance`, vectorTable)
 	// sqlite-vec rejects k values above 4096. For large libraries we still
 	// need the complete ordering so filters and pagination remain correct;
 	// use its scalar cosine-distance function for an exact brute-force scan.
-	query := fmt.Sprintf(`SELECT rowid AS id, vec_distance_cosine(embedding, ?) AS distance
+	query := fmt.Sprintf(`SELECT rowid AS id, vec_distance_cosine(embedding, vec_int8(?)) AS distance
 FROM %s
 WHERE rowid != ?
 ORDER BY distance
