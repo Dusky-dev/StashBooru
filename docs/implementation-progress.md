@@ -2,9 +2,9 @@
 
 - Baseline: develop 548c5e3 (1.55.0); version after the queued 1.55.1,
   1.55.2, 1.56.0 and 1.57.0 PRs. Storage report item 14.
-- pkg/scraper/browser_transport.go: utls HelloChrome_133 handshake, ALPN
-  picks x/net/http2 or HTTP/1.1 per host (first connection handed to the
-  chosen transport), HTTP/HTTPS CONNECT and SOCKS5 proxies, Chrome 133
+- pkg/scraper/browser_transport.go: utls HelloChrome_133 handshake wrapped
+  to expose a crypto/tls ConnectionState, so net/http's own HTTP/2 picks h2
+  by ALPN (Chrome window sizes via http.HTTP2Config), HTTP/HTTPS CONNECT and SOCKS5 proxies, Chrome 133
   headers when absent, gzip/deflate/br/zstd decoding. Cert check off unless
   the scraper certificate setting is on (surf's default).
 - Drops codeberg.org/enetx/{surf,g,http,quic-go,utls}. Stripped linux

@@ -14,13 +14,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 	utls "github.com/refraction-networking/utls"
-	"golang.org/x/net/http2"
 	"golang.org/x/net/proxy"
 )
 
@@ -45,22 +43,15 @@ type browserTransport struct {
 	proxyURL *url.URL
 	insecure bool
 
-	plain  *http.Transport  // http:// requests, through the proxy if any
-	h1     *http.Transport  // https:// hosts that chose HTTP/1.1
-	h2     *http2.Transport // https:// hosts that chose HTTP/2
+	plain  *http.Transport // http:// requests, through the proxy if any
+	tls    *http.Transport // https:// requests over uTLS
 	dialer net.Dialer
-
-	mu      sync.Mutex
-	alpn    map[string]string   // host:port -> negotiated protocol
-	pending map[string]net.Conn // first connection to a host, kept for its transport
 }
 
 func newBrowserTransport(proxyURL string, certCheck bool) (*browserTransport, error) {
 	t := &browserTransport{
 		insecure: !certCheck,
 		dialer:   net.Dialer{Timeout: browserDialTimeout, KeepAlive: 30 * time.Second},
-		alpn:     map[string]string{},
-		pending:  map[string]net.Conn{},
 	}
 
 	if proxyURL != "" {
@@ -88,42 +79,38 @@ func newBrowserTransport(proxyURL string, certCheck bool) (*browserTransport, er
 		t.plain.Proxy = nil
 		t.plain.DialContext = t.dialTCP
 	}
-	t.h1 = &http.Transport{
-		DialTLSContext:      t.dialTLSForTransport,
+	// net/http negotiates HTTP/2 on a custom TLS connection from its
+	// ConnectionState, so one transport serves both protocols.
+	t.tls = &http.Transport{
+		DialTLSContext:      t.dialTLS,
+		ForceAttemptHTTP2:   true,
 		MaxIdleConnsPerHost: maxIdleConnsPerHost,
 		IdleConnTimeout:     90 * time.Second,
 		DisableCompression:  true,
-	}
-	t.h2 = &http2.Transport{
-		DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
-			return t.dialTLSForTransport(ctx, network, addr)
+		HTTP2: &http.HTTP2Config{
+			// Chrome's SETTINGS and connection window.
+			MaxDecoderHeaderTableSize:     65536,
+			MaxReceiveBufferPerStream:     6291456,
+			MaxReceiveBufferPerConnection: 15728640,
 		},
-		DisableCompression:        true,
-		MaxHeaderListSize:         262144,
-		MaxDecoderHeaderTableSize: 65536,
-		IdleConnTimeout:           90 * time.Second,
 	}
 	return t, nil
 }
 
 func (t *browserTransport) CloseIdleConnections() {
 	t.plain.CloseIdleConnections()
-	t.h1.CloseIdleConnections()
-	t.h2.CloseIdleConnections()
-
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	for addr, c := range t.pending {
-		_ = c.Close()
-		delete(t.pending, addr)
-	}
+	t.tls.CloseIdleConnections()
 }
 
 func (t *browserTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	setBrowserHeaders(req)
 
-	resp, err := t.roundTrip(req)
+	rt := t.plain
+	if req.URL.Scheme == "https" {
+		rt = t.tls
+	}
+	resp, err := rt.RoundTrip(req)
 	if err != nil {
 		return nil, err
 	}
@@ -134,52 +121,27 @@ func (t *browserTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	return resp, nil
 }
 
-func (t *browserTransport) roundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Scheme != "https" {
-		return t.plain.RoundTrip(req)
-	}
-
-	addr := hostPort(req.URL)
-	t.mu.Lock()
-	proto, known := t.alpn[addr]
-	t.mu.Unlock()
-
-	if !known {
-		conn, err := t.dialTLS(req.Context(), addr)
-		if err != nil {
-			return nil, err
-		}
-		proto = conn.ConnectionState().NegotiatedProtocol
-
-		t.mu.Lock()
-		t.alpn[addr] = proto
-		if old := t.pending[addr]; old != nil {
-			_ = old.Close()
-		}
-		t.pending[addr] = conn
-		t.mu.Unlock()
-	}
-
-	if proto == http2.NextProtoTLS {
-		return t.h2.RoundTrip(req)
-	}
-	return t.h1.RoundTrip(req)
+// utlsConn reports a uTLS connection's state in crypto/tls terms, which
+// net/http reads to pick HTTP/2.
+type utlsConn struct {
+	*utls.UConn
 }
 
-// dialTLSForTransport hands a transport the connection made while learning a
-// host's protocol, or dials a new one.
-func (t *browserTransport) dialTLSForTransport(ctx context.Context, _ string, addr string) (net.Conn, error) {
-	t.mu.Lock()
-	conn := t.pending[addr]
-	delete(t.pending, addr)
-	t.mu.Unlock()
-	if conn != nil {
-		return conn, nil
+func (c utlsConn) ConnectionState() tls.ConnectionState {
+	s := c.UConn.ConnectionState()
+	return tls.ConnectionState{
+		Version:            s.Version,
+		HandshakeComplete:  s.HandshakeComplete,
+		DidResume:          s.DidResume,
+		CipherSuite:        s.CipherSuite,
+		NegotiatedProtocol: s.NegotiatedProtocol,
+		ServerName:         s.ServerName,
+		PeerCertificates:   s.PeerCertificates,
+		VerifiedChains:     s.VerifiedChains,
 	}
-	return t.dialTLS(ctx, addr)
 }
 
-func (t *browserTransport) dialTLS(ctx context.Context, addr string) (*utls.UConn, error) {
+func (t *browserTransport) dialTLS(ctx context.Context, _ string, addr string) (net.Conn, error) {
 	raw, err := t.dialTCP(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err
@@ -206,7 +168,7 @@ func (t *browserTransport) dialTLS(ctx context.Context, addr string) (*utls.UCon
 		return nil, fmt.Errorf("tls handshake with %s: %w", addr, err)
 	}
 	_ = conn.SetDeadline(time.Time{})
-	return conn, nil
+	return utlsConn{conn}, nil
 }
 
 // dialTCP opens a TCP connection to addr, through the proxy if one is set.
