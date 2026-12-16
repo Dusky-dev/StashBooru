@@ -1,7 +1,6 @@
-## StashBooru 1.63.0: visual embeddings in Scan and Generate — 2026-12-16
+## StashBooru 1.62.0: visual embeddings in Scan and Generate — 2026-12-16
 
-- Baseline: develop f6c07d6 (1.60.0); version after open PR 503 (1.61.0)
-  and the planned half-size models PR (1.62.0).
+- Baseline: develop f6c07d6 (1.60.0); version after open PR 503 (1.61.0).
 - Options: ScanMetadataOptions.scanGenerateImageVisualEmbeddings,
   ScanFileInput.generateImageVisualEmbeddings,
   GenerateMetadataInput.imageVisualEmbeddings. UI switches sit right after

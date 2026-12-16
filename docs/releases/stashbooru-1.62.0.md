@@ -1,4 +1,4 @@
-# StashBooru 1.63.0
+# StashBooru 1.62.0
 
 Scan and Generate can make visual embeddings for Find similar.
 
