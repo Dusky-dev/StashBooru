@@ -47,7 +47,7 @@ func (tagger *Tagger) CopyrightScenes(
 	copyrightRW models.CopyrightReaderWriter,
 ) error {
 	for _, matcher := range getCopyrightTaggers(copyright, tagger.Cache) {
-		if err := matcher.tagScenes(ctx, paths, sceneReader, func(scene *models.Scene) (bool, error) {
+		if err := matcher.tagScenesUnlockable(ctx, paths, sceneReader, func(scene *models.Scene) (bool, error) {
 			existing, err := copyrightRW.FindBySceneID(ctx, scene.ID)
 			if err != nil {
 				return false, err
