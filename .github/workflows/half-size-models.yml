@@ -1,0 +1,81 @@
+name: Half-size tagger models
+
+# Builds the optional half-size (fp16) EVA02 model and publishes it once as a
+# prerelease asset (never marked latest). The worker downloads it from there
+# and checks its SHA-256. The half-size Camie model comes from Hugging Face.
+on:
+  push:
+    branches:
+      - develop
+    paths:
+      - '.github/workflows/half-size-models.yml'
+      - 'scripts/build_half_size_models.py'
+  pull_request:
+    paths:
+      - '.github/workflows/half-size-models.yml'
+      - 'scripts/build_half_size_models.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TAG: models-half-size-1
+  ASSET: wd-eva02-large-tagger-v3-fp16.onnx
+
+jobs:
+  eva02-fp16:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check for an existing release asset
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+               --jq '.assets[].name' 2>/dev/null | grep -qx "$ASSET"; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v6
+        if: steps.existing.outputs.published != 'true' || github.event_name == 'pull_request'
+        with:
+          python-version: '3.13'
+
+      - name: Build and check the half-size EVA02 model
+        if: steps.existing.outputs.published != 'true' || github.event_name == 'pull_request'
+        run: |
+          # Pinned so the output is byte-identical to HALF_MODEL_SHA256.
+          python -m pip install --no-cache-dir onnx==1.23.2 onnxconverter-common==1.16.0 \
+            protobuf==7.36.1 numpy==2.5.3 ml_dtypes==0.7.0 onnxruntime==1.29.0 pillow
+          python scripts/build_half_size_models.py "$RUNNER_TEMP/models"
+
+      - name: Publish the release asset
+        if: steps.existing.outputs.published != 'true' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          Model files for StashBooru's optional half-size (fp16) tagger models. Not a StashBooru release.
+
+          `wd-eva02-large-tagger-v3-fp16.onnx` is the half-precision version of
+          [deepghs/wd14_tagger_with_embeddings](https://huggingface.co/deepghs/wd14_tagger_with_embeddings)
+          `SmilingWolf/wd-eva02-large-tagger-v3/model.onnx` (revision `02fcdebd8afb52d5697a91efa4ca1c522b632581`),
+          built by `scripts/build_half_size_models.py`. Inputs and outputs stay float32; tag scores and
+          embeddings match the full model (cosine similarity above 0.9999).
+
+          Original model by SmilingWolf, embeddings export by deepghs, both Apache-2.0.
+          NOTES
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --latest=false \
+              --title "Half-size tagger models (not a StashBooru release)" \
+              --notes-file "$RUNNER_TEMP/notes.md"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            "$RUNNER_TEMP/models/$ASSET"
