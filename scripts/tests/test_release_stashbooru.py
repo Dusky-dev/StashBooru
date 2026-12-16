@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "release-stashbooru.sh"
-ASSETS = ["Stash.app.zip", "stash-macos", "stash-win.exe", "stash-linux", "stash-linux-arm64v8", "stash-linux-arm32v7", "stash-linux-arm32v6", "stash-freebsd", "stash-ui.zip", "stash-remote-worker.zip", "stashbooru-app-android-arm64-v8a.apk", "stashbooru-app-android-armeabi-v7a.apk", "stashbooru-app-android-x86_64.apk", "stashbooru-app-linux-x64.tar.gz", "stashbooru-app-windows-x64.zip"]
+ASSETS = ["Stash.app.zip", "stash-macos", "stash-win.exe", "stash-linux", "stash-linux-arm64v8", "stash-linux-arm32v7", "stash-linux-arm32v6", "stash-freebsd", "stash-ui.zip", "stash-remote-worker.zip", "stash-linux.tar.xz", "stash-linux-arm64v8.tar.xz", "stash-linux-arm32v7.tar.xz", "stash-linux-arm32v6.tar.xz", "stash-freebsd.tar.xz", "stash-macos.tar.xz", "stash-win.zip", "stashbooru-app-android-arm64-v8a.apk", "stashbooru-app-android-armeabi-v7a.apk", "stashbooru-app-android-x86_64.apk", "stashbooru-app-linux-x64.tar.gz", "stashbooru-app-windows-x64.zip"]
 
 
 class ReleaseGuards(unittest.TestCase):
@@ -73,6 +73,27 @@ class ReleaseGuards(unittest.TestCase):
         self.assertNotEqual(self.run_release().returncode, 0)
         self.assertEqual(len(self.calls()), 1)
         self.assertEqual(self.calls()[0][:2], ["release", "create"])
+
+
+class ReleaseArchives(unittest.TestCase):
+    def test_archives_keep_name_and_executable_bit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            dist = Path(temp) / "dist"
+            dist.mkdir()
+            for name in ["stash-linux", "stash-linux-arm64v8", "stash-linux-arm32v7", "stash-linux-arm32v6", "stash-freebsd", "stash-macos", "stash-win.exe"]:
+                (dist / name).write_bytes(b"\x7fELF fixture " + name.encode() * 100)
+            script = SCRIPT.parent / "package_release_archives.sh"
+            result = subprocess.run(["bash", str(script), str(dist)], capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            out = Path(temp) / "out"
+            out.mkdir()
+            subprocess.run(["tar", "-xJf", str(dist / "stash-linux.tar.xz"), "-C", str(out)], check=True)
+            self.assertEqual((out / "stash-linux").read_bytes(), (dist / "stash-linux").read_bytes())
+            self.assertTrue(os.access(out / "stash-linux", os.X_OK))
+            listing = subprocess.run(["unzip", "-Z1", str(dist / "stash-win.zip")], capture_output=True, text=True, check=True)
+            self.assertEqual(listing.stdout.split(), ["stash-win.exe"])
+            for name in ["stash-linux-arm64v8", "stash-linux-arm32v7", "stash-linux-arm32v6", "stash-freebsd", "stash-macos"]:
+                self.assertTrue((dist / (name + ".tar.xz")).stat().st_size > 0)
 
 
 if __name__ == "__main__":
