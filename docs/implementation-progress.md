@@ -1,3 +1,19 @@
+## StashBooru 1.57.0: slim and full Docker images — 2026-12-16
+
+- Baseline: develop 548c5e3 (1.55.0); takes its version after the queued
+  1.55.1/1.55.2/1.56.0 PRs. Storage report item 13.
+- Dockerfile: `common` stage (no numpy/onnxruntime), `full` adds them
+  (sympy/mpmath removed in the same layer), `slim` is the last (default)
+  stage. ENV STASHBOORU_IMAGE_VARIANT=slim|full.
+- docker-publish.yml: matrix slim/full, metadata flavor suffix `-full`
+  (onlatest), per-variant gha cache scope. Production compose uses
+  develop-full.
+- pkg/imagevariant: local EVA02/Camie workers refuse to start in slim with
+  a message naming the -full image or a remote worker. PixAI unaffected (own
+  venv). Storage tools need numpy too (documented).
+- Checks: scripts/tests/test_docker_storage_scripts.py (stages),
+  pkg/imagevariant tests, slim/full images built locally.
+
 ## StashBooru 1.55.0: int8 embeddings, re-embed leak fix — 2026-12-15
 
 - Baseline: develop 958620c (1.50.7). Storage report item 10 (item 12, fp16
