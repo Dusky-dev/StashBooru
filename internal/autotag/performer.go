@@ -15,6 +15,7 @@ import (
 type SceneQueryPerformerUpdater interface {
 	models.SceneQueryer
 	models.PerformerIDLoader
+	models.LockedFieldLoader
 	models.SceneUpdater
 }
 
@@ -85,7 +86,7 @@ func (tagger *Tagger) PerformerScenes(ctx context.Context, p *models.Performer, 
 	t := getPerformerTaggers(p, tagger.Cache)
 
 	for _, tt := range t {
-		if err := tt.tagScenes(ctx, paths, rw, func(o *models.Scene) (bool, error) {
+		if err := tt.tagScenes(ctx, paths, rw, models.SceneLockableFieldPerformers, func(o *models.Scene) (bool, error) {
 			if !tt.matchesPath(o.Path) {
 				return false, nil
 			}

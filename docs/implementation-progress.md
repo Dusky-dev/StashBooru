@@ -1,3 +1,16 @@
+## StashBooru 1.61.0: merge upstream Stash develop — 2026-12-16
+
+- Baseline: develop f6c07d6 (1.60.0). Merged upstream stashapp/stash develop
+  1f8b896 with a merge commit (13 commits since 8777c0b).
+- Upstream migration 89_scene_locked_fields renumbered to 110; fork schema
+  version 110. Migration tests that rebuild older schemas drop the table too.
+- scene_locked_fields added to the scene Trash snapshot links.
+- Autotag: tagScenes takes a lockable field; Copyright autotag uses
+  tagScenesUnlockable (no lockable field for Copyrights).
+- UI: codec settings ported into the reorganized System > Video group; lock
+  toggles on Title, URLs, Dates, Galleries, Performers, Groups, Tags, Details.
+  Fork hides Code/Director, and Artists (multi-Studio) has no lock.
+
 ## StashBooru 1.60.0: rebuild lossless JPEG originals from JXL — 2026-12-16
 
 - Baseline: develop 548c5e3 (1.55.0); version after the queued 1.55.1 to

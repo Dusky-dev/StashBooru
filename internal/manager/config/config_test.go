@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/stashapp/stash/pkg/models"
 )
 
 func TestConfig_GetMenuItemsIncludesMediaByDefaultAndPreservesCustomMenus(t *testing.T) {
@@ -213,4 +215,29 @@ func TestCopyrightAutoTagDefaults(t *testing.T) {
 	c.SetInterface(DefaultAutoTagSettings, map[string]interface{}{"performers": []string{"*"}})
 	assert.Empty(t, c.GetDefaultAutoTagSettings().Copyrights, "old defaults do not silently enable Copyrights")
 	assert.Equal(t, []string{"*"}, c.GetDefaultAutoTagSettings().Performers)
+}
+
+func TestConfig_GetGeneratedVideoCodec(t *testing.T) {
+	i := InitializeEmpty()
+
+	assert.Equal(t, models.GeneratedVideoCodecH264, i.GetPreviewCodec(), "unset defaults to H264")
+
+	i.SetString(PreviewCodec, "HEVC")
+	assert.Equal(t, models.GeneratedVideoCodecHevc, i.GetPreviewCodec())
+
+	// a hand-edited config.yml must not leak an unknown codec past the whitelist
+	i.SetString(TranscodeCodec, "vp9")
+	assert.Equal(t, models.GeneratedVideoCodecH264, i.GetTranscodeCodec())
+}
+
+func TestConfig_GetTranscodeSkipCodecs(t *testing.T) {
+	i := InitializeEmpty()
+
+	assert.Equal(t, []string{"h264"}, i.GetTranscodeSkipCodecs())
+
+	i.SetInterface(TranscodeSkipCodecs, []string{" HEVC ", "", "av1"})
+	assert.Equal(t, []string{"hevc", "av1"}, i.GetTranscodeSkipCodecs())
+
+	i.SetInterface(TranscodeSkipCodecs, []string{" "})
+	assert.Equal(t, []string{"h264"}, i.GetTranscodeSkipCodecs())
 }

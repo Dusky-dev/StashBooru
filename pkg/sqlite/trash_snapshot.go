@@ -97,6 +97,7 @@ var sceneTrashKind = trashKind{
 		"scenes_o_dates",
 		"scenes_view_dates",
 		"scene_custom_fields",
+		"scene_locked_fields",
 		"visual_stack_members",
 	},
 	recomputed: []string{"scenes_files", "scene_embedding_vectors", "scene_markers"},

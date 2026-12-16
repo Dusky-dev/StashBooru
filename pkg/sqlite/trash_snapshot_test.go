@@ -185,6 +185,7 @@ func TestSceneTrashSnapshotRoundTrip(t *testing.T) {
 		exec("INSERT INTO scenes_o_dates (scene_id, o_date) VALUES (?, '2024-01-01 10:00:00'), (?, '2024-01-02 10:00:00')", id, id)
 		exec("INSERT INTO scenes_view_dates (scene_id, view_date) VALUES (?, '2024-01-03 10:00:00')", id)
 		exec("INSERT INTO scene_custom_fields (scene_id, field, value) VALUES (?, 'source', 'camera')", id)
+		exec("INSERT INTO scene_locked_fields (scene_id, field) VALUES (?, 'title')", id)
 		cover := &models.Image{Title: "stack cover"}
 		require.NoError(t, db.Image.Create(ctx, &models.CreateImageInput{Image: cover}))
 		exec("INSERT INTO visual_stack_members (stack_id, image_id, position, representative) VALUES (?, ?, 0, 1)", stackID, cover.ID)
