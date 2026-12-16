@@ -1,3 +1,27 @@
+## StashBooru 1.56.0: identity links from downloads — 2026-12-16
+
+- Baseline: develop 59e2b01 (1.54.0).
+- `ensureBooruImportMetadata`: `archiveCreatorArtists` runs first (no network;
+  Pawchive/Kemono only). Display name from the tag label (filled before the
+  import txn by `withArchiveCreatorNames`, 5 s budget via the client's
+  creator-name cache/profile lookup) or the stored identity label; the
+  `service/id` default label is not a name. Unlinked account (version 1):
+  link to the Artist with that exact name unless it already has another
+  account on the same instance+service, else "Name (service)"; no alias.
+  Linked account whose Artist is still named the creator key: renamed when
+  the name is free.
+- `resolveConnectedTaggingEntities` records `CreatedRecords` (kind, raw name,
+  entity); `linkCreatedImportRecords` observes and links each to the source,
+  only for untouched rows (entity 0, version 1). Identity cache full/invalid
+  skips the link, never the import.
+- Studio/Copyright merge: `mergedNameFromSite` skips the name alias when the
+  merged-away name equals a target/label linked to either record (same
+  normalisation as SplitRecords).
+- UI: IdentitySplitRecords offers both merge directions; when the viewed
+  record is merged away on its own page, history.replace to the kept one.
+- Tests: booru_import_autolink_integration_test.go,
+  pkg/sqlite/merge_site_name_alias_test.go, identities.mjs.
+
 ## StashBooru 1.54.0: small originals as thumbnails, WebP default — 2026-12-15
 
 - Baseline: develop 60c9a78 (1.50.6). Storage report items 7 and 11.
