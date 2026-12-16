@@ -2374,8 +2374,9 @@
     "open_page": "Open all identities",
     "source_details": "Source details",
     "split": {
-      "description": "You also have separate {kind} records named after a site linked here, usually made by downloads before the link existed. Merge one into {name} to move its Images and Videos here, so searching for {name} finds all of them.",
-      "merge": "Merge into {name}…",
+      "description": "You also have separate {kind} records named after a site linked here, usually made by downloads before the link existed. Merge them into one record, whichever one you want to keep, so searching for it finds all of their Images and Videos.",
+      "merge": "Merge {source} into {name}…",
+      "merge_away": "Merge {name} into {destination}…",
       "confirm_title": "Merge {source} into {destination}?",
       "confirm_body": "{destination} is kept. {source} is removed, and its Images, Videos and source connections move to {destination}.",
       "confirm": "Merge",

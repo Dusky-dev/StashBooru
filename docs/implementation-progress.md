@@ -13,6 +13,113 @@
   missing djxl fails without changes, PNG never tried, real cjxl/djxl when
   installed).
 
+
+## StashBooru 1.59.0: compressed release archives — 2026-12-16
+
+- Baseline: develop 548c5e3 (1.55.0); version after the queued 1.55.1,
+  1.55.2, 1.56.0, 1.57.0 and 1.58.0 PRs. Storage report item 15.
+- scripts/package_release_archives.sh: `<bin>.tar.xz` (xz -9, keeps name and
+  exec bit) for linux/arm/freebsd/macos, `stash-win.zip` for Windows. Run in
+  the release job after collecting binaries; uploaded to latest_develop,
+  stable and master releases next to the raw binaries (assets go from 17 to
+  24 on stable releases).
+- internal/api/check_version.go: releaseDownloadURL prefers the archive,
+  then the raw binary, then the release page.
+- Checks: test_release_stashbooru.py (asset list, archive round-trip),
+  TestReleaseDownloadURLPrefersArchive. stripped linux 63.6 MB -> 18.6 MB xz.
+
+
+## StashBooru 1.58.0: replace surf with a uTLS Chrome client — 2026-12-16
+
+- Baseline: develop 548c5e3 (1.55.0); version after the queued 1.55.1,
+  1.55.2, 1.56.0 and 1.57.0 PRs. Storage report item 14.
+- pkg/scraper/browser_transport.go: utls HelloChrome_133 handshake wrapped
+  to expose a crypto/tls ConnectionState, so net/http's own HTTP/2 picks h2
+  by ALPN (Chrome window sizes via http.HTTP2Config), HTTP/HTTPS CONNECT and SOCKS5 proxies, Chrome 133
+  headers when absent, gzip/deflate/br/zstd decoding. Cert check off unless
+  the scraper certificate setting is on (surf's default).
+- Drops codeberg.org/enetx/{surf,g,http,quic-go,utls}. Stripped linux
+  binary 93.9 MB -> 63.6 MB.
+- Checks: browser_transport_test.go (h2/h1, cert check, encodings, CONNECT
+  proxy auth), existing image_test surf session test; live fetch of
+  safebooru through a CONNECT proxy.
+
+
+## StashBooru 1.57.0: slim and full Docker images — 2026-12-16
+
+- Baseline: develop 548c5e3 (1.55.0); takes its version after the queued
+  1.55.1/1.55.2/1.56.0 PRs. Storage report item 13.
+- Dockerfile: `common` stage (no numpy/onnxruntime), `full` adds them
+  (sympy/mpmath removed in the same layer), `slim` is the last (default)
+  stage. ENV STASHBOORU_IMAGE_VARIANT=slim|full.
+- docker-publish.yml: matrix slim/full, metadata flavor suffix `-full`
+  (onlatest), per-variant gha cache scope. Production compose uses
+  develop-full.
+- pkg/imagevariant: local EVA02/Camie workers refuse to start in slim with
+  a message naming the -full image or a remote worker. PixAI unaffected (own
+  venv). Storage tools need numpy too (documented).
+- Checks: scripts/tests/test_docker_storage_scripts.py (stages),
+  pkg/imagevariant tests, slim/full images built locally.
+
+
+## StashBooru 1.56.0: identity links from downloads — 2026-12-16
+
+- Baseline: develop 59e2b01 (1.54.0).
+- `ensureBooruImportMetadata`: `archiveCreatorArtists` runs first (no network;
+  Pawchive/Kemono only). Display name from the tag label (filled before the
+  import txn by `withArchiveCreatorNames`, 5 s budget via the client's
+  creator-name cache/profile lookup) or the stored identity label; the
+  `service/id` default label is not a name. Unlinked account (version 1):
+  link to the Artist with that exact name unless it already has another
+  account on the same instance+service, else "Name (service)"; no alias.
+  Linked account whose Artist is still named the creator key: renamed when
+  the name is free.
+- `resolveConnectedTaggingEntities` records `CreatedRecords` (kind, raw name,
+  entity); `linkCreatedImportRecords` observes and links each to the source,
+  only for untouched rows (entity 0, version 1). Identity cache full/invalid
+  skips the link, never the import.
+- Studio/Copyright merge: `mergedNameFromSite` skips the name alias when the
+  merged-away name equals a target/label linked to either record (same
+  normalisation as SplitRecords).
+- UI: IdentitySplitRecords offers both merge directions; when the viewed
+  record is merged away on its own page, history.replace to the kept one.
+- Tests: booru_import_autolink_integration_test.go,
+  pkg/sqlite/merge_site_name_alias_test.go, identities.mjs.
+## StashBooru 1.55.2: long download names, very large image conversion — 2026-12-16
+
+- Baseline: develop f8c1716 (1.55.1).
+- `pkg/booru/filename.go`: a rendered component over 200 bytes is shortened
+  instead of erroring. Longest non-fixed token shrinks first (tag lists drop
+  tags from the end + `<sep>more`; text cut at a rune boundary, not inside
+  combining marks/ZWJ); then the whole component is cut, keeping `.ext`.
+  Last component targets 190 bytes for the `_N` collision suffix. Fixed
+  tokens: id, asset_id, md5, ext, num, position, width, height, score, date,
+  current_date, authorid. Components ≤ 200 bytes render exactly as before
+  (filename migration compares re-renders), and the algorithm is now part of
+  that contract: golden tests in filename_test.go.
+- `scripts/media_conversion_worker.py`: `open_image()` replaces every
+  `Image.open`, checks width × height against `MAX_IMAGE_PIXELS` (default
+  256 MP, env `STASH_CONVERTER_MAX_IMAGE_PIXELS`, ≤ 0/invalid → default,
+  clamped to 1 GP) with a clear error, and sets Pillow's own guard to the
+  same value. `convert()` also checks the ffprobe size for cjxl/FFmpeg-only
+  paths. `animation_metadata()` converts to RGBA only for modes that can be
+  transparent. Tests: `PixelLimitTests` (header-only PNGs, no big buffers).
+
+## StashBooru 1.55.1: GIFs sort by real resolution — 2026-12-16
+
+- Cause: pkg/file/image/scan.go stores GIF/APNG (any codec other than
+  png/mjpeg/webp/bmp/jpegxl) as a VideoFile, so the image has a video_files
+  row and no image_files row. Resolution sort read only image_files → NULL →
+  first ASC.
+- pkg/sqlite: `imageWidthColumn`/`imageHeightColumn` =
+  COALESCE(NULLIF(image_files.x,0), NULLIF(image_video_files.x,0)); used by
+  the image resolution sort (unknown sizes last in both directions), image
+  resolution/orientation filters (`addImageDimensionsTables`, file tables
+  left joined), megapixels stat, gallery average-resolution filter.
+  Megapixel aggregate divides by 1000000.0 (was integer division).
+- resolver_query_find_image: id-list megapixels counts any VisualFile.
+- Not changed: multi-file images still sort by any of their files (upstream).
+- Checks: TestImageQueryVideoBackedResolution, full pkg/sqlite suite.
 ## StashBooru 1.55.0: int8 embeddings, re-embed leak fix — 2026-12-15
 
 - Baseline: develop 958620c (1.50.7). Storage report item 10 (item 12, fp16

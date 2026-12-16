@@ -379,10 +379,10 @@ try {
       .click();
     const linksDialog = page.getByRole("dialog");
     await linksDialog
-      .getByRole("button", { name: "Merge into Waligner…" })
+      .getByRole("button", { name: "Merge waligner (artist) into Waligner…" })
       .waitFor();
     await linksDialog
-      .getByText("so searching for Waligner finds all of them", {
+      .getByText("whichever one you want to keep", {
         exact: false,
       })
       .waitFor();
@@ -577,10 +577,22 @@ try {
       .getByRole("link", { name: "waligner (artist)", exact: true })
       .waitFor();
     const mergeSplit = split.getByRole("button", {
-      name: "Merge into Waligner…",
+      name: "Merge waligner (artist) into Waligner…",
     });
-    await mergeSplit.click();
+    // Either record can be the one kept.
+    await split
+      .getByRole("button", { name: "Merge Waligner into waligner (artist)…" })
+      .click();
     const confirmMerge = page.getByRole("dialog");
+    await confirmMerge
+      .getByText(
+        "waligner (artist) is kept. Waligner is removed, and its Images, Videos and source connections move to waligner (artist)."
+      )
+      .waitFor();
+    await confirmMerge.getByRole("button", { name: "Cancel" }).click();
+    await confirmMerge.waitFor({ state: "detached" });
+    assert.equal(merges.length, 0, "Cancel does not merge");
+    await mergeSplit.click();
     await confirmMerge
       .getByText(
         "Waligner is kept. waligner (artist) is removed, and its Images, Videos and source connections move to Waligner."

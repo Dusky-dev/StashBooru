@@ -90,6 +90,11 @@ func ensureBooruImportMetadata(ctx context.Context, repository models.Repository
 	if err := connectPlainBooruTags(ctx, repository.ProviderIdentity, source, sourceTags); err != nil {
 		return taggingResolvedEntities{}, err
 	}
+	// Pawchive/Kemono creators get their display name, not creator:service:id.
+	creatorNames, err := archiveCreatorArtists(ctx, repository, source, sourceTags)
+	if err != nil {
+		return taggingResolvedEntities{}, err
+	}
 	ordinary, categorized := splitBooruImportTags(sourceTags)
 	tagIDs, err := ensureBooruImportTagIDs(ctx, repository.Tag, ordinary)
 	if err != nil {
@@ -101,6 +106,10 @@ func ensureBooruImportMetadata(ctx context.Context, repository models.Repository
 		if err != nil {
 			return taggingResolvedEntities{}, err
 		}
+	}
+	// A record this download created is linked to its name on this site.
+	if err := linkCreatedImportRecords(ctx, repository.ProviderIdentity, source, resolved.CreatedRecords, creatorNames); err != nil {
+		return taggingResolvedEntities{}, err
 	}
 	resolved.TagIDs = append(resolved.TagIDs, tagIDs...)
 	return resolved, nil

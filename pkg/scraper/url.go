@@ -15,8 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/enetx/g"
-	"codeberg.org/enetx/surf"
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
@@ -97,7 +95,7 @@ func loadURL(ctx context.Context, loadURL string, client *http.Client, def Defin
 	return charset.NewReader(bodyReader, resp.Header.Get("Content-Type"))
 }
 
-// func urlFromSurf uses enetx/surf with TLS browser emulation to bypass fingerprint-based blocking.
+// func urlFromSurf fetches with a Chrome TLS fingerprint and headers (browserTransport) to bypass fingerprint-based blocking.
 // this is a step down from CDP but faster and more lightweight and can succeed where CDP might fail
 func urlFromSurf(ctx context.Context, loadURL string, driverOptions scraperDriverOptions, def Definition, globalConfig GlobalConfig) (io.Reader, error) {
 	client, jar, err := surfClient(ctx, def, globalConfig)
@@ -204,16 +202,12 @@ func newSurfHTTPClient(def Definition, globalConfig GlobalConfig) (*http.Client,
 		return nil, nil, fmt.Errorf("error creating cookie jar: %w", err)
 	}
 
-	builder := surf.NewClient().Builder().Impersonate().Chrome()
-	if proxyURL := globalConfig.GetProxy(); proxyURL != "" {
-		builder = builder.Proxy(g.String(proxyURL))
-	}
-	// surf skips certificate verification by default
-	if globalConfig.GetScraperCertCheck() {
-		builder = builder.SecureTLS()
+	transport, err := newBrowserTransport(globalConfig.GetProxy(), globalConfig.GetScraperCertCheck())
+	if err != nil {
+		return nil, nil, err
 	}
 
-	client := builder.Build().Unwrap().Std()
+	client := &http.Client{Transport: transport}
 	client.Jar = jar
 	client.Timeout = scrapeGetTimeout
 	client.CheckRedirect = checkRedirect

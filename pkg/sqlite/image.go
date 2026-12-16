@@ -138,9 +138,22 @@ func (r *imageRepositoryType) addFoldersTable(f *filterBuilder, joinType joinTyp
 	f.addJoin(joinType, folderTable, "", "files.parent_folder_id = folders.id")
 }
 
-func (r *imageRepositoryType) addImageFilesTable(f *filterBuilder, joinType joinType) {
+// Images can be backed by an image file or, for animated GIFs and other
+// clips, a video file. These expressions give an image's dimensions from
+// whichever of the two it has; they need addImageDimensionsTables.
+const (
+	imageVideoFilesAlias = "image_video_files"
+	imageWidthColumn     = "COALESCE(NULLIF(image_files.width, 0), NULLIF(" + imageVideoFilesAlias + ".width, 0))"
+	imageHeightColumn    = "COALESCE(NULLIF(image_files.height, 0), NULLIF(" + imageVideoFilesAlias + ".height, 0))"
+)
+
+// addImageDimensionsTables joins both file tables that can hold an image's
+// dimensions. The file tables are always left joined: with an inner join on
+// image_files, video-backed images such as GIFs would be filtered out.
+func (r *imageRepositoryType) addImageDimensionsTables(f *filterBuilder, joinType joinType) {
 	r.addImagesFilesTable(f, joinType)
-	f.addJoin(joinType, imageFileTable, "", "image_files.file_id = images_files.file_id")
+	f.addLeftJoin(imageFileTable, "", "image_files.file_id = images_files.file_id")
+	f.addLeftJoin(videoFileTable, imageVideoFilesAlias, imageVideoFilesAlias+".file_id = images_files.file_id")
 }
 
 var (
@@ -1090,9 +1103,14 @@ func (qb *ImageStore) queryGroupedFields(ctx context.Context, options models.Ima
 				table:    imageFileTable,
 				onClause: "images_files.file_id = image_files.file_id",
 			},
+			join{
+				table:    videoFileTable,
+				as:       imageVideoFilesAlias,
+				onClause: "images_files.file_id = " + imageVideoFilesAlias + ".file_id",
+			},
 		)
-		query.addColumn("COALESCE(image_files.width, 0) * COALESCE(image_files.height, 0) as megapixels")
-		aggregateQuery.addColumn("COALESCE(SUM(temp.megapixels), 0) / 1000000 as megapixels")
+		query.addColumn("COALESCE(" + imageWidthColumn + ", 0) * COALESCE(" + imageHeightColumn + ", 0) as megapixels")
+		aggregateQuery.addColumn("COALESCE(SUM(temp.megapixels), 0) / 1000000.0 as megapixels")
 	}
 
 	if options.TotalSize {
@@ -1268,12 +1286,24 @@ func (qb *ImageStore) setImageSortAndPagination(q *queryBuilder, findFilter *mod
 			sortClause = getSort(sort, direction, "files")
 		case "resolution":
 			addFilesJoin()
-			q.addJoins(join{
-				sort:     true,
-				table:    imageFileTable,
-				onClause: "images_files.file_id = image_files.file_id",
-			})
-			sortClause = " ORDER BY MIN(image_files.width, image_files.height) " + direction
+			q.addJoins(
+				join{
+					sort:     true,
+					table:    imageFileTable,
+					onClause: "images_files.file_id = image_files.file_id",
+				},
+				// Animated GIFs and other clips are stored as video files,
+				// so their dimensions live in video_files, not image_files.
+				join{
+					sort:     true,
+					table:    videoFileTable,
+					as:       imageVideoFilesAlias,
+					onClause: "images_files.file_id = " + imageVideoFilesAlias + ".file_id",
+				},
+			)
+			// Images whose size is unknown go last in both directions.
+			resolution := "MIN(" + imageWidthColumn + ", " + imageHeightColumn + ")"
+			sortClause = " ORDER BY " + resolution + " IS NULL, " + resolution + " " + direction
 		case "title":
 			addFilesJoin()
 			addFolderJoin()
