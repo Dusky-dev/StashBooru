@@ -148,10 +148,12 @@ StashBooru currently publishes development builds from `develop` to the [`latest
 
 | Platform | Development build |
 | --- | --- |
-| Windows | [stash-win.exe](https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-win.exe) |
+| Windows | [stash-win.zip](https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-win.zip) (or uncompressed [stash-win.exe](https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-win.exe)) |
 | macOS | [Stash.app.zip](https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/Stash.app.zip) |
-| Linux x86_64 | [stash-linux](https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-linux) |
+| Linux x86_64 | [stash-linux.tar.xz](https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-linux.tar.xz) (or uncompressed [stash-linux](https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-linux)) |
 | Other Linux architectures / FreeBSD | [Development release assets](https://github.com/Dusky-dev/StashBooru/releases/tag/latest_develop) |
+
+The `.tar.xz` and `.zip` downloads hold the same program as the uncompressed files and are about a third of the size. Extract with `tar -xJf stash-linux.tar.xz` (or your file manager) and run the file inside.
 
 Once running, the web UI is available at `http://localhost:9999` by default, just like upstream Stash.
 

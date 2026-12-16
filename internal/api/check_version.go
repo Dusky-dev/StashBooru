@@ -46,6 +46,38 @@ var stashReleases = func() map[string]string {
 	}
 }
 
+// releaseArchives names the compressed copy published next to each raw
+// binary since 1.59.0. Older versions keep downloading the raw binary.
+var releaseArchives = map[string]string{
+	"stash-macos":         "stash-macos.tar.xz",
+	"stash-linux":         "stash-linux.tar.xz",
+	"stash-win.exe":       "stash-win.zip",
+	"stash-linux-arm32v6": "stash-linux-arm32v6.tar.xz",
+	"stash-linux-arm64v8": "stash-linux-arm64v8.tar.xz",
+	"stash-linux-arm32v7": "stash-linux-arm32v7.tar.xz",
+}
+
+// releaseDownloadURL links the release's compressed archive for wanted, then
+// the raw binary, then the release page.
+func releaseDownloadURL(release githubReleasesResponse, wanted string) string {
+	if wanted == "" {
+		return release.Html_url
+	}
+	var raw string
+	for _, asset := range release.Assets {
+		if archive, ok := releaseArchives[wanted]; ok && asset.Name == archive {
+			return asset.Browser_download_url
+		}
+		if asset.Name == wanted {
+			raw = asset.Browser_download_url
+		}
+	}
+	if raw != "" {
+		return raw
+	}
+	return release.Html_url
+}
+
 // isMacOSBundle checks if the application is running from within a macOS .app bundle
 func isMacOSBundle() bool {
 	exec, err := os.Executable()
@@ -222,15 +254,7 @@ func GetLatestRelease(ctx context.Context) (*LatestRelease, error) {
 		releaseDate = publishedAt.Format("2006-01-02")
 	}
 
-	releaseUrl := release.Html_url
-	if wantedRelease != "" {
-		for _, asset := range release.Assets {
-			if asset.Name == wantedRelease {
-				releaseUrl = asset.Browser_download_url
-				break
-			}
-		}
-	}
+	releaseUrl := releaseDownloadURL(release, wantedRelease)
 
 	_, githash, _ := build.Version()
 	shLength := len(githash)

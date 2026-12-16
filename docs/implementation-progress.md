@@ -1,3 +1,17 @@
+## StashBooru 1.59.0: compressed release archives — 2026-12-16
+
+- Baseline: develop 548c5e3 (1.55.0); version after the queued 1.55.1,
+  1.55.2, 1.56.0, 1.57.0 and 1.58.0 PRs. Storage report item 15.
+- scripts/package_release_archives.sh: `<bin>.tar.xz` (xz -9, keeps name and
+  exec bit) for linux/arm/freebsd/macos, `stash-win.zip` for Windows. Run in
+  the release job after collecting binaries; uploaded to latest_develop,
+  stable and master releases next to the raw binaries (assets go from 17 to
+  24 on stable releases).
+- internal/api/check_version.go: releaseDownloadURL prefers the archive,
+  then the raw binary, then the release page.
+- Checks: test_release_stashbooru.py (asset list, archive round-trip),
+  TestReleaseDownloadURLPrefersArchive. stripped linux 63.6 MB -> 18.6 MB xz.
+
 ## StashBooru 1.55.0: int8 embeddings, re-embed leak fix — 2026-12-15
 
 - Baseline: develop 958620c (1.50.7). Storage report item 10 (item 12, fp16

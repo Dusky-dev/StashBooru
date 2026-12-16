@@ -524,6 +524,9 @@ jobs:
         cp artifacts/build-*/* dist/
         chmod +x dist/*
 
+    - name: Compress binaries
+      run: bash scripts/package_release_archives.sh dist
+
     - name: Collect native app
       if: ${{ github.repository == 'Dusky-dev/StashBooru' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/releases/stashbooru-') }}
       run: |
@@ -610,6 +613,13 @@ jobs:
           dist/stash-linux-arm32v7
           dist/stash-linux-arm32v6
           dist/stash-freebsd
+          dist/stash-linux.tar.xz
+          dist/stash-linux-arm64v8.tar.xz
+          dist/stash-linux-arm32v7.tar.xz
+          dist/stash-linux-arm32v6.tar.xz
+          dist/stash-freebsd.tar.xz
+          dist/stash-macos.tar.xz
+          dist/stash-win.zip
           dist/stash-ui.zip
           dist/stash-remote-worker.zip
           CHECKSUMS_SHA1
@@ -639,6 +649,13 @@ jobs:
           dist/stash-linux-arm32v7
           dist/stash-linux-arm32v6
           dist/stash-freebsd
+          dist/stash-linux.tar.xz
+          dist/stash-linux-arm64v8.tar.xz
+          dist/stash-linux-arm32v7.tar.xz
+          dist/stash-linux-arm32v6.tar.xz
+          dist/stash-freebsd.tar.xz
+          dist/stash-macos.tar.xz
+          dist/stash-win.zip
           dist/stash-ui.zip
           dist/stash-remote-worker.zip
           CHECKSUMS_SHA1
