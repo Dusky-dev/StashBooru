@@ -31,7 +31,12 @@ func fakeDJXL(t *testing.T, rebuilt string) {
 }
 
 // jpegFixture is fixture() with a JPEG source.
-func jpegFixture(t *testing.T) (Store, *memoryRepository, Client, string, string) {
+// jpegOriginal is a JPEG fixture's bytes and a copy of them outside the library.
+type jpegOriginal struct {
+	contents, copyPath string
+}
+
+func jpegFixture(t *testing.T) (Store, *memoryRepository, Client, jpegOriginal) {
 	t.Helper()
 	s, repo, client, original := fixture(t, "compressed", false)
 	png := repo.f.Base().Path
@@ -44,12 +49,13 @@ func jpegFixture(t *testing.T) (Store, *memoryRepository, Client, string, string
 	if err := os.WriteFile(copyOfOriginal, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	return s, repo, client, original, copyOfOriginal
+	return s, repo, client, jpegOriginal{contents: original, copyPath: copyOfOriginal}
 }
 
 func TestLosslessJPEGConversionKeepsNoCachedOriginal(t *testing.T) {
-	s, repo, client, original, copyOfOriginal := jpegFixture(t)
-	fakeDJXL(t, copyOfOriginal)
+	s, repo, client, orig := jpegFixture(t)
+	original := orig.contents
+	fakeDJXL(t, orig.copyPath)
 	sourcePath := repo.f.Base().Path
 
 	r := convertFixture(t, s, client)
@@ -106,7 +112,7 @@ func TestLosslessJPEGConversionKeepsNoCachedOriginal(t *testing.T) {
 }
 
 func TestMismatchedRebuildKeepsCachedOriginal(t *testing.T) {
-	s, _, client, _, _ := jpegFixture(t)
+	s, _, client, _ := jpegFixture(t)
 	wrong := filepath.Join(t.TempDir(), "wrong.jpg")
 	if err := os.WriteFile(wrong, []byte("not the original"), 0600); err != nil {
 		t.Fatal(err)
@@ -123,8 +129,8 @@ func TestMismatchedRebuildKeepsCachedOriginal(t *testing.T) {
 }
 
 func TestRestoreWithoutDJXLFailsSafely(t *testing.T) {
-	s, repo, client, _, copyOfOriginal := jpegFixture(t)
-	fakeDJXL(t, copyOfOriginal)
+	s, repo, client, orig := jpegFixture(t)
+	fakeDJXL(t, orig.copyPath)
 	r := convertFixture(t, s, client)
 	convertedPath := repo.f.Base().Path
 
