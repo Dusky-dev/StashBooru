@@ -81,12 +81,10 @@ func (r *queryResolver) FindImages(
 						continue
 					}
 
-					imageFile, ok := f.(*models.ImageFile)
-					if !ok {
-						continue
+					// GIFs and other clips are video files, not image files.
+					if visual, ok := f.(models.VisualFile); ok {
+						result.Megapixels += float64(visual.GetWidth()*visual.GetHeight()) / float64(1000000)
 					}
-
-					result.Megapixels += float64(imageFile.Width*imageFile.Height) / float64(1000000)
 					result.TotalSize += float64(f.Base().Size)
 				}
 			}

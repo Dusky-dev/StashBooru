@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Modal } from "react-bootstrap";
 import { defineMessages, useIntl } from "react-intl";
-import { Link } from "react-router-dom";
+import { Link, useHistory, useLocation } from "react-router-dom";
 import { getClient, mutatePerformerMerge } from "src/core/StashService";
 import {
   type IdentityCandidate,
@@ -14,6 +14,7 @@ import {
 const messages = defineMessages({
   description: { id: "identity_sources.split.description" },
   merge: { id: "identity_sources.split.merge" },
+  mergeAway: { id: "identity_sources.split.merge_away" },
   title: { id: "identity_sources.split.confirm_title" },
   body: { id: "identity_sources.split.confirm_body" },
   confirm: { id: "identity_sources.split.confirm" },
@@ -69,7 +70,11 @@ export function IdentitySplitRecords({
 }) {
   const intl = useIntl();
   const [records, setRecords] = useState<IdentityCandidate[]>([]);
+  const history = useHistory();
+  const location = useLocation();
+  // The listed record, and whether it is kept instead of this one.
   const [merging, setMerging] = useState<IdentityCandidate>();
+  const [keepOther, setKeepOther] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -99,8 +104,17 @@ export function IdentitySplitRecords({
     setBusy(true);
     setError("");
     try {
-      await mergeInto(kind, merging.id, entity.id);
+      if (keepOther) {
+        await mergeInto(kind, entity.id, merging.id);
+      } else {
+        await mergeInto(kind, merging.id, entity.id);
+      }
       setMerging(undefined);
+      const ownPage = `${identityPaths[kind]}/${entity.id}`;
+      if (keepOther && location.pathname.startsWith(ownPage)) {
+        // This record's page no longer exists: open the one that was kept.
+        history.replace(`${identityPaths[kind]}/${merging.id}`);
+      }
       onMerged();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -111,12 +125,23 @@ export function IdentitySplitRecords({
 
   if (records.length === 0) return null;
   const kindName = intl.formatMessage({ id: kindMessages[kind] });
+  const recordName = (record: IdentityCandidate) =>
+    record.disambiguation
+      ? `${record.name} (${record.disambiguation})`
+      : record.name;
   const values = (source: string) => ({
     kind: kindName,
     source,
     destination: entity.name,
     name: entity.name,
   });
+  // The confirm names the record that is removed and the one that is kept.
+  const confirmValues = () => {
+    const other = merging ? recordName(merging) : "";
+    return keepOther
+      ? { ...values(entity.name), destination: other }
+      : values(other);
+  };
   return (
     <div className="identity-split-records">
       <p>{intl.formatMessage(messages.description, values(""))}</p>
@@ -132,10 +157,25 @@ export function IdentitySplitRecords({
               variant="secondary"
               onClick={() => {
                 setError("");
+                setKeepOther(false);
                 setMerging(record);
               }}
             >
-              {intl.formatMessage(messages.merge, values(record.name))}
+              {intl.formatMessage(messages.merge, values(recordName(record)))}
+            </Button>{" "}
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setError("");
+                setKeepOther(true);
+                setMerging(record);
+              }}
+            >
+              {intl.formatMessage(messages.mergeAway, {
+                name: entity.name,
+                destination: recordName(record),
+              })}
             </Button>
           </li>
         ))}
@@ -143,13 +183,11 @@ export function IdentitySplitRecords({
       <Modal show={!!merging} onHide={() => !busy && setMerging(undefined)}>
         <Modal.Header closeButton={!busy}>
           <Modal.Title>
-            {intl.formatMessage(messages.title, values(merging?.name ?? ""))}
+            {intl.formatMessage(messages.title, confirmValues())}
           </Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          <p>
-            {intl.formatMessage(messages.body, values(merging?.name ?? ""))}
-          </p>
+          <p>{intl.formatMessage(messages.body, confirmValues())}</p>
           {error && <Alert variant="danger">{error}</Alert>}
         </Modal.Body>
         <Modal.Footer>

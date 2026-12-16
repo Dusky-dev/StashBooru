@@ -317,6 +317,7 @@ Worker environment options:
 | --- | --- |
 | `STASH_CONVERTER_THREADS` | `4` |
 | `STASH_CONVERTER_TIMEOUT_SECONDS` | `86400` |
+| `STASH_CONVERTER_MAX_IMAGE_PIXELS` | `268435456` (256 MP; capped at 1 GP, 0 or invalid means the default) |
 | `STASH_CONVERTER_FFMPEG` / `STASH_CONVERTER_FFPROBE` | `ffmpeg` / `ffprobe` |
 | `STASH_CONVERTER_VAAPI_DEVICE` | `/dev/dri/renderD128` |
 

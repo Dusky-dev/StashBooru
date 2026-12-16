@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/stashapp/stash/pkg/imagevariant"
 )
 
 const (
@@ -290,6 +292,9 @@ func (c *Client) callRequest(ctx context.Context, req request) (response, error)
 func (c *Client) startLocked() error {
 	if c.cmd != nil {
 		return nil
+	}
+	if err := imagevariant.MissingAIRuntime("The EVA02 related-content index"); err != nil {
+		return err
 	}
 
 	workerPath := c.workerPath
