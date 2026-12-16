@@ -18,7 +18,10 @@ import (
 	"github.com/stashapp/stash/pkg/visualembedding"
 )
 
-const visualEmbeddingModelSizeBytes = 1_260_436_067
+const (
+	visualEmbeddingModelSizeBytes     = 1_260_436_067
+	visualEmbeddingHalfModelSizeBytes = 652_749_190
+)
 
 type visualSimilarityStatusResponse struct {
 	Installed     bool   `json:"installed"`
@@ -28,6 +31,7 @@ type visualSimilarityStatusResponse struct {
 	Backend       string `json:"backend"`
 	RemoteURL     string `json:"remoteURL,omitempty"`
 	ModelPath     string `json:"modelPath,omitempty"`
+	ModelSize     string `json:"modelSize,omitempty"`
 	Model         string `json:"model"`
 	Revision      string `json:"revision"`
 	Dimensions    int    `json:"dimensions"`
@@ -73,6 +77,7 @@ func (rs imageRoutes) VisualSimilarityStatus(w http.ResponseWriter, r *http.Requ
 			response.Installed = status.Installed
 			response.Loaded = status.Loaded
 			response.ModelPath = status.ModelPath
+			response.ModelSize = status.ModelSize
 			response.Model = status.Model
 			response.Revision = status.Revision
 			response.Dimensions = status.Dimensions
@@ -132,9 +137,18 @@ func (rs imageRoutes) VisualSimilarityDownload(w http.ResponseWriter, r *http.Re
 		http.Error(w, "model downloads are managed on the remote visual embedding worker; disable remote processing or enable local fallback to install locally", http.StatusBadRequest)
 		return
 	}
+	size, err := parseModelSize(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	totalBytes := visualEmbeddingModelSizeBytes
+	if size == modelSizeHalf {
+		totalBytes = visualEmbeddingHalfModelSizeBytes
+	}
 
 	mgr := manager.GetInstance()
-	jobID := mgr.JobManager.Add(r.Context(), "Downloading visual similarity model...", job.MakeJobExec(
+	jobID := mgr.JobManager.Add(r.Context(), fmt.Sprintf("Downloading %s-size visual similarity model...", size), job.MakeJobExec(
 		func(ctx context.Context, progress *job.Progress) error {
 			client := visualembedding.New("")
 			defer client.Close()
@@ -143,30 +157,28 @@ func (rs imageRoutes) VisualSimilarityDownload(w http.ResponseWriter, r *http.Re
 			if err != nil {
 				return fmt.Errorf("checking visual similarity model before download: %w", err)
 			}
-			if status.Installed {
+			if status.Installed && (status.ModelSize == size || status.ModelSize == "") {
 				progress.SetPercent(1)
 				return nil
 			}
 
-			progress.SetTotal(visualEmbeddingModelSizeBytes)
+			progress.SetTotal(totalBytes)
 			downloadDone := make(chan error, 1)
 			go func() {
-				_, downloadErr := client.Download(ctx)
+				_, downloadErr := client.Download(ctx, size)
 				downloadDone <- downloadErr
 			}()
 
 			ticker := time.NewTicker(500 * time.Millisecond)
 			defer ticker.Stop()
-			partPattern := filepath.Join(
-				filepath.Dir(status.ModelPath),
-				filepath.Base(status.ModelPath)+".*.part",
-			)
+			// Both sizes download next to each other in the cache folder.
+			partPattern := filepath.Join(filepath.Dir(status.ModelPath), "*.onnx.*.part")
 
 			for {
 				select {
 				case downloadErr := <-downloadDone:
 					if downloadErr == nil {
-						progress.SetProcessed(visualEmbeddingModelSizeBytes)
+						progress.SetProcessed(totalBytes)
 					}
 					return downloadErr
 				case <-ticker.C:

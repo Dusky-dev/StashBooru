@@ -34,6 +34,21 @@ class ModelFileTests(unittest.TestCase):
         self.size = patch.object(worker, "MODEL_SIZE_BYTES", 8)
         self.size.start()
         self.addCleanup(self.size.stop)
+        self.half_size = patch.object(worker, "HALF_MODEL_SIZE_BYTES", 4)
+        self.half_size.start()
+        self.addCleanup(self.half_size.stop)
+        self.downloads = []
+
+        def fake_download(destination, size="full"):
+            self.downloads.append(size)
+            self.write(destination, b"12345678" if size == "full" else b"half")
+
+        self.fake_download = patch.object(worker, "_download_model", side_effect=fake_download)
+        self.fake_download.start()
+        self.addCleanup(self.fake_download.stop)
+        self.fake_tags = patch.object(worker, "_download_tags_info", side_effect=lambda p: self.write(p, b"tags"))
+        self.fake_tags.start()
+        self.addCleanup(self.fake_tags.stop)
 
     def write(self, path: Path, data: bytes = b"12345678") -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -70,6 +85,47 @@ class ModelFileTests(unittest.TestCase):
         self.assertFalse(any(f.exists() for f in files))
         self.assertTrue(unrelated.exists())
         self.assertIsNone(worker._installed_model_path())
+
+    def test_half_size_install_replaces_full_size_copies(self):
+        full = self.write(self.cache / worker.MODEL_FILENAME)
+        legacy = self.write(self.legacy / worker.LEGACY_MODEL_FILENAME)
+        self.write(self.cache / worker.TAGS_INFO_FILENAME, b"tags")
+        worker.install_model("half")
+        self.assertEqual(["half"], self.downloads)
+        self.assertFalse(full.exists())
+        self.assertFalse(legacy.exists())
+        self.assertEqual(self.cache / worker.HALF_MODEL_FILENAME, worker._installed_model_path())
+        self.assertEqual("half", worker._status_payload()["model_size"])
+        self.assertTrue((self.cache / worker.TAGS_INFO_FILENAME).exists(), "tags are shared by both sizes")
+
+    def test_full_size_install_replaces_half_size(self):
+        half = self.write(self.cache / worker.HALF_MODEL_FILENAME, b"half")
+        worker.install_model("full")
+        self.assertEqual(["full"], self.downloads)
+        self.assertFalse(half.exists())
+        self.assertEqual("full", worker._status_payload()["model_size"])
+
+    def test_installing_the_installed_size_downloads_nothing(self):
+        self.write(self.cache / worker.HALF_MODEL_FILENAME, b"half")
+        self.write(self.cache / worker.TAGS_INFO_FILENAME, b"tags")
+        worker.install_model("half")
+        self.assertEqual([], self.downloads)
+
+    def test_failed_half_size_download_keeps_full_size(self):
+        full = self.write(self.cache / worker.MODEL_FILENAME)
+        with patch.object(worker, "_download_model", side_effect=RuntimeError("offline")):
+            with self.assertRaises(RuntimeError):
+                worker.install_model("half")
+        self.assertTrue(full.exists())
+
+    def test_delete_removes_half_size_model(self):
+        half = self.write(self.cache / worker.HALF_MODEL_FILENAME, b"half")
+        worker.delete_model()
+        self.assertFalse(half.exists())
+
+    def test_unknown_size_is_rejected(self):
+        with self.assertRaises(ValueError):
+            worker.install_model("quarter")
 
 
 if __name__ == "__main__":

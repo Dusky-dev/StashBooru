@@ -11,6 +11,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 CHUNK = 4 * 1024 * 1024
 TRUSTED = {
     "Camais03/camie-tagger-v2": {"camie-tagger-v2.onnx", "camie-tagger-v2-metadata.json"},
+    # Half-size (fp16) Camie export; installed only when the user picks it.
+    "Smashinfries/camie-tagger-v2-onnx-mobile": {"camie-tagger-v2-fp16.onnx"},
     "alpindale/PixAI-v1.0-INT8": {"model.safetensors", "config.json"},
 }
 
@@ -36,12 +38,26 @@ def _expected_hash(url: str) -> str:
         return etag
 
 
-def fetch_model_file(repo: str, filename: str, destination: Path) -> None:
+def fetch_model_file(
+    repo: str,
+    filename: str,
+    destination: Path,
+    *,
+    revision: str = "main",
+    expected_sha256: str = "",
+) -> None:
+    """Download one approved file. ``revision`` and ``expected_sha256`` pin a
+    file to an exact commit and content when the repository is not the
+    model author's own."""
     if repo not in TRUSTED or filename not in TRUSTED[repo]:
         raise ValueError("model source is not approved")
+    if not re.fullmatch(r"main|[0-9a-f]{40}", revision):
+        raise ValueError("model revision must be main or a commit hash")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    url = f"https://huggingface.co/{repo}/resolve/main/{filename}?download=true"
+    url = f"https://huggingface.co/{repo}/resolve/{revision}/{filename}?download=true"
     etag = _expected_hash(url)
+    if expected_sha256 and etag != expected_sha256:
+        raise RuntimeError(f"{filename} on Hugging Face is not the pinned file")
     fd, temporary = tempfile.mkstemp(prefix=destination.name + ".", suffix=".part", dir=destination.parent)
     os.close(fd)
     part = Path(temporary)

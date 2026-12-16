@@ -30,6 +30,7 @@ type Status struct {
 	ModelExists    bool   `json:"modelExists"`
 	MetadataExists bool   `json:"metadataExists"`
 	ModelPath      string `json:"modelPath"`
+	ModelSize      string `json:"modelSize"`
 	MetadataPath   string `json:"metadataPath"`
 	Model          string `json:"model"`
 	TagCount       int    `json:"tagCount"`
@@ -64,7 +65,9 @@ type Tagger interface {
 
 // ModelManager provides explicit, user-initiated model installation operations.
 type ModelManager interface {
-	Download(ctx context.Context) (Status, error)
+	// Download installs the "full" (default) or "half" size model; installing
+	// one size removes the other once the new file is in place.
+	Download(ctx context.Context, size string) (Status, error)
 	Delete(ctx context.Context) (Status, error)
 }
 
@@ -85,6 +88,7 @@ type request struct {
 	Path      string  `json:"path,omitempty"`
 	Threshold float64 `json:"threshold,omitempty"`
 	Limit     int     `json:"limit,omitempty"`
+	Size      string  `json:"size,omitempty"`
 }
 
 type response struct {
@@ -93,6 +97,7 @@ type response struct {
 	Error          string  `json:"error,omitempty"`
 	Model          string  `json:"model,omitempty"`
 	ModelPath      string  `json:"model_path,omitempty"`
+	ModelSize      string  `json:"model_size,omitempty"`
 	MetadataPath   string  `json:"metadata_path,omitempty"`
 	ModelExists    bool    `json:"model_exists,omitempty"`
 	MetadataExists bool    `json:"metadata_exists,omitempty"`
@@ -128,8 +133,8 @@ func (c *Client) Status(ctx context.Context) (Status, error) {
 	return statusFromResponse(res), nil
 }
 
-func (c *Client) Download(ctx context.Context) (Status, error) {
-	res, err := c.call(ctx, request{Op: "download"})
+func (c *Client) Download(ctx context.Context, size string) (Status, error) {
+	res, err := c.call(ctx, request{Op: "download", Size: size})
 	if err != nil {
 		return Status{}, err
 	}
@@ -178,6 +183,7 @@ func statusFromResponse(res response) Status {
 		ModelExists:    res.ModelExists,
 		MetadataExists: res.MetadataExists,
 		ModelPath:      res.ModelPath,
+		ModelSize:      res.ModelSize,
 		MetadataPath:   res.MetadataPath,
 		Model:          res.Model,
 		TagCount:       res.TagCount,

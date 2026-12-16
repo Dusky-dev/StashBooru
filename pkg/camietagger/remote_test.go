@@ -119,3 +119,39 @@ func TestNewRemoteRejectsInvalidURL(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteClientDownloadSendsModelSize(t *testing.T) {
+	var gotQuery string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/camie/download" {
+			http.Error(w, "unexpected request", http.StatusNotFound)
+			return
+		}
+		gotQuery = r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(response{OK: true, Model: Model, TagCount: 1, Installed: true, ModelExists: true, MetadataExists: true, ModelSize: "half"})
+	}))
+	defer server.Close()
+
+	client, err := NewRemote(server.URL, "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := client.Download(context.Background(), "half")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotQuery != "size=half" {
+		t.Errorf("download query = %q, want size=half", gotQuery)
+	}
+	if status.ModelSize != "half" {
+		t.Errorf("status.ModelSize = %q, want half", status.ModelSize)
+	}
+
+	if _, err := client.Download(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if gotQuery != "" {
+		t.Errorf("default download query = %q, want none", gotQuery)
+	}
+}

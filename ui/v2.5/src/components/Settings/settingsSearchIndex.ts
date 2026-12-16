@@ -188,13 +188,13 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     tab: "processing",
     label: "Similarity and AI tagging",
     anchor: "visual-similarity",
-    keywords: "embeddings phash camie eva02",
+    keywords: "embeddings phash camie eva02 model size half-size fp16 disk",
   },
   {
     tab: "processing",
     label: "Camie Tagger model",
     anchor: "camie-model",
-    keywords: "install delete optional tagging",
+    keywords: "install delete optional tagging model size half-size fp16",
   },
   {
     tab: "processing",

@@ -145,6 +145,25 @@ func camieModelManagementClient(config visualSimilarityRemoteConfig) (camietagge
 	return camietagger.New(""), nil
 }
 
+const (
+	modelSizeFull = "full"
+	modelSizeHalf = "half"
+)
+
+// parseModelSize reads the optional ?size= of a model install: "full" (the
+// default) or "half", the fp16 copy that uses about half the disk and memory
+// and runs somewhat slower on CPU.
+func parseModelSize(r *http.Request) (string, error) {
+	switch size := strings.TrimSpace(r.URL.Query().Get("size")); size {
+	case "", modelSizeFull:
+		return modelSizeFull, nil
+	case modelSizeHalf:
+		return modelSizeHalf, nil
+	default:
+		return "", fmt.Errorf("model size must be %q or %q", modelSizeFull, modelSizeHalf)
+	}
+}
+
 func (rs imageRoutes) ModelInstall(w http.ResponseWriter, r *http.Request) {
 	rs.modelAction(w, r, false)
 }
@@ -160,6 +179,18 @@ func (rs imageRoutes) modelAction(w http.ResponseWriter, r *http.Request, remove
 	action := "Installing"
 	if remove {
 		action = "Deleting"
+	}
+	size, err := parseModelSize(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if model == "PixAI" && size != modelSizeFull {
+		http.Error(w, "PixAI has one model size", http.StatusBadRequest)
+		return
+	}
+	if !remove && size == modelSizeHalf {
+		action = "Installing half-size"
 	}
 	// Snapshot the selected worker at admission, not after the job starts.
 	// Any remote outage must report an error rather than changing its target.
@@ -204,7 +235,7 @@ func (rs imageRoutes) modelAction(w http.ResponseWriter, r *http.Request, remove
 				if remove {
 					_, err = managed.Delete(ctx)
 				} else {
-					_, err = managed.Download(ctx)
+					_, err = managed.Download(ctx, size)
 				}
 				if err != nil {
 					return err

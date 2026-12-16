@@ -799,6 +799,7 @@ try {
           ...status,
           model: "Camie",
           modelExists: true,
+          modelSize: "full",
           metadataExists: true,
           metadataPath: "/models/camie.json",
           tagCount: 1000,
@@ -821,7 +822,9 @@ try {
           });
         }
         data = status;
-      } else if (/\/(index|download|pixai\/install)$/.test(url.pathname))
+      } else if (
+        /\/(index|download|pixai\/install|camie\/install)$/.test(url.pathname)
+      )
         data = { jobID: 71 };
       else if (url.pathname.endsWith("/upscale-restore"))
         data = { historyTotal: 2 };
@@ -1496,6 +1499,28 @@ try {
       await camie.locator('a[href$="/help/Processing.md"]').count(),
       1
     );
+    // Model size: full-size by default with the trade-off in its help; the
+    // EVA02 picker is hidden for a remote worker (set up with a flag there).
+    const camieSize = camie.locator("#camie-model-size");
+    assert.equal(await camieSize.inputValue(), "full");
+    await camie
+      .getByText(/0\.53 s instead of 0\.41 s on a 4-core CPU/)
+      .waitFor();
+    assert.equal(await active(page).locator("#eva02-model-size").count(), 0);
+    assert.equal(
+      await active(page)
+        .getByText(/--download-model --model-size half/)
+        .count(),
+      1
+    );
+    // Picking the other size offers a switch, which installs that size.
+    await camieSize.selectOption("half");
+    const camieSwitch = camie.getByRole("button", {
+      name: "Switch to half-size (0.39 GB)",
+    });
+    await camieSwitch.waitFor();
+    await camieSize.selectOption("full");
+    assert.equal(await camieSwitch.count(), 0);
     assert.equal(
       await page.locator(".tab-pane.active #pixai-model").count(),
       0
