@@ -1,3 +1,23 @@
+## StashBooru 1.55.2: long download names, very large image conversion — 2026-12-16
+
+- Baseline: develop f8c1716 (1.55.1).
+- `pkg/booru/filename.go`: a rendered component over 200 bytes is shortened
+  instead of erroring. Longest non-fixed token shrinks first (tag lists drop
+  tags from the end + `<sep>more`; text cut at a rune boundary, not inside
+  combining marks/ZWJ); then the whole component is cut, keeping `.ext`.
+  Last component targets 190 bytes for the `_N` collision suffix. Fixed
+  tokens: id, asset_id, md5, ext, num, position, width, height, score, date,
+  current_date, authorid. Components ≤ 200 bytes render exactly as before
+  (filename migration compares re-renders), and the algorithm is now part of
+  that contract: golden tests in filename_test.go.
+- `scripts/media_conversion_worker.py`: `open_image()` replaces every
+  `Image.open`, checks width × height against `MAX_IMAGE_PIXELS` (default
+  256 MP, env `STASH_CONVERTER_MAX_IMAGE_PIXELS`, ≤ 0/invalid → default,
+  clamped to 1 GP) with a clear error, and sets Pillow's own guard to the
+  same value. `convert()` also checks the ffprobe size for cjxl/FFmpeg-only
+  paths. `animation_metadata()` converts to RGBA only for modes that can be
+  transparent. Tests: `PixelLimitTests` (header-only PNGs, no big buffers).
+
 ## StashBooru 1.55.1: GIFs sort by real resolution — 2026-12-16
 
 - Cause: pkg/file/image/scan.go stores GIF/APNG (any codec other than
