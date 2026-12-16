@@ -289,6 +289,18 @@ func (rs imageRoutes) VisualSimilarityIndexImages(w http.ResponseWriter, r *http
 				progress.Increment()
 			}
 
+			// Re-embedded items leave dead slots in the vector table; give
+			// the space back once enough has piled up.
+			if err := txn.WithTxn(ctx, mgr.Repository.TxnManager, func(ctx context.Context) error {
+				compacted, err := sqlite.VisualEmbeddings.CompactVisualEmbeddings(ctx)
+				if compacted > 0 {
+					logger.Infof("visual similarity: compacted %d embedding table(s)", compacted)
+				}
+				return err
+			}); err != nil {
+				logger.Warnf("visual similarity: compacting embeddings: %v", err)
+			}
+
 			if failures > 0 {
 				return fmt.Errorf("visual embedding indexing skipped %d image(s); see the logs for details", failures)
 			}

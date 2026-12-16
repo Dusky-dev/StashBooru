@@ -88,8 +88,8 @@ func (qb *imageFilterHandler) criterionHandler() criterionHandler {
 		&dateCriterionHandler{imageFilter.Date, "images.date", nil},
 		qb.urlsCriterionHandler(imageFilter.URL),
 
-		resolutionCriterionHandler(imageFilter.Resolution, "image_files.height", "image_files.width", imageRepository.addImageFilesTable),
-		orientationCriterionHandler(imageFilter.Orientation, "image_files.height", "image_files.width", imageRepository.addImageFilesTable),
+		resolutionCriterionHandler(imageFilter.Resolution, imageHeightColumn, imageWidthColumn, imageRepository.addImageDimensionsTables),
+		orientationCriterionHandler(imageFilter.Orientation, imageHeightColumn, imageWidthColumn, imageRepository.addImageDimensionsTables),
 		qb.missingCriterionHandler(imageFilter.IsMissing),
 
 		qb.tagsCriterionHandler(imageFilter.Tags),

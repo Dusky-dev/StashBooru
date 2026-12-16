@@ -21,6 +21,59 @@
   record is merged away on its own page, history.replace to the kept one.
 - Tests: booru_import_autolink_integration_test.go,
   pkg/sqlite/merge_site_name_alias_test.go, identities.mjs.
+## StashBooru 1.55.2: long download names, very large image conversion — 2026-12-16
+
+- Baseline: develop f8c1716 (1.55.1).
+- `pkg/booru/filename.go`: a rendered component over 200 bytes is shortened
+  instead of erroring. Longest non-fixed token shrinks first (tag lists drop
+  tags from the end + `<sep>more`; text cut at a rune boundary, not inside
+  combining marks/ZWJ); then the whole component is cut, keeping `.ext`.
+  Last component targets 190 bytes for the `_N` collision suffix. Fixed
+  tokens: id, asset_id, md5, ext, num, position, width, height, score, date,
+  current_date, authorid. Components ≤ 200 bytes render exactly as before
+  (filename migration compares re-renders), and the algorithm is now part of
+  that contract: golden tests in filename_test.go.
+- `scripts/media_conversion_worker.py`: `open_image()` replaces every
+  `Image.open`, checks width × height against `MAX_IMAGE_PIXELS` (default
+  256 MP, env `STASH_CONVERTER_MAX_IMAGE_PIXELS`, ≤ 0/invalid → default,
+  clamped to 1 GP) with a clear error, and sets Pillow's own guard to the
+  same value. `convert()` also checks the ffprobe size for cjxl/FFmpeg-only
+  paths. `animation_metadata()` converts to RGBA only for modes that can be
+  transparent. Tests: `PixelLimitTests` (header-only PNGs, no big buffers).
+
+## StashBooru 1.55.1: GIFs sort by real resolution — 2026-12-16
+
+- Cause: pkg/file/image/scan.go stores GIF/APNG (any codec other than
+  png/mjpeg/webp/bmp/jpegxl) as a VideoFile, so the image has a video_files
+  row and no image_files row. Resolution sort read only image_files → NULL →
+  first ASC.
+- pkg/sqlite: `imageWidthColumn`/`imageHeightColumn` =
+  COALESCE(NULLIF(image_files.x,0), NULLIF(image_video_files.x,0)); used by
+  the image resolution sort (unknown sizes last in both directions), image
+  resolution/orientation filters (`addImageDimensionsTables`, file tables
+  left joined), megapixels stat, gallery average-resolution filter.
+  Megapixel aggregate divides by 1000000.0 (was integer division).
+- resolver_query_find_image: id-list megapixels counts any VisualFile.
+- Not changed: multi-file images still sort by any of their files (upstream).
+- Checks: TestImageQueryVideoBackedResolution, full pkg/sqlite suite.
+## StashBooru 1.55.0: int8 embeddings, re-embed leak fix — 2026-12-15
+
+- Baseline: develop 958620c (1.50.7). Storage report item 10 (item 12, fp16
+  models, is a separate PR).
+- Schema 109 (comment-only SQL + post109): image/scene_embedding_vectors
+  rebuilt as vec0 INT8[1024] cosine. Per-vector scale (max |x| -> 127),
+  so cosine is unaffected by the scale. `RebuildVisualEmbeddingTable`
+  copies rows to a temp table, drops and recreates the vec0 table.
+- sqlite-vec 0.1.6: deleted rows' slots are never reused (re-embed doubled
+  the table), and UPDATE of an int8 vector fails ("expected int8, float32
+  provided"). So upsert stays DELETE+INSERT and `CompactVisualEmbeddings`
+  rebuilds a table after an index run when dead slots exceed 2048 and a
+  quarter of the allocated slots (from `<table>_chunks.size`).
+- Queries pass `vec_int8(?)` for MATCH and vec_distance_cosine;
+  ImageEmbeddingVectors decodes int8 or float32.
+- Checks: synthetic clustered set, top-10 overlap float32 vs int8 0.9987;
+  compaction 5120 -> 2048 slots; real server migrated a 108 DB (3 float
+  rows -> int8). Downgrade-and-migrate api tests now also run 109.
 
 ## StashBooru 1.54.0: small originals as thumbnails, WebP default — 2026-12-15
 
