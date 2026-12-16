@@ -76,6 +76,17 @@ type taggingResolvedEntities struct {
 	CreatedArtists    int
 	CreatedCopyrights int
 	CreatedTags       int
+
+	// CreatedRecords names the source spelling behind each Character, Artist
+	// or Copyright that this resolution created, so a download can link it
+	// to the site the tag came from.
+	CreatedRecords []taggingCreatedRecord
+}
+
+type taggingCreatedRecord struct {
+	Kind     string
+	RawName  string
+	EntityID int
 }
 
 // taggingConnection returns the native record ID that a provider connection
@@ -167,6 +178,7 @@ func resolveConnectedTaggingEntities(ctx context.Context, repository models.Repo
 		})
 		if created {
 			resolved.CreatedCharacters++
+			resolved.CreatedRecords = append(resolved.CreatedRecords, taggingCreatedRecord{Kind: "character", RawName: prediction.RawName, EntityID: entity.ID})
 		}
 	}
 
@@ -197,6 +209,7 @@ func resolveConnectedTaggingEntities(ctx context.Context, repository models.Repo
 		})
 		if created {
 			resolved.CreatedArtists++
+			resolved.CreatedRecords = append(resolved.CreatedRecords, taggingCreatedRecord{Kind: "artist", RawName: prediction.RawName, EntityID: entity.ID})
 		}
 	}
 
@@ -227,6 +240,7 @@ func resolveConnectedTaggingEntities(ctx context.Context, repository models.Repo
 		})
 		if created {
 			resolved.CreatedCopyrights++
+			resolved.CreatedRecords = append(resolved.CreatedRecords, taggingCreatedRecord{Kind: "copyright", RawName: prediction.RawName, EntityID: entity.ID})
 		}
 	}
 
