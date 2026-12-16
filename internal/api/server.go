@@ -126,6 +126,7 @@ func Initialize() (*Server, error) {
 	r.Use(cors.AllowAll().Handler)
 	r.Use(RequestIPMiddleware)
 	r.Use(authenticateHandler())
+	r.Use(crossSiteWriteGuard)
 	visitedPluginHandler := mgr.SessionStore.VisitedPluginHandler()
 	r.Use(visitedPluginHandler)
 

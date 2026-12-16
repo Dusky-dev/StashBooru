@@ -137,6 +137,60 @@ def _download_destination() -> Path:
     return _default_cache_dir() / MODEL_FILENAME
 
 
+def _managed_model_files() -> list[Path]:
+    """Every EVA02 model or tag file StashBooru may have downloaded."""
+    directories = [_default_cache_dir()]
+    legacy = _legacy_config_cache_dir()
+    if legacy is not None and legacy not in directories:
+        directories.append(legacy)
+    files: list[Path] = []
+    for directory in directories:
+        files += [
+            directory / MODEL_FILENAME,
+            directory / LEGACY_MODEL_FILENAME,
+            directory / "wd-eva02-large-tagger-v3" / MODEL_FILENAME,
+            directory / TAGS_INFO_FILENAME,
+            directory / "wd-eva02-large-tagger-v3" / TAGS_INFO_FILENAME,
+        ]
+    return files
+
+
+def remove_duplicate_models() -> list[str]:
+    """Delete extra copies of the pinned model (same size) left in another
+    cache folder or under an older file name, keeping the one in use."""
+    if os.environ.get("STASH_EMBEDDING_MODEL_PATH"):
+        return []
+    keep = _installed_model_path()
+    if keep is None:
+        return []
+    removed: list[str] = []
+    for path in _model_candidates():
+        try:
+            if path == keep or not path.is_file() or path.stat().st_size != MODEL_SIZE_BYTES:
+                continue
+            if path.resolve() == keep.resolve():
+                continue
+            path.unlink()
+            removed.append(str(path))
+            _log(f"removed duplicate model copy {path}")
+        except OSError as error:
+            _log(f"unable to remove duplicate model copy {path}: {error}")
+    return removed
+
+
+def delete_model() -> None:
+    """Explicit, user-initiated removal of the downloaded EVA02 files."""
+    global _session, _input_name, _target_size, _tags_info
+    if os.environ.get("STASH_EMBEDDING_MODEL_PATH") or os.environ.get("STASH_EMBEDDING_TAGS_PATH"):
+        raise RuntimeError("automatic model deletion is disabled for custom model paths")
+    _session = None
+    _input_name = None
+    _target_size = None
+    _tags_info = None
+    for path in _managed_model_files():
+        path.unlink(missing_ok=True)
+
+
 def _model_path() -> Path:
     return _installed_model_path() or _download_destination()
 
@@ -378,6 +432,7 @@ def _load_session() -> tuple[ort.InferenceSession, str, int]:
         return _session, _input_name, _target_size
 
     model_path = _ensure_model()
+    remove_duplicate_models()
     session_options = ort.SessionOptions()
     session_options.log_severity_level = 3
     providers = _providers()
@@ -601,6 +656,12 @@ def _handle(request: dict[str, Any]) -> None:
             _download_model(_download_destination())
         if _installed_tags_info_path() is None:
             _download_tags_info(_tags_info_destination())
+        remove_duplicate_models()
+        _response(request_id, ok=True, **_status_payload())
+        return
+
+    if operation == "delete":
+        delete_model()
         _response(request_id, ok=True, **_status_payload())
         return
 

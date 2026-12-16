@@ -1,6 +1,7 @@
 package task
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,5 +41,31 @@ func TestMigrateBackupDirectory(t *testing.T) {
 				t.Fatalf("PreExecute() = %v, wantError %v", err, test.wantError)
 			}
 		})
+	}
+}
+
+func TestPruneMigrationBackupsKeepsNewestRecorded(t *testing.T) {
+	dir := t.TempDir()
+	manual := filepath.Join(dir, "stash-go.sqlite.100.20261201_000000")
+	if err := os.WriteFile(manual, []byte("manual"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var made []string
+	for i := 0; i < 4; i++ {
+		p := filepath.Join(dir, fmt.Sprintf("stash-go.sqlite.%d.20261215_00000%d", 101+i, i))
+		if err := os.WriteFile(p, []byte("db"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		pruneMigrationBackups(p, 2)
+		made = append(made, p)
+	}
+	for i, p := range made {
+		_, err := os.Stat(p)
+		if exists := err == nil; exists != (i >= 2) {
+			t.Errorf("backup %d exists=%v", i, exists)
+		}
+	}
+	if _, err := os.Stat(manual); err != nil {
+		t.Fatal("unrecorded backup was removed", err)
 	}
 }

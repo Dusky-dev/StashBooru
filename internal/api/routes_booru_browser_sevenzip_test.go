@@ -76,3 +76,23 @@ func TestBooruSevenZipMediaReadNeverServesForgedContent(t *testing.T) {
 		t.Fatalf("forged media content was accepted: %v", err)
 	}
 }
+
+// A solid 7z can hide a large, highly compressible entry in front of a tiny
+// image. The padding is skipped from the listing but would still be decoded
+// when the image is opened, so the archive must be rejected up front.
+func TestBooruSevenZipCapsSkippedEntriesInSolidFolder(t *testing.T) {
+	// pad.txt: 8 MiB of zeros, then a.png (10 bytes), solid, about 1.5 KiB.
+	const fixture = "N3q8ryccAATtfXiwfwUAAAAAAAAhAAAAAAAAAH9onrr/96QBdl0ARJQFxHon9vfu92irJRTjTxCRCOa8s0757LykZQ95cOtkhn5uwMwcnkiVoYFdQsp+NZZwvnQa050YVN+MO5N9Tia6Uz+7FXLYgHGb9lCSZTFCZFB/g48Z+4hqM/By9qjOVcgOAZqLHgo+FYCYqoDLKmzftTvwxL0uX6oPPktmQpATDv8Qk/hxeFn4C83/lShGD6n8fN77mjAuVsCPhfODgcBlxCVT+PWRNjEFpbDub8FwTUcM0ZERqq1gHbrOsScYXFmG6WZSWL7pdqxZ5OVbBQj5x9qt/PtSK3TNHlsgQvndUz34KWQJO4DLKmzftTvwxL0uX6oPPktmQpATDv8Qk/hxeFn4C83/lShGD6n8fN77mjAuVsCPhfODgcBlxCVT+PWRNjEFpbDub8FwTUcM0ZERqq1gHbrOsScYXFmG6WZSWL7pdqxZ5OVbBQj5x9qt/PtSK3TNHlsgQvndUz34KWQJO4DLKmzftTvwxL0uX6oPPhmHgyKf95kBKwDsc1On/b6ufDEan7eNMW5wnqcjX+woy4XRlZiKfiqR8id19xnABphNmP3Yr9WQD8QlU/j1kTYxBaWw7m/BcE1HDNGREaqtYB26zrEnGFxZhulmUli+6XasWeTlWwUI+cfarfz7Uit0zR5bIEL53VM9+ClkCTuAyyps37U78MS9Ll+qDz5LZkKQEw7/EJP4cXhZ+AvN/5UoRg+p/Hze+5owLlbAj4Xzg4HAZcQlU/j1kTYxBaWw7m/BcE1HDNGREaqtYB26zrEnGFxZhulmUli+6XasWeTlWwUI+cfarfz7Uit0zR5bIEL53VM9+ClkCTuAyyps37U78MS9Ll+qDz5LZkKQEw7/EJP4cXhZ+AvN/5UoRg+p/Hze+5owLlbAj4Xzg4HAZcQlRvweUp/3mQErAOxzU6f9vq58MRqft40xbnCepyNf7CjLhdGVmIp+KpHyJ3X3GcAGmE2Y/div1ZAPxCVT+PWRNjEFpbDub8FwTUcM0ZERqq1gHbrOsScYXFmG6WZSWL7pdqxZ5OVbBQj5x9qt/PtSK3TNHlsgQvndUz34KWQJO4DLKmzftTvwxL0uX6oPPktmQpATDv8Qk/hxeFn4C83/lShGD6n8fN77mjAuVsCPhfODgcBlxCVT+PWRNjEFpbDub8FwTUcM0ZERqq1gHbrOsScYXFmG6WZSWL7pdqxZ5OVbBQj5x9qt/PtSK3TNHlsgQvndUz34KWQJO4DLKmzftTvwxL0uX6oPPktmQpATDv8Qk/hxeFn4C83/lShGD6n8fN77mjAuVsCPhfODgcBlxCVG/B5Sn/eZASsA7HNTp/2+rnwxGp+3jTFucJ6nI1/sKMuF0ZWYin4qkfIndfcZwAaYTZj92K/VkA/EJVP49ZE2MQWlsO5vwXBNRwzRkRGqrWAdus6xJxhcWYbpZlJYvul2rFnk5VsFCPnH2q38+1IrdM0eWyBC+d1TPfgpZAk7gMsqbN+1O/DEvS5fqg8+S2ZCkBMO/xCT+HF4WfgLzf+VKEYPqfx83vuaMC5WwI+F84OBwGXEJVP49ZE2MQWlsO5vwXBNRwzRkRGqrWAdus6xJxhcWYbpZlJYvul2rFnk5VsFCPnH2q38+1IrdM0eWyBC+d1TPfgpZAk7gMsqbN+1O/DEvS5fqg8+S2ZCkBMO/xCT+HF4WfgLzf+VKEYPqfx83vuaMC5WwI+F84OBwGXEJUb8HlKAIZYABgDsKhJbSAAAAACBMweuD9VkeFR5xmbajfPt0PJfs/5kPherR5yyJJyPAVC5BNY537cdQJE5qWYIsW0YFkxEAtvdE4Hc5RKitt+gjp6vkAQOIOpb9FwQL2bdl7oEQ0RXZ9/pYyFENW4AAAAXBoUdAQliAAcLAQABIwMBAQVdABAAAAxuCgGDI6D5AAA="
+	data, err := base64.StdEncoding.DecodeString(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := indexBooruSevenZipWithLimit(data, 1<<20); err == nil {
+		t.Fatal("7z whose skipped entries expand past the cap was accepted")
+	}
+	// With a limit large enough for the padding the same archive still lists.
+	listing, _, err := indexBooruSevenZipWithLimit(data, 4<<20)
+	if err != nil || len(listing.Files) != 1 || listing.Skipped != 1 {
+		t.Fatalf("archive under the cap was not listed: %+v %v", listing, err)
+	}
+}

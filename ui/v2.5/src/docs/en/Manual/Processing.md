@@ -16,7 +16,7 @@ Optional GPU runtimes, models and encoders are installed separately on the machi
 
 **Same image / variants (pHash)** is for visually matching copies and variants; it requires Image perceptual hashes generated from Tasks. **Related content (EVA02)** finds visually related subjects or compositions and uses a separate model and Image index. Neither method proves identical bytes. Open **Review similar images** to inspect matches before acting.
 
-**Related-content index:** Install the EVA02 model if needed and generate embeddings. Unchanged Images are skipped. The index resides on the StashBooru server even when remote inference is used. Model downloads begin only after a user action, and the details panel shows the installed revision and model path.
+**Related-content index:** Install the EVA02 model if needed and generate embeddings. Unchanged Images are skipped. The index resides on the StashBooru server even when remote inference is used. Model downloads begin only after a user action, and the details panel shows the installed revision and model path. **Delete EVA02 model** in that panel removes the model files (about 1.3 GB) from this server; saved embeddings stay, and indexing new Images or EVA02 tagging needs the model again. A second copy left in an older cache folder is removed automatically.
 
 **Tagging defaults:** Image tagging and Video frame tagging share saved thresholds. Higher thresholds retain fewer proposed tags. Filename metadata can work without Camie; supported filename tokens are `%artist%`, `%copyright%`, `%character%`, `%md5%` and `%ext%`. Filename identities take precedence over inferred identities. The **Include parents** settings (Settings → Library) are shared with Tagging.
 
@@ -53,6 +53,7 @@ Select **waifu2x** or **SeedVR2**, scale, hardware and output format for new ups
 **Local model setup:** The optional path fields configure this StashBooru server, not a remote worker. Leave fields blank to use process-environment or worker defaults. When remote processing is selected, configure equivalent paths on the remote machine.
 
 - **waifu2x:** `STASH_WAIFU2X` executable path (blank uses `waifu2x-ncnn-vulkan` from PATH); `STASH_WAIFU2X_MODELS` points to model files including `.param` and `.bin`.
+  CPU mode still needs a Vulkan driver: on a machine without a GPU, install a software driver (Mesa Lavapipe). The StashBooru Docker image no longer includes one to save about 250 MB; add `mesa-vulkan-swrast` in a derived image (see `docker/production/README.md`). The upscaling dialog warns when CPU mode is chosen and no software driver is found.
 - **SeedVR2:** `STASH_SEEDVR2_CLI` locates `inference_cli.py`; `STASH_SEEDVR2_PYTHON` chooses Python (blank uses the converter worker Python); `STASH_SEEDVR2_MODELS` should contain `ema_vae_fp16.safetensors`; `STASH_SEEDVR2_MODEL` overrides the DiT model filename. `STASH_SEEDVR2_BLOCKS_TO_SWAP` uses worker default 32 when set to 0.
 
 **Save local paths** checks the worker's readiness. **Reload** discards unsaved local path changes and reads the saved server settings; it does not change browser upscaling job defaults.

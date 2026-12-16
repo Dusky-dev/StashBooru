@@ -500,6 +500,14 @@ export const MediaUpscalingDialog: React.FC<{
                     </Form.Control>
                   </Form.Group>
                 </Row>
+                {!loading &&
+                  options.hardware === "cpu" &&
+                  !cpuUnsupported &&
+                  selectedUpscaler?.cpuWarning && (
+                    <Alert variant="warning">
+                      {selectedUpscaler.cpuWarning}
+                    </Alert>
+                  )}
                 {!loading && cpuUnsupported && (
                   <Alert variant="warning">
                     This model requires a GPU. Change Processor in Worker and
