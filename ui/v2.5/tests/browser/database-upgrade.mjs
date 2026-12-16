@@ -227,7 +227,7 @@ async function check(viewport, label) {
   assert.deepEqual(await status(page, url), {
     status: "NEEDS_MIGRATION",
     databaseSchema: 99,
-    appSchema: 108,
+    appSchema: 109,
   });
   await page.goto(url, { waitUntil: "networkidle" });
   await page
@@ -269,8 +269,8 @@ async function check(viewport, label) {
   }
   assert.deepEqual(await status(page, url), {
     status: "OK",
-    databaseSchema: 108,
-    appSchema: 108,
+    databaseSchema: 109,
+    appSchema: 109,
   });
   await page.waitForURL(
     (location) =>
@@ -280,7 +280,7 @@ async function check(viewport, label) {
     .getByRole("heading", { name: "Migration required", exact: true })
     .waitFor({ state: "detached" });
   assert.deepEqual(await call(page, url, snapshotQuery, ids), before);
-  schema(join(directory, "library.sqlite"), 108, true);
+  schema(join(directory, "library.sqlite"), 109, true);
   schema(selected, 99, false);
   assert.equal(
     await readFile(blocked, "utf8"),
@@ -328,8 +328,8 @@ async function check(viewport, label) {
   track();
   assert.deepEqual(await status(page, url), {
     status: "OK",
-    databaseSchema: 108,
-    appSchema: 108,
+    databaseSchema: 109,
+    appSchema: 109,
   });
   assert.deepEqual(await call(page, url, snapshotQuery, ids), before);
   await page.close();
@@ -337,7 +337,7 @@ async function check(viewport, label) {
   assert.deepEqual(errors, []);
   console.log(
     label +
-      ": actual 99→108 upgrade, failed backup/draft, custom-path retry, old-schema backup/old-app restore, metadata/aliases/blob bytes, refresh and restart passed."
+      ": actual 99→109 upgrade, failed backup/draft, custom-path retry, old-schema backup/old-app restore, metadata/aliases/blob bytes, refresh and restart passed."
   );
 }
 try {
