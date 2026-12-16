@@ -29,6 +29,7 @@ type ModelStatus struct {
 	Installed  bool   `json:"installed"`
 	Loaded     bool   `json:"loaded"`
 	ModelPath  string `json:"modelPath"`
+	ModelSize  string `json:"modelSize"`
 	Model      string `json:"model"`
 	Revision   string `json:"revision"`
 	Dimensions int    `json:"dimensions"`
@@ -55,6 +56,7 @@ type request struct {
 	Path      string  `json:"path,omitempty"`
 	Threshold float64 `json:"threshold,omitempty"`
 	Limit     int     `json:"limit,omitempty"`
+	Size      string  `json:"size,omitempty"`
 }
 
 type response struct {
@@ -71,6 +73,7 @@ type response struct {
 	Installed     bool            `json:"installed,omitempty"`
 	Loaded        bool            `json:"loaded,omitempty"`
 	ModelPath     string          `json:"model_path,omitempty"`
+	ModelSize     string          `json:"model_size,omitempty"`
 }
 
 func DefaultWorkerPath() string {
@@ -119,10 +122,12 @@ func (c *Client) Delete(ctx context.Context) (ModelStatus, error) {
 	return statusFromResponse(res), nil
 }
 
-// Download explicitly downloads the pinned default embedding model. Nothing in
-// the worker or client calls this implicitly; callers must opt in deliberately.
-func (c *Client) Download(ctx context.Context) (ModelStatus, error) {
-	res, err := c.call(ctx, "download", "")
+// Download explicitly downloads the pinned embedding model in the "full"
+// (default) or "half" size; installing one size removes the other once the
+// new file is in place. Nothing in the worker or client calls this
+// implicitly; callers must opt in deliberately.
+func (c *Client) Download(ctx context.Context, size string) (ModelStatus, error) {
+	res, err := c.callRequest(ctx, request{Op: "download", Size: size})
 	if err != nil {
 		return ModelStatus{}, err
 	}
@@ -137,6 +142,7 @@ func statusFromResponse(res response) ModelStatus {
 		Installed:  res.Installed,
 		Loaded:     res.Loaded,
 		ModelPath:  res.ModelPath,
+		ModelSize:  res.ModelSize,
 		Model:      res.Model,
 		Revision:   res.ModelRevision,
 		Dimensions: res.Dimensions,

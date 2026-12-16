@@ -20,6 +20,7 @@ type camieStatusResponse struct {
 	ModelExists    bool   `json:"modelExists"`
 	MetadataExists bool   `json:"metadataExists"`
 	ModelPath      string `json:"modelPath,omitempty"`
+	ModelSize      string `json:"modelSize,omitempty"`
 	MetadataPath   string `json:"metadataPath,omitempty"`
 	Model          string `json:"model"`
 	TagCount       int    `json:"tagCount"`
@@ -112,6 +113,7 @@ func (rs imageRoutes) CamieStatus(w http.ResponseWriter, r *http.Request) {
 	response.ModelExists = status.ModelExists
 	response.MetadataExists = status.MetadataExists
 	response.ModelPath = status.ModelPath
+	response.ModelSize = status.ModelSize
 	response.MetadataPath = status.MetadataPath
 	response.Model = status.Model
 	response.TagCount = status.TagCount

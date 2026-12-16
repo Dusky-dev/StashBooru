@@ -221,7 +221,11 @@ class RemoteWorkerHandler(BaseHTTPRequestHandler):
                 if path.startswith("/v1/camie/"):
                     if camie is None:
                         raise RuntimeError(f"Camie worker unavailable: {_camie_import_error}")
-                    result = camie.install_model() if path.endswith("/download") else camie.delete_model()
+                    if path.endswith("/download"):
+                        size = (parse_qs(parsed.query).get("size") or ["full"])[0]
+                        result = camie.install_model(size)
+                    else:
+                        result = camie.delete_model()
                 else:
                     result = pixai.install() if path.endswith("/download") else pixai.delete()
                 self._send_json(HTTPStatus.OK, {"ok": True, **result})
@@ -456,6 +460,12 @@ def main() -> int:
         action="store_true",
         help="download the pinned EVA02 embedding/tagging model before starting if it is not installed",
     )
+    parser.add_argument(
+        "--model-size",
+        choices=("full", "half"),
+        default="full",
+        help="with --download-model: full-size EVA02 (1.26 GB, default) or half-size (0.65 GB, about 17%% slower on CPU)",
+    )
     args = parser.parse_args()
 
     if args.max_upload_mb <= 0:
@@ -463,8 +473,8 @@ def main() -> int:
 
     if args.download_model:
         if worker._installed_model_path() is None:
-            worker._download_model(worker._download_destination())
-        if worker._installed_tags_info_path() is None:
+            worker.install_model(args.model_size)
+        elif worker._installed_tags_info_path() is None:
             worker._download_tags_info(worker._tags_info_destination())
 
     status = worker._status_payload()

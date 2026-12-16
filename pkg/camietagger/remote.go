@@ -76,8 +76,12 @@ func (c *RemoteClient) Status(ctx context.Context) (Status, error) {
 	return statusFromResponse(res), nil
 }
 
-func (c *RemoteClient) Download(ctx context.Context) (Status, error) {
-	res, err := c.do(ctx, http.MethodPost, "/v1/camie/download", nil, -1)
+func (c *RemoteClient) Download(ctx context.Context, size string) (Status, error) {
+	endpoint := "/v1/camie/download"
+	if size != "" {
+		endpoint += "?size=" + url.QueryEscape(size)
+	}
+	res, err := c.do(ctx, http.MethodPost, endpoint, nil, -1)
 	if err != nil {
 		return Status{}, err
 	}

@@ -1,3 +1,22 @@
+## StashBooru 1.63.0: optional half-size EVA02 and Camie models — 2026-12-16
+
+- Baseline: develop after PR 504 (1.62.0). Storage report item 5b (project
+  benchmarks/storage-2026-12-15); the owner chose "half-size as an option only".
+- Workers: `download` takes `size` ("full" default, "half"); status reports
+  `model_size`. Installing one size removes the other only after the new file
+  is verified. EVA02 half: `model-fp16.onnx` in the cache folder (size and
+  SHA-256 pinned in visual_embedding_worker.py). Camie half:
+  Smashinfries/camie-tagger-v2-onnx-mobile `camie-tagger-v2-fp16.onnx`,
+  pinned revision and SHA-256 (fetch_model_file revision/expected_sha256).
+- Server: `?size=half` on image/visual-similarity/download and camie/install;
+  camietagger.ModelManager.Download and visualembedding.Client.Download take
+  the size. Remote Camie: POST /v1/camie/download?size=half. Remote EVA02:
+  `remote_worker_server.py --download-model --model-size half`.
+- UI: ModelSizeChoice + "Switch to …" button (VisualSimilaritySettings.tsx).
+- Tests: scripts/tests/test_camie_model_size.py, half-size cases in
+  test_visual_embedding_model_files.py, camietagger remote test,
+  internal/api/model_size_test.go.
+
 ## StashBooru 1.62.0: visual embeddings in Scan and Generate — 2026-12-16
 
 - Baseline: develop f6c07d6 (1.60.0), merged with develop after PR 503 (1.61.0).

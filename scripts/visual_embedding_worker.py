@@ -42,6 +42,18 @@ MODEL_SHA256 = "983f026df23214ba55f78cd5898f76f434fa9230837a4e93f1aaa6c37e284835
 MODEL_SIZE_BYTES = 1_260_436_067
 MODEL_FILENAME = "model.onnx"
 LEGACY_MODEL_FILENAME = "wd-eva02-large-tagger-v3-embedding.onnx"
+# Optional half-size (fp16) copy of the same model, built reproducibly by
+# .github/workflows/half-size-models.yml and published as a release asset.
+# Inputs and outputs stay float32; tag scores and embeddings match the full
+# model (cosine > 0.99999), so saved embeddings stay valid after switching.
+HALF_MODEL_URL = (
+    "https://github.com/Dusky-dev/StashBooru/releases/download/"
+    "models-half-size-1/wd-eva02-large-tagger-v3-fp16.onnx"
+)
+HALF_MODEL_SHA256 = "1840125a39a56d78304748b0705800f5511436c0630aa218feddb99bece845c6"
+HALF_MODEL_SIZE_BYTES = 652_749_190
+HALF_MODEL_FILENAME = "model-fp16.onnx"
+MODEL_SIZES = ("full", "half")
 TAGS_INFO_FILENAME = "tags_info.csv"
 EMBEDDING_DIMENSIONS = 1024
 TAG_COUNT = 10861
@@ -112,12 +124,18 @@ def _model_candidates() -> list[Path]:
     return candidates
 
 
-def _installed_model_path() -> Path | None:
+def _half_model_path() -> Path:
+    return _default_cache_dir() / HALF_MODEL_FILENAME
+
+
+def _installed_full_model_path() -> Path | None:
     for path in _model_candidates():
         try:
             if not path.is_file():
                 continue
             size = path.stat().st_size
+            if os.environ.get("STASH_EMBEDDING_MODEL_PATH") and size == HALF_MODEL_SIZE_BYTES:
+                return path
             if size != MODEL_SIZE_BYTES:
                 _log(
                     f"ignoring model candidate with unexpected size: {path} "
@@ -128,6 +146,40 @@ def _installed_model_path() -> Path | None:
         except OSError as error:
             _log(f"unable to inspect model candidate {path}: {error}")
     return None
+
+
+def _installed_half_model_path() -> Path | None:
+    if os.environ.get("STASH_EMBEDDING_MODEL_PATH"):
+        return None
+    path = _half_model_path()
+    try:
+        if path.is_file() and path.stat().st_size == HALF_MODEL_SIZE_BYTES:
+            return path
+    except OSError as error:
+        _log(f"unable to inspect model candidate {path}: {error}")
+    return None
+
+
+def _installed_model_path() -> Path | None:
+    """Full-size wins when both are present (an interrupted switch)."""
+    return _installed_full_model_path() or _installed_half_model_path()
+
+
+def _installed_model_size() -> str:
+    path = _installed_model_path()
+    if path is None:
+        return ""
+    try:
+        return "half" if path.stat().st_size == HALF_MODEL_SIZE_BYTES else "full"
+    except OSError:
+        return ""
+
+
+def _normalize_size(size: Any) -> str:
+    value = str(size or "full").strip().lower()
+    if value not in MODEL_SIZES:
+        raise ValueError(f"model size must be one of {', '.join(MODEL_SIZES)}")
+    return value
 
 
 def _download_destination() -> Path:
@@ -148,6 +200,7 @@ def _managed_model_files() -> list[Path]:
         files += [
             directory / MODEL_FILENAME,
             directory / LEGACY_MODEL_FILENAME,
+            directory / HALF_MODEL_FILENAME,
             directory / "wd-eva02-large-tagger-v3" / MODEL_FILENAME,
             directory / TAGS_INFO_FILENAME,
             directory / "wd-eva02-large-tagger-v3" / TAGS_INFO_FILENAME,
@@ -160,7 +213,7 @@ def remove_duplicate_models() -> list[str]:
     cache folder or under an older file name, keeping the one in use."""
     if os.environ.get("STASH_EMBEDDING_MODEL_PATH"):
         return []
-    keep = _installed_model_path()
+    keep = _installed_full_model_path()
     if keep is None:
         return []
     removed: list[str] = []
@@ -193,6 +246,38 @@ def delete_model() -> None:
 
 def _model_path() -> Path:
     return _installed_model_path() or _download_destination()
+
+
+def install_model(size: Any = "full") -> None:
+    """Explicit install of the full-size (default) or half-size model. The
+    other size is removed only once the new file is verified and in place."""
+    global _session, _input_name, _target_size
+    size = _normalize_size(size)
+    custom = bool(os.environ.get("STASH_EMBEDDING_MODEL_PATH"))
+    if custom and size == "half":
+        raise RuntimeError("half-size install is disabled for custom model paths")
+    if size == "full":
+        if _installed_full_model_path() is None:
+            _download_model(_download_destination(), "full")
+        stale = [] if custom else [_half_model_path()]
+    else:
+        if _installed_half_model_path() is None:
+            _download_model(_half_model_path(), "half")
+        stale = [
+            path
+            for path in _model_candidates()
+            if path.is_file() and path.stat().st_size == MODEL_SIZE_BYTES
+        ]
+    for path in stale:
+        if path.is_file():
+            path.unlink()
+            _log(f"removed {path} after installing the {size}-size model")
+            _session = None
+            _input_name = None
+            _target_size = None
+    if _installed_tags_info_path() is None:
+        _download_tags_info(_tags_info_destination())
+    remove_duplicate_models()
 
 
 def _tags_info_candidates() -> list[Path]:
@@ -255,21 +340,26 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _download_model(destination: Path) -> None:
+def _download_model(destination: Path, size: str = "full") -> None:
+    url, expected_size, expected_sha = (
+        (HALF_MODEL_URL, HALF_MODEL_SIZE_BYTES, HALF_MODEL_SHA256)
+        if size == "half"
+        else (MODEL_URL, MODEL_SIZE_BYTES, MODEL_SHA256)
+    )
     destination.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix=destination.name + ".", suffix=".part", dir=destination.parent)
     os.close(fd)
     temp_path = Path(temp_name)
 
     try:
-        _log(f"downloading EVA02-Large embedding/tagging model to {destination}")
+        _log(f"downloading {size}-size EVA02-Large embedding/tagging model to {destination}")
         request = urllib.request.Request(
-            MODEL_URL,
+            url,
             headers={"User-Agent": "StashBooru visual-embedding-worker/1"},
         )
         with urllib.request.urlopen(request, timeout=60) as response, temp_path.open("wb") as output:
             expected = response.headers.get("Content-Length")
-            expected_bytes = int(expected) if expected and expected.isdigit() else MODEL_SIZE_BYTES
+            expected_bytes = int(expected) if expected and expected.isdigit() else expected_size
             downloaded = 0
             next_report = 64 * 1024 * 1024
             while True:
@@ -286,15 +376,15 @@ def _download_model(destination: Path) -> None:
                     next_report += 64 * 1024 * 1024
 
         actual_size = temp_path.stat().st_size
-        if actual_size != MODEL_SIZE_BYTES:
+        if actual_size != expected_size:
             raise RuntimeError(
-                f"downloaded model size mismatch: expected {MODEL_SIZE_BYTES}, got {actual_size}"
+                f"downloaded model size mismatch: expected {expected_size}, got {actual_size}"
             )
 
         actual_hash = _sha256(temp_path)
-        if actual_hash != MODEL_SHA256:
+        if actual_hash != expected_sha:
             raise RuntimeError(
-                f"downloaded model checksum mismatch: expected {MODEL_SHA256}, got {actual_hash}"
+                f"downloaded model checksum mismatch: expected {expected_sha}, got {actual_hash}"
             )
         os.replace(temp_path, destination)
         _log("model download complete")
@@ -372,10 +462,11 @@ def _ensure_model() -> Path:
         )
 
     if os.environ.get("STASH_EMBEDDING_VERIFY_MODEL", "0") == "1":
+        expected = HALF_MODEL_SHA256 if _installed_model_size() == "half" else MODEL_SHA256
         actual_hash = _sha256(path)
-        if actual_hash != MODEL_SHA256:
+        if actual_hash != expected:
             raise RuntimeError(
-                f"visual embedding model checksum mismatch: expected {MODEL_SHA256}, got {actual_hash}"
+                f"visual embedding model checksum mismatch: expected {expected}, got {actual_hash}"
             )
     return path
 
@@ -409,6 +500,7 @@ def _status_payload() -> dict[str, Any]:
         "dimensions": EMBEDDING_DIMENSIONS,
         "model_path": str(path),
         "installed": installed_path is not None,
+        "model_size": _installed_model_size(),
         "loaded": _session is not None,
         "tag_metadata_installed": tags_path is not None,
         "tag_metadata_path": str(tags_path or _tags_info_destination()),
@@ -652,11 +744,7 @@ def _handle(request: dict[str, Any]) -> None:
         return
 
     if operation == "download":
-        if _installed_model_path() is None:
-            _download_model(_download_destination())
-        if _installed_tags_info_path() is None:
-            _download_tags_info(_tags_info_destination())
-        remove_duplicate_models()
+        install_model(request.get("size"))
         _response(request_id, ok=True, **_status_payload())
         return
 

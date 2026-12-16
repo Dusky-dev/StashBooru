@@ -76,6 +76,7 @@ jobs:
         python3 -m unittest discover -s scripts/tests -p test_release_stashbooru.py
         python3 -m unittest discover -s scripts/tests -p test_remote_worker_bundle.py
         python3 -m unittest discover -s scripts/tests -p test_visual_embedding_model_files.py
+        python3 -m unittest discover -s scripts/tests -p test_camie_model_size.py
 
     - name: Generate
       run: make generate

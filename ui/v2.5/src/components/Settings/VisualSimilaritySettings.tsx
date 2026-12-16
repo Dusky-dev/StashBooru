@@ -15,8 +15,11 @@ import { ManualLink } from "../Help/context";
 import { FieldHelp, ProcessingSwitch } from "./ProcessingSwitch";
 import { Setting } from "./Inputs";
 
+export type ModelSize = "full" | "half";
+
 interface VisualSimilarityStatus {
   installed: boolean;
+  modelSize?: ModelSize | "";
   loaded: boolean;
   workerOK: boolean;
   workerError?: string;
@@ -40,6 +43,7 @@ interface CamieStatus {
   modelExists: boolean;
   metadataExists: boolean;
   modelPath?: string;
+  modelSize?: ModelSize | "";
   metadataPath?: string;
   model: string;
   tagCount: number;
@@ -132,6 +136,69 @@ export function workerStatus(
   );
 }
 
+/** Measured on 4 CPU cores with 80 Safebooru images (Dec 2026). */
+export const modelSizeFacts = {
+  eva02: {
+    full: "1.26 GB",
+    half: "0.65 GB",
+    help: "Half-size takes about half the disk space and memory. Tags and Find similar results are practically the same (embeddings match the full-size model, so saved ones stay valid), but each image takes a little longer: 1.62 s instead of 1.38 s on a 4-core CPU.",
+  },
+  camie: {
+    full: "0.79 GB",
+    half: "0.39 GB",
+    help: "Half-size takes about half the disk space and memory and proposed 99.8% of the same tags in testing, but each image takes longer: 0.53 s instead of 0.41 s on a 4-core CPU.",
+  },
+} as const;
+
+/**
+ * Full-size (default) or half-size (fp16) model. Installing one size removes
+ * the other once the new file is in place.
+ */
+export const ModelSizeChoice: React.FC<{
+  id: string;
+  model: keyof typeof modelSizeFacts;
+  value: ModelSize;
+  installed?: ModelSize | "";
+  disabled: boolean;
+  onChange: (value: ModelSize) => void;
+}> = ({ id, model, value, installed, disabled, onChange }) => {
+  const facts = modelSizeFacts[model];
+  return (
+    <Form.Group controlId={id} className="model-size-choice mt-2 mb-0">
+      <Form.Label className="mb-1">Model size</Form.Label>
+      <Form.Control
+        as="select"
+        className="input-control"
+        value={value}
+        disabled={disabled}
+        onChange={(event) =>
+          onChange(
+            (event.currentTarget as HTMLSelectElement).value as ModelSize
+          )
+        }
+      >
+        <option value="full">Full-size ({facts.full}, default)</option>
+        <option value="half">Half-size ({facts.half})</option>
+      </Form.Control>
+      <Form.Text className="text-muted">
+        {facts.help}
+        {installed
+          ? ` Installed now: ${installed === "half" ? "half-size" : "full-size"}.`
+          : ""}
+      </Form.Text>
+    </Form.Group>
+  );
+};
+
+/** Keeps a size picker in step with the installed model until changed. */
+function useModelSize(installed?: ModelSize | "") {
+  const [size, setSize] = useState<ModelSize>("full");
+  useEffect(() => {
+    if (installed) setSize(installed);
+  }, [installed]);
+  return [size, setSize] as const;
+}
+
 export const VisualSimilaritySettings: React.FC = () => {
   const Toast = useToast();
   const intl = useIntl();
@@ -220,6 +287,10 @@ export const VisualSimilaritySettings: React.FC = () => {
   }, [Toast, camieConfig]);
 
   const { submitting, startJob } = useModelJob();
+  const [eva02Size, setEva02Size] = useModelSize(status?.modelSize);
+  const [camieSize, setCamieSize] = useModelSize(camieStatus?.modelSize);
+  const eva02Switch =
+    !!status?.installed && !!status.modelSize && status.modelSize !== eva02Size;
 
   const indexSummary = status
     ? `${status.indexedImages.toLocaleString()} / ${status.totalImages.toLocaleString()} images indexed`
@@ -259,14 +330,36 @@ export const VisualSimilaritySettings: React.FC = () => {
                 {statusError || status?.workerError}
               </Alert>
             )}
+            {!isRemote && (
+              <ModelSizeChoice
+                id="eva02-model-size"
+                model="eva02"
+                value={eva02Size}
+                installed={status?.installed ? status.modelSize : ""}
+                disabled={loading || submitting}
+                onChange={setEva02Size}
+              />
+            )}
             <div className="settings-actions mt-3">
               {!isRemote && !status?.installed && (
                 <Button
+                  id="eva02-model-download"
                   variant="secondary"
                   disabled={loading || submitting || !status?.workerOK}
-                  onClick={() => void startJob("download")}
+                  onClick={() => void startJob(`download?size=${eva02Size}`)}
                 >
-                  Download EVA02 model
+                  Download EVA02 model ({modelSizeFacts.eva02[eva02Size]})
+                </Button>
+              )}
+              {!isRemote && eva02Switch && (
+                <Button
+                  id="eva02-model-switch"
+                  variant="secondary"
+                  disabled={loading || submitting || !status?.workerOK}
+                  onClick={() => void startJob(`download?size=${eva02Size}`)}
+                >
+                  Switch to {eva02Size === "half" ? "half-size" : "full-size"}{" "}
+                  EVA02 model ({modelSizeFacts.eva02[eva02Size]})
                 </Button>
               )}
               <Button
@@ -305,7 +398,10 @@ export const VisualSimilaritySettings: React.FC = () => {
                 )}
                 {isRemote ? (
                   <p className="mb-0">
-                    Install or update the model on the remote worker.
+                    Install or update the model on the remote worker. Start it
+                    with <code>--download-model --model-size half</code> for the
+                    half-size model ({modelSizeFacts.eva02.half} instead of{" "}
+                    {modelSizeFacts.eva02.full}).
                   </p>
                 ) : (
                   <>
@@ -315,7 +411,11 @@ export const VisualSimilaritySettings: React.FC = () => {
                         <Button
                           variant="secondary"
                           disabled={loading || submitting || !status.workerOK}
-                          onClick={() => void startJob("download")}
+                          onClick={() =>
+                            void startJob(
+                              `download?size=${status.modelSize || "full"}`
+                            )
+                          }
                         >
                           Re-download EVA02 model
                         </Button>
@@ -326,7 +426,7 @@ export const VisualSimilaritySettings: React.FC = () => {
                           onClick={() => {
                             if (
                               window.confirm(
-                                "Remove the EVA02 model files (about 1.3 GB)? Saved embeddings and Find similar results stay; indexing new Images or tagging with EVA02 needs the model again."
+                                `Remove the EVA02 model files (about ${status.modelSize === "half" ? modelSizeFacts.eva02.half : modelSizeFacts.eva02.full})? Saved embeddings and Find similar results stay; indexing new Images or tagging with EVA02 needs the model again.`
                               )
                             )
                               void startJob("delete");
@@ -540,11 +640,29 @@ export const VisualSimilaritySettings: React.FC = () => {
           statusBadges={workerStatus(loading, camieStatus)}
           error={camieStatusError || camieStatus?.workerError}
           busy={loading || submitting}
-          installLabel="Install Camie model (~800 MB)"
+          installLabel={`Install Camie model (${modelSizeFacts.camie[camieSize]})`}
           deleteLabel="Delete Camie model"
           deleteConfirm="Remove Camie model files from the selected worker?"
-          onInstall={() => void startJob("camie/install")}
+          onInstall={() => void startJob(`camie/install?size=${camieSize}`)}
           onDelete={() => void startJob("camie/delete")}
+          switchLabel={
+            camieStatus?.installed &&
+            camieStatus.modelSize &&
+            camieStatus.modelSize !== camieSize
+              ? `Switch to ${camieSize === "half" ? "half-size" : "full-size"} (${modelSizeFacts.camie[camieSize]})`
+              : undefined
+          }
+          onSwitch={() => void startJob(`camie/install?size=${camieSize}`)}
+          sizeChoice={
+            <ModelSizeChoice
+              id="camie-model-size"
+              model="camie"
+              value={camieSize}
+              installed={camieStatus?.installed ? camieStatus.modelSize : ""}
+              disabled={loading || submitting}
+              onChange={setCamieSize}
+            />
+          }
         >
           {camieStatus?.modelPath && (
             <p>
@@ -557,8 +675,13 @@ export const VisualSimilaritySettings: React.FC = () => {
             </p>
           )}
           <p className="mb-0">
-            The installer fetches <code>camie-tagger-v2.onnx</code> and{" "}
-            <code>camie-tagger-v2-metadata.json</code>
+            The installer fetches{" "}
+            <code>
+              {camieSize === "half"
+                ? "camie-tagger-v2-fp16.onnx"
+                : "camie-tagger-v2.onnx"}
+            </code>{" "}
+            and <code>camie-tagger-v2-metadata.json</code>
             {camieStatus?.backend === "remote"
               ? " on the remote worker"
               : " on this server"}
@@ -590,6 +713,10 @@ export const TaggerModelRow: React.FC<{
   deleteConfirm: string;
   onInstall: () => void;
   onDelete: () => void;
+  /** Shown while the installed size differs from the picked one. */
+  switchLabel?: string;
+  onSwitch?: () => void;
+  sizeChoice?: React.ReactNode;
   children: React.ReactNode;
 }> = ({
   id,
@@ -603,6 +730,9 @@ export const TaggerModelRow: React.FC<{
   deleteConfirm,
   onInstall,
   onDelete,
+  switchLabel,
+  onSwitch,
+  sizeChoice,
   children,
 }) => {
   const intl = useIntl();
@@ -628,6 +758,16 @@ export const TaggerModelRow: React.FC<{
           </ManualLink>
         </h3>
         {statusBadges}
+        {status?.installed && switchLabel && onSwitch && (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy || !status.workerOK}
+            onClick={onSwitch}
+          >
+            {switchLabel}
+          </Button>
+        )}
         {status?.installed ? (
           <Button
             variant="outline-danger"
@@ -650,6 +790,7 @@ export const TaggerModelRow: React.FC<{
           </Button>
         )}
       </div>
+      {sizeChoice}
       {error && (
         <Alert variant="warning" className="mt-2 mb-0">
           {error}

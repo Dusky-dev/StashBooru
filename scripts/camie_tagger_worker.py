@@ -25,6 +25,14 @@ from model_asset_download import fetch_model_file
 MODEL_ID = "Camais03/camie-tagger-v2"
 MODEL_FILENAME = "camie-tagger-v2.onnx"
 METADATA_FILENAME = "camie-tagger-v2-metadata.json"
+# Optional half-size (fp16) export: same inputs, outputs and metadata, about
+# half the disk and memory, roughly 30% slower on CPU. Pinned to one commit
+# and file hash because it comes from a third-party repository.
+HALF_MODEL_ID = "Smashinfries/camie-tagger-v2-onnx-mobile"
+HALF_MODEL_REVISION = "1142d36ad29ad856fac9de7d1ebe2463eb6cabdc"
+HALF_MODEL_FILENAME = "camie-tagger-v2-fp16.onnx"
+HALF_MODEL_SHA256 = "5a8612c9209f17b4d1aa408c90f0daad280eae64de255c0cef71fff71fe90bdf"
+MODEL_SIZES = ("full", "half")
 DEFAULT_THRESHOLD = 0.492
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
@@ -50,11 +58,42 @@ def _cache_dir() -> Path:
     return visual._default_cache_dir() / "camie"
 
 
+def _full_model_path() -> Path:
+    return _cache_dir() / MODEL_FILENAME
+
+
+def _half_model_path() -> Path:
+    return _cache_dir() / HALF_MODEL_FILENAME
+
+
 def _model_path() -> Path:
+    """The model file in use: a custom path, else the installed full-size
+    model, else the installed half-size one, else where full-size goes."""
     configured = os.environ.get("STASH_CAMIE_MODEL_PATH", "").strip()
     if configured:
         return Path(configured).expanduser()
-    return _cache_dir() / MODEL_FILENAME
+    full = _full_model_path()
+    if not full.is_file() and _half_model_path().is_file():
+        return _half_model_path()
+    return full
+
+
+def _model_size() -> str:
+    """Which managed model is installed: full, half, or "" (none/custom)."""
+    if os.environ.get("STASH_CAMIE_MODEL_PATH", "").strip():
+        return ""
+    if _full_model_path().is_file():
+        return "full"
+    if _half_model_path().is_file():
+        return "half"
+    return ""
+
+
+def _normalize_size(size: Any) -> str:
+    value = str(size or "full").strip().lower()
+    if value not in MODEL_SIZES:
+        raise ValueError(f"model size must be one of {', '.join(MODEL_SIZES)}")
+    return value
 
 
 def _metadata_path() -> Path:
@@ -140,6 +179,7 @@ def _status_payload() -> dict[str, Any]:
         "model_path": str(model_path),
         "metadata_path": str(metadata_path),
         "model_exists": model_exists,
+        "model_size": _model_size() if model_exists else "",
         "metadata_exists": metadata_exists,
         "installed": model_exists and metadata_exists and not status_error,
         "loaded": _session is not None,
@@ -296,14 +336,38 @@ def tag(path_value: str, threshold: float = DEFAULT_THRESHOLD, limit: int = DEFA
     return predictions
 
 
-def install_model() -> dict[str, Any]:
-    """Explicit on-demand install; existing files are retained."""
+def install_model(size: Any = "full") -> dict[str, Any]:
+    """Explicit on-demand install of the full-size (default) or half-size
+    model. Installing one size removes the other only after the new file is
+    in place, so a failed download leaves the working model alone."""
+    global _session, _input_name, _target_size
     global _metadata, _idx_to_tag, _tag_to_category, _tag_count
+    size = _normalize_size(size)
     if os.environ.get("STASH_CAMIE_MODEL_PATH") or os.environ.get("STASH_CAMIE_METADATA_PATH"):
         raise RuntimeError("automatic Camie installation is disabled for custom model paths")
     with _model_install_lock:
-        if not _model_path().is_file():
-            fetch_model_file(MODEL_ID, MODEL_FILENAME, _model_path())
+        wanted, other = (
+            (_full_model_path(), _half_model_path())
+            if size == "full"
+            else (_half_model_path(), _full_model_path())
+        )
+        if not wanted.is_file():
+            if size == "full":
+                fetch_model_file(MODEL_ID, MODEL_FILENAME, wanted)
+            else:
+                fetch_model_file(
+                    HALF_MODEL_ID,
+                    HALF_MODEL_FILENAME,
+                    wanted,
+                    revision=HALF_MODEL_REVISION,
+                    expected_sha256=HALF_MODEL_SHA256,
+                )
+        if other.is_file():
+            _session = None
+            _input_name = None
+            _target_size = None
+            other.unlink(missing_ok=True)
+            _log(f"removed {other.name} after installing the {size}-size model")
         if not _metadata_path().is_file():
             fetch_model_file(MODEL_ID, METADATA_FILENAME, _metadata_path())
         _metadata = _idx_to_tag = _tag_to_category = None
@@ -320,7 +384,7 @@ def delete_model() -> dict[str, Any]:
         _session = None
         _input_name = None
         _target_size = None
-        for path in (_model_path(), _metadata_path()):
+        for path in (_full_model_path(), _half_model_path(), _metadata_path()):
             path.unlink(missing_ok=True)
     _metadata = _idx_to_tag = _tag_to_category = None
     _tag_count = 0
@@ -342,7 +406,7 @@ def _handle(request: dict[str, Any]) -> None:
         return
 
     if operation == "download":
-        _response(request_id, ok=True, **install_model())
+        _response(request_id, ok=True, **install_model(request.get("size")))
         return
 
     if operation == "delete":
