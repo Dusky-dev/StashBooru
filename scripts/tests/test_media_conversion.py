@@ -703,5 +703,59 @@ class EncodeTests(unittest.TestCase):
                 self.assertEqual(len(response.read()), int(response.getheader("Content-Length")))
 
 
+class PixelLimitTests(unittest.TestCase):
+    @staticmethod
+    def png_header(path, width, height):
+        # A valid PNG signature and IHDR are all Pillow reads on open, so huge
+        # dimensions can be tested without allocating their pixels.
+        def chunk(name, data):
+            return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data) & 0xFFFFFFFF)
+        ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+        path.write_bytes(converter.PNG_SIGNATURE + chunk(b"IHDR", ihdr) +
+                         chunk(b"IDAT", zlib.compress(b"")) + chunk(b"IEND", b""))
+
+    def test_limit_setting_defaults_clamps_and_cannot_be_disabled(self):
+        self.assertEqual(converter.configured_max_image_pixels(""), 256 * 1024 * 1024)
+        self.assertEqual(converter.configured_max_image_pixels("0"), 256 * 1024 * 1024)
+        self.assertEqual(converter.configured_max_image_pixels("-5"), 256 * 1024 * 1024)
+        self.assertEqual(converter.configured_max_image_pixels("lots"), 256 * 1024 * 1024)
+        self.assertEqual(converter.configured_max_image_pixels("500000000"), 500_000_000)
+        self.assertEqual(converter.configured_max_image_pixels(str(10 ** 12)), 1024 * 1024 * 1024)
+
+    def test_187_megapixel_image_opens_past_pillow_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "scan.png"
+            self.png_header(path, 15000, 12490)  # 187.35 MP, the size that failed
+            with converter.open_image(path) as image:
+                self.assertEqual(image.size, (15000, 12490))
+
+    def test_image_over_the_cap_gets_a_clear_error_before_decoding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "bomb.png"
+            self.png_header(path, 20000, 20000)
+            with self.assertRaisesRegex(ValueError, "400 MP.*limit is 268 MP.*STASH_CONVERTER_MAX_IMAGE_PIXELS"):
+                converter.open_image(path)
+            with patch.object(converter, "MAX_IMAGE_PIXELS", 100):
+                small = Path(temporary) / "small.png"
+                self.png_header(small, 20, 20)
+                with self.assertRaises(ValueError):
+                    converter.open_image(small)
+                with self.assertRaises(ValueError):
+                    converter.check_image_pixels(20, 20)
+
+    def test_animation_metadata_skips_rgba_copy_for_opaque_stills(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as temporary:
+            opaque = Path(temporary) / "opaque.png"
+            Image.new("RGB", (8, 8), (1, 2, 3)).save(opaque)
+            clear = Path(temporary) / "clear.png"
+            Image.new("RGBA", (8, 8), (1, 2, 3, 0)).save(clear)
+            solid = Path(temporary) / "solid.png"
+            Image.new("RGBA", (8, 8), (1, 2, 3, 255)).save(solid)
+            self.assertEqual(converter.animation_metadata(opaque), {"alpha": False})
+            self.assertEqual(converter.animation_metadata(clear), {"alpha": True})
+            self.assertEqual(converter.animation_metadata(solid), {"alpha": False})
+
+
 if __name__ == "__main__":
     unittest.main()
