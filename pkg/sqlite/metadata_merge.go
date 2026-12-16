@@ -24,6 +24,19 @@ func mergeConflictCount(ctx context.Context, query string, args ...interface{}) 
 	return count > 0, nil
 }
 
+// mergedNameFromSite reports whether a merged-away record was named after a
+// site name linked to either record, such as an Artist a download named
+// "creator:patreon:57393445". That name stays searchable through the link,
+// so it is not kept as an alias: aliases are matched globally by tagging.
+// The comparison is the one Identities uses to offer the merge.
+func mergedNameFromSite(ctx context.Context, column, name string, ids ...int) (bool, error) {
+	var count int
+	err := dbWrapper.Get(ctx, &count, `SELECT COUNT(*) FROM provider_identities
+WHERE `+column+` IN (?,?) AND (lower(trim(replace(target,'_',' ')))=lower(trim(replace(?,'_',' ')))
+OR lower(trim(replace(label,'_',' ')))=lower(trim(replace(?,'_',' '))))`, ids[0], ids[1], name, name)
+	return count > 0, err
+}
+
 func (qb *StudioStore) Merge(ctx context.Context, sourceID, destinationID int) error {
 	if err := qb.merge(ctx, sourceID, destinationID, false); err != nil {
 		return err
@@ -196,7 +209,11 @@ AND alias IN (SELECT alias FROM studio_aliases WHERE studio_id=?)`, sourceID, de
 	if err := mergeExec(ctx, "UPDATE studio_aliases SET studio_id=? WHERE studio_id=?", destinationID, sourceID); err != nil {
 		return err
 	}
-	if source.Name != dest.Name {
+	siteName, err := mergedNameFromSite(ctx, "studio_id", source.Name, sourceID, destinationID)
+	if err != nil {
+		return err
+	}
+	if source.Name != dest.Name && !siteName {
 		conflict, err := mergeConflictCount(ctx,
 			"SELECT COUNT(*) FROM studio_aliases WHERE alias=? AND studio_id!=?",
 			source.Name, destinationID)
@@ -372,7 +389,11 @@ WHERE copyright_id=? AND role='' AND EXISTS (SELECT 1 FROM copyright_structural_
 SELECT ?,alias FROM copyright_aliases WHERE copyright_id=?`, destinationID, sourceID); err != nil {
 		return err
 	}
-	if src.Name != dst.Name {
+	siteName, err := mergedNameFromSite(ctx, "copyright_id", src.Name, sourceID, destinationID)
+	if err != nil {
+		return err
+	}
+	if src.Name != dst.Name && !siteName {
 		if err := mergeExec(ctx, "INSERT OR IGNORE INTO copyright_aliases(copyright_id,alias) VALUES (?,?)", destinationID, src.Name); err != nil {
 			return err
 		}

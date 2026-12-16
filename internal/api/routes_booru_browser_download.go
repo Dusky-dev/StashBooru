@@ -468,7 +468,7 @@ func (rs booruBrowserRoutes) StartDownload(w http.ResponseWriter, r *http.Reques
 				if input.Convert && !converted {
 					set("importing/converting")
 				}
-				imported, err := rs.importFile(ctx, path, source, post, input.Convert && !converted, progress)
+				imported, err := rs.importFile(ctx, path, source, rs.withArchiveCreatorNames(ctx, source, post), input.Convert && !converted, progress)
 				if err != nil {
 					return fmt.Errorf("saved file still needs import or conversion: %w", err)
 				}
@@ -575,7 +575,7 @@ func (rs booruBrowserRoutes) StartDownload(w http.ResponseWriter, r *http.Reques
 			if input.Convert {
 				set("importing/converting")
 			}
-			imported, importErr := rs.importFile(ctx, saved, source, post, input.Convert, progress)
+			imported, importErr := rs.importFile(ctx, saved, source, rs.withArchiveCreatorNames(ctx, source, post), input.Convert, progress)
 			booruDownloads.Lock()
 			state.Library = &imported
 			state.Converted = imported.Converted

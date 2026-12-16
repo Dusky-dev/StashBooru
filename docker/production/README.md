@@ -11,7 +11,18 @@ On some distributions, `docker compose` is shipped separately, usually as `docke
 
 ### Get the Docker Compose files
 
-The production compose file uses `ghcr.io/dusky-dev/stashbooru:develop`, which is built from this repository's x86_64 Dockerfile.
+The production compose file uses `ghcr.io/dusky-dev/stashbooru:develop-full`, which is built from this repository's x86_64 Dockerfile.
+
+### Slim and full images
+
+Every tag comes in two variants:
+
+| Tag | Includes | Use it when |
+| --- | --- | --- |
+| `latest`, `develop`, `X.Y.Z` (slim, the default) | Everything except numpy and onnxruntime | You don't use the related-content index (EVA02) or the Camie tagger on this server, or you run them on a remote worker |
+| `latest-full`, `develop-full`, `X.Y.Z-full` | numpy and onnxruntime too (about 210 MB more unpacked, 50 MB more to download) | You use EVA02 "More like this"/similarity sorting, Camie tagging, or the experimental image storage tools on this server |
+
+In the slim image, EVA02 and Camie say they need the `-full` image instead of failing silently. PixAI installs its own runtime the first time you use it, so it works in both. Switching variants only changes the image; your config, database and models stay where they are.
 
 ```
 mkdir stashbooru && cd stashbooru

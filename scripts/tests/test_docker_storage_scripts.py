@@ -25,7 +25,7 @@ RUNTIME_ENTRY_POINTS = (
 class DockerStorageScriptsTests(unittest.TestCase):
     def test_runtime_image_copies_complete_python_storage_tree(self):
         dockerfile = DOCKERFILE.read_text(encoding="utf-8")
-        self.assertRegex(dockerfile, r"(?m)^FROM alpine:latest$")
+        self.assertRegex(dockerfile, r"(?m)^FROM alpine:latest AS common$")
         self.assertRegex(dockerfile, r"(?m)^WORKDIR /$")
         self.assertRegex(
             dockerfile, r"(?m)^COPY --from=backend /stash/scripts /scripts$",
@@ -34,8 +34,16 @@ class DockerStorageScriptsTests(unittest.TestCase):
             dockerfile,
             r"(?m)^ENV STASH_IMAGE_STORAGE_ESTIMATE_SCRIPT=/scripts/image_storage_estimate\.py$",
         )
-        for dep in ("python3", "py3-numpy", "py3-pillow"):
+        for dep in ("python3", "py3-pillow"):
             self.assertRegex(dockerfile, rf"(?m)^    {re.escape(dep)} \\?$")
+        # numpy (storage tools, EVA02, Camie) is in the -full image only;
+        # the slim default image is the last stage.
+        self.assertRegex(dockerfile, r"(?m)^FROM common AS full$")
+        self.assertRegex(dockerfile, r"(?m)^RUN apk add --no-cache py3-numpy py3-onnxruntime")
+        self.assertRegex(dockerfile, r"(?m)^ENV STASHBOORU_IMAGE_VARIANT=full$")
+        last_from = re.findall(r"(?m)^FROM .*$", dockerfile)[-1]
+        self.assertEqual(last_from, "FROM common AS slim")
+        self.assertRegex(dockerfile, r"(?m)^ENV STASHBOORU_IMAGE_VARIANT=slim$")
         for script in RUNTIME_ENTRY_POINTS:
             path = SCRIPTS / script
             self.assertTrue(path.is_file(), f"missing runtime script {script}")

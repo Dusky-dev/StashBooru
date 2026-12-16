@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/stashapp/stash/pkg/imagevariant"
 )
 
 const (
@@ -291,6 +293,9 @@ func (c *Client) call(ctx context.Context, req request) (response, error) {
 func (c *Client) startLocked() error {
 	if c.cmd != nil {
 		return nil
+	}
+	if err := imagevariant.MissingAIRuntime("Camie tagging"); err != nil {
+		return err
 	}
 
 	workerPath := c.workerPath

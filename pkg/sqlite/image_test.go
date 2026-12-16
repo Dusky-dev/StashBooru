@@ -3566,3 +3566,94 @@ func TestImageQueryCustomFields(t *testing.T) {
 // TODO Count
 // TODO SizeCount
 // TODO All
+
+// Animated GIFs are stored as video files. Resolution sort, resolution and
+// orientation filters and megapixels must use their dimensions too.
+func TestImageQueryVideoBackedResolution(t *testing.T) {
+	withRollbackTxn(func(ctx context.Context) error {
+		iqb := db.Image
+
+		gif := &models.VideoFile{
+			BaseFile: &models.BaseFile{
+				Path:           getFilePath(folderIdxWithImageFiles, "resolution-animated.gif"),
+				Basename:       "resolution-animated.gif",
+				ParentFolderID: folderIDs[folderIdxWithImageFiles],
+				Size:           100,
+			},
+			Format:     "gif",
+			VideoCodec: "gif",
+			Width:      500,
+			Height:     400,
+		}
+		if err := db.File.Create(ctx, gif); err != nil {
+			t.Fatalf("creating gif file: %v", err)
+		}
+		small := createImageTestFile(ctx, t, "resolution-small.jpg", 100, 100, 100)
+		big := createImageTestFile(ctx, t, "resolution-big.jpg", 100, 2000, 2000)
+
+		ids := map[models.FileID]int{}
+		for _, fileID := range []models.FileID{small, gif.ID, big} {
+			image := &models.Image{Title: "video backed resolution test"}
+			if err := iqb.Create(ctx, &models.CreateImageInput{
+				Image:   image,
+				FileIDs: []models.FileID{fileID},
+			}); err != nil {
+				t.Fatalf("creating image: %v", err)
+			}
+			ids[fileID] = image.ID
+		}
+
+		title := &models.StringCriterionInput{
+			Modifier: models.CriterionModifierEquals,
+			Value:    "video backed resolution test",
+		}
+		query := func(dir models.SortDirectionEnum, filter models.ImageFilterType) ([]int, *models.ImageQueryResult) {
+			sort := "resolution"
+			filter.Title = title
+			result, err := iqb.Query(ctx, models.ImageQueryOptions{
+				QueryOptions: models.QueryOptions{
+					FindFilter: &models.FindFilterType{Sort: &sort, Direction: &dir},
+					Count:      true,
+				},
+				ImageFilter: &filter,
+				Megapixels:  true,
+			})
+			if err != nil {
+				t.Fatalf("querying images: %v", err)
+			}
+			images, err := result.Resolve(ctx)
+			if err != nil {
+				t.Fatalf("resolving images: %v", err)
+			}
+			var got []int
+			for _, i := range images {
+				got = append(got, i.ID)
+			}
+			return got, result
+		}
+
+		got, result := query(models.SortDirectionEnumAsc, models.ImageFilterType{})
+		assert.Equal(t, []int{ids[small], ids[gif.ID], ids[big]}, got)
+		assert.InDelta(t, float64(100*100+500*400+2000*2000)/1000000, result.Megapixels, 0.000001)
+
+		got, _ = query(models.SortDirectionEnumDesc, models.ImageFilterType{})
+		assert.Equal(t, []int{ids[big], ids[gif.ID], ids[small]}, got)
+
+		got, _ = query(models.SortDirectionEnumAsc, models.ImageFilterType{
+			Resolution: &models.ResolutionCriterionInput{
+				Value:    models.ResolutionEnumStandard, // 480p
+				Modifier: models.CriterionModifierLessThan,
+			},
+		})
+		assert.Equal(t, []int{ids[small], ids[gif.ID]}, got)
+
+		got, _ = query(models.SortDirectionEnumAsc, models.ImageFilterType{
+			Orientation: &models.OrientationCriterionInput{
+				Value: []models.OrientationEnum{models.OrientationLandscape},
+			},
+		})
+		assert.Equal(t, []int{ids[gif.ID]}, got)
+
+		return nil
+	})
+}

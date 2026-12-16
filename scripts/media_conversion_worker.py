@@ -31,6 +31,65 @@ THREADS = max(1, int(os.environ.get("STASH_CONVERTER_THREADS", "4")))
 INPUT_FORMATS = "mov,matroska,webm,avi,asf,flv,mpeg,mpegts,ogg,nut,ivf,h264,hevc,mjpeg,image2,image2pipe,jpeg_pipe,png_pipe,apng,gif,webp_pipe,bmp_pipe,tiff_pipe,jpegxl_pipe,jpegxl_anim,ico,exr_pipe,j2k_pipe"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 MAX_DECODED_WEBP_FRAME_BYTES = 512 * 1024 * 1024
+# Largest still image (width x height) the converter will decode. Pillow's own
+# decompression-bomb guard stops at 179 MP, which rejects real scans and
+# panoramas. 256 MP (16384 x 16384, 1 GiB as RGBA) keeps a bound on memory;
+# hosts with more RAM can raise it, up to a fixed 1 GP ceiling, but never
+# turn it off.
+DEFAULT_MAX_IMAGE_PIXELS = 256 * 1024 * 1024
+MAX_IMAGE_PIXELS_CEILING = 1024 * 1024 * 1024
+
+
+def configured_max_image_pixels(raw: str | None = None) -> int:
+    if raw is None:
+        raw = os.environ.get("STASH_CONVERTER_MAX_IMAGE_PIXELS", "")
+    raw = raw.strip()
+    if not raw:
+        return DEFAULT_MAX_IMAGE_PIXELS
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_MAX_IMAGE_PIXELS
+    if value <= 0:
+        return DEFAULT_MAX_IMAGE_PIXELS
+    return min(value, MAX_IMAGE_PIXELS_CEILING)
+
+
+MAX_IMAGE_PIXELS = configured_max_image_pixels()
+
+
+def check_image_pixels(width: int, height: int) -> None:
+    pixels = int(width) * int(height)
+    if pixels > MAX_IMAGE_PIXELS:
+        raise ValueError(
+            f"image is {width}x{height} ({pixels / 1_000_000:.0f} MP); this converter's limit is "
+            f"{MAX_IMAGE_PIXELS / 1_000_000:.0f} MP (STASH_CONVERTER_MAX_IMAGE_PIXELS); source kept")
+
+
+def open_image(path: Path):
+    """Open with Pillow after an explicit pixel check (only the header is read).
+
+    Pillow's guard is set to the same cap as a backstop, so a file whose header
+    lies still cannot decode far past it.
+    """
+    import warnings
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+    with warnings.catch_warnings():
+        # Pillow warns between 1x and 2x its limit; the check below decides.
+        warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+        try:
+            image = Image.open(path)
+        except Image.DecompressionBombError as error:
+            raise ValueError(
+                f"image exceeds this converter's limit of {MAX_IMAGE_PIXELS / 1_000_000:.0f} MP "
+                f"(STASH_CONVERTER_MAX_IMAGE_PIXELS): {error}; source kept") from None
+    try:
+        check_image_pixels(image.width, image.height)
+    except BaseException:
+        image.close()
+        raise
+    return image
 MIN_NORMALIZED_FRAME_DELAY_SECONDS = 0.01
 
 # id: (label, extension, family, encoder candidates, controls)
@@ -325,7 +384,7 @@ def jxl_retry_input(source: Path, directory: Path, before: dict, cancelled=None)
             raise ValueError("cannot safely normalize animation without complete frame timing; source kept")
         from PIL import Image
         apng = directory / "jxl-retry-animation.png"
-        with Image.open(source) as image:
+        with open_image(source) as image:
             if image.width * image.height * 4 > MAX_DECODED_WEBP_FRAME_BYTES:
                 raise ValueError("animated image frame exceeds the 512 MiB decoded-frame budget")
             animation_to_apng(image, apng, directory / "jxl-retry-frame.png",
@@ -491,7 +550,7 @@ def prepare_input(source: Path, directory: Path, cancelled=None, known_single_fr
     is_webp = signature[:4] == b"RIFF" and signature[8:] == b"WEBP"
     if is_gif or is_png or is_webp:
         from PIL import Image
-        with Image.open(source) as im:
+        with open_image(source) as im:
             count = int(getattr(im, "n_frames", 1))
             if count > 1 and im.format in ("GIF", "PNG", "WEBP"):
                 if im.info.get("default_image"):
@@ -522,9 +581,9 @@ def prepare_input(source: Path, directory: Path, cancelled=None, known_single_fr
 
 
 def animation_metadata(source: Path) -> dict:
-    from PIL import Image, UnidentifiedImageError
+    from PIL import UnidentifiedImageError
     try:
-        im = Image.open(source)
+        im = open_image(source)
     except (UnidentifiedImageError, OSError):
         return {}
     with im:
@@ -538,7 +597,10 @@ def animation_metadata(source: Path) -> dict:
         for i in range(count):
             im.seek(i)
             im.load()
-            alpha |= im.convert("RGBA").getextrema()[3][0] < 255
+            # Only modes that can carry transparency need a check; converting
+            # every RGB frame to RGBA doubled peak memory on huge stills.
+            if not alpha and (im.mode in ("RGBA", "LA", "PA", "RGBa", "La") or "transparency" in im.info):
+                alpha = im.convert("RGBA").getextrema()[3][0] < 255
             durations.append(float(im.info.get("duration") or 0) / 1000)
         if count == 1:
             return {"alpha": alpha}
@@ -648,7 +710,7 @@ def animated_webp_encode(source: Path, metadata_source: Path, output: Path, temp
     """Encode WebP frames independently and mux them without dropping repeats."""
     from PIL import Image
 
-    with Image.open(source) as image:
+    with open_image(source) as image:
         frame_count = int(getattr(image, "n_frames", 1))
         if frame_count < 2 or len(durations) != frame_count:
             raise ValueError("Pillow could not read the complete animation frame sequence")
@@ -661,7 +723,7 @@ def animated_webp_encode(source: Path, metadata_source: Path, output: Path, temp
         profile_source = image
         if metadata_source != source:
             try:
-                profile_source = Image.open(metadata_source)
+                profile_source = open_image(metadata_source)
             except (OSError, ValueError):
                 profile_source = image
         close_profile_source = profile_source is not image
@@ -999,6 +1061,9 @@ def convert(source: Path, output: Path, raw: dict, cancelled=None) -> dict:
         directory = Path(temporary)
         decoded = prepare_input(source, directory, cancelled)
         before = probe(decoded, cancelled)
+        # Paths that go straight to cjxl or FFmpeg never open the file in
+        # Pillow, so apply the same pixel cap to the probed size.
+        check_image_pixels(before["width"], before["height"])
         if before["streams"] != 1 + before["audioStreams"]:
             raise ValueError("embedded subtitles, attachments or data tracks require a separate remux; source kept")
         if family == "image" and before["frames"] > 1 and fmt in ANIMATED_VARIANTS:

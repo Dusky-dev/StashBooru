@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 var filenameToken = regexp.MustCompile(`%([a-z_][a-z0-9_]*)%`)
@@ -90,6 +91,7 @@ func renderFilenameWithSeparator(format string, s Source, p Post, md5, extension
 	if date, err := time.Parse(time.RFC3339, p.CreatedAt); err == nil {
 		values["date"] = date.UTC().Format("01-02-2006 15.04")
 	}
+	lists := map[string][]string{}
 	for _, category := range []string{"artist", "copyright", "character"} {
 		tags := []string{}
 		for _, tag := range p.Tags {
@@ -101,19 +103,134 @@ func renderFilenameWithSeparator(format string, s Source, p Post, md5, extension
 				tags = append(tags, value)
 			}
 		}
+		lists[category] = tags
 		values[category] = strings.Join(tags, separator)
 	}
 	parts := strings.Split(format, "/")
 	for i, part := range parts {
-		rendered := filenameToken.ReplaceAllStringFunc(part, func(token string) string { return filenameComponent(values[strings.Trim(token, "%")]) })
-		parts[i] = filenameComponent(rendered)
-		if len(parts[i]) > 200 {
-			return "", fmt.Errorf("rendered filename component exceeds 200 bytes; choose shorter tokens")
-		}
+		parts[i] = renderFilenameComponent(part, values, lists, separator, i == len(parts)-1)
 	}
 	value := strings.Join(parts, "/")
 	if len(value) > 1200 {
 		return "", fmt.Errorf("rendered path is too long")
 	}
 	return value, nil
+}
+
+const (
+	maxFilenameComponentBytes = 200
+	// A shortened file name leaves room for the "_N" suffix that collision
+	// handling adds, so the final name still stays at or under 200 bytes.
+	shortenedFilenameBytes = 190
+)
+
+// Tokens that identify a post or describe the file are never shortened, so a
+// shortened name still finds the same post and stays unique.
+var fixedFilenameTokens = map[string]bool{"id": true, "asset_id": true, "md5": true, "ext": true, "num": true, "position": true, "width": true, "height": true, "score": true, "date": true, "current_date": true, "authorid": true}
+
+// renderFilenameComponent fills one template component. A component over 200
+// bytes is shortened instead of failing the download: the longest text token
+// shrinks first (tag lists lose tags from the end and gain a "more" marker,
+// other text is cut at a character boundary), and only if the template's own
+// text is still too long is the whole name cut, keeping its extension. The
+// result is deterministic, because filename migration re-renders templates to
+// find saved files. Components that already fit are unchanged.
+func renderFilenameComponent(part string, values map[string]string, lists map[string][]string, separator string, last bool) string {
+	local := make(map[string]string, len(values))
+	for k, v := range values {
+		local[k] = v
+	}
+	render := func() string {
+		return filenameComponent(filenameToken.ReplaceAllStringFunc(part, func(token string) string {
+			return filenameComponent(local[strings.Trim(token, "%")])
+		}))
+	}
+	rendered := render()
+	if len(rendered) <= maxFilenameComponentBytes {
+		return rendered
+	}
+	limit := maxFilenameComponentBytes
+	if last {
+		limit = shortenedFilenameBytes
+	}
+	names := []string{}
+	seen := map[string]bool{}
+	for _, m := range filenameToken.FindAllStringSubmatch(part, -1) {
+		if !fixedFilenameTokens[m[1]] && !seen[m[1]] {
+			seen[m[1]] = true
+			names = append(names, m[1])
+		}
+	}
+	kept := map[string]int{}
+	for _, name := range names {
+		kept[name] = len(lists[name])
+	}
+	exhausted := map[string]bool{}
+	for len(rendered) > limit {
+		best, bestLen := "", 0
+		for _, name := range names {
+			if n := len(filenameComponent(local[name])); !exhausted[name] && n > bestLen {
+				best, bestLen = name, n
+			}
+		}
+		if best == "" {
+			break
+		}
+		if kept[best] > 1 {
+			kept[best]--
+			local[best] = strings.Join(lists[best][:kept[best]], separator) + separator + "more"
+			rendered = render()
+			continue
+		}
+		before := len(rendered)
+		current := filenameComponent(local[best])
+		cut := truncateUTF8(current, len(current)-(len(rendered)-limit))
+		if cut == "" {
+			cut = truncateUTF8(current, utf8.RuneLen([]rune(current)[0]))
+		}
+		local[best] = cut
+		rendered = render()
+		if len(rendered) >= before {
+			exhausted[best] = true
+		}
+	}
+	if len(rendered) <= limit {
+		return rendered
+	}
+	suffix := ""
+	if last {
+		if ext := "." + filenameComponent(local["ext"]); strings.HasSuffix(rendered, ext) && len(ext) < limit {
+			suffix = ext
+		}
+	}
+	stem := strings.TrimRight(truncateUTF8(strings.TrimSuffix(rendered, suffix), limit-len(suffix)), " .")
+	if stem == "" {
+		stem = "unknown"
+	}
+	return filenameComponent(stem + suffix)
+}
+
+// truncateUTF8 returns at most n bytes of s, cut at a character boundary and
+// never between a character and the combining marks or joiners that follow it.
+func truncateUTF8(s string, n int) string {
+	if n >= len(s) {
+		return s
+	}
+	if n <= 0 {
+		return ""
+	}
+	i := n
+	for i > 0 && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	for i > 0 {
+		next, _ := utf8.DecodeRuneInString(s[i:])
+		previous, _ := utf8.DecodeLastRuneInString(s[:i])
+		if !unicode.Is(unicode.Mn, next) && !unicode.Is(unicode.Me, next) && next != '\u200d' && previous != '\u200d' {
+			break
+		}
+		_, size := utf8.DecodeLastRuneInString(s[:i])
+		i -= size
+	}
+	return strings.TrimRight(s[:i], " .")
 }

@@ -49,13 +49,11 @@ ARG STASH_VERSION
 RUN make flags-release flags-pie flags-packed-relocs stash
 
 # Final Runnable Image
-FROM alpine:latest
+FROM alpine:latest AS common
 
 # Software Vulkan (mesa-vulkan-swrast, ~250 MB with LLVM) is not included:
 # CPU-only waifu2x needs it, see docker/production/README.md for a one-line
 # derived image. vulkan-loader and gcompat stay for GPU waifu2x passthrough.
-# sympy/mpmath and onnx_test_runner come with py3-onnxruntime but inference
-# never uses them, so they are removed in the same layer (~66 MB).
 RUN apk upgrade --no-cache \
     && apk add --no-cache \
     ca-certificates \
@@ -64,19 +62,10 @@ RUN apk upgrade --no-cache \
     libjxl-tools \
     python3 \
     py3-pip \
-    py3-numpy \
     py3-pillow \
-    py3-onnxruntime \
     gcompat \
     libstdc++ \
-    vulkan-loader \
-    && rm -rf /usr/lib/python3*/site-packages/sympy \
-        /usr/lib/python3*/site-packages/sympy-* \
-        /usr/lib/python3*/site-packages/mpmath \
-        /usr/lib/python3*/site-packages/mpmath-* \
-        /usr/lib/python3*/site-packages/isympy.py \
-        /usr/bin/onnx_test_runner \
-    && python3 -c "import onnxruntime, numpy, PIL"
+    vulkan-loader
 
 COPY --from=backend /stash/stash /usr/bin/
 # Native image storage tasks run Python entry points under scripts/*.py.
@@ -98,3 +87,23 @@ ENV STASH_IMAGE_STORAGE_ESTIMATE_SCRIPT=/scripts/image_storage_estimate.py
 
 EXPOSE 9999 9443
 ENTRYPOINT ["stash"]
+
+# -full: adds numpy and onnxruntime (~210 MB unpacked, ~50 MB compressed) for the local EVA02
+# related-content index, the Camie tagger and the image storage tools.
+# sympy/mpmath and onnx_test_runner come with py3-onnxruntime but inference
+# never uses them, so they are removed in the same layer (~66 MB).
+FROM common AS full
+RUN apk add --no-cache py3-numpy py3-onnxruntime \
+    && rm -rf /usr/lib/python3*/site-packages/sympy \
+        /usr/lib/python3*/site-packages/sympy-* \
+        /usr/lib/python3*/site-packages/mpmath \
+        /usr/lib/python3*/site-packages/mpmath-* \
+        /usr/lib/python3*/site-packages/isympy.py \
+        /usr/bin/onnx_test_runner \
+    && python3 -c "import onnxruntime, numpy, PIL"
+ENV STASHBOORU_IMAGE_VARIANT=full
+
+# Default (last stage): the slim image. EVA02 and Camie report that they
+# need the -full image or a remote worker.
+FROM common AS slim
+ENV STASHBOORU_IMAGE_VARIANT=slim
