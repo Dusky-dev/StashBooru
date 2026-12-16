@@ -75,6 +75,8 @@ export interface ConversionUpscaler {
   available: boolean;
   cpu: boolean;
   notice: string;
+  // Set when CPU mode will fail on this host (e.g. no software Vulkan driver).
+  cpuWarning?: string;
 }
 
 export interface UpscalingDefaults {

@@ -51,6 +51,17 @@ The official waifu2x Linux binary also identifies its model family from the mode
 
 If waifu2x reports `vkCreateInstance failed`, fix the container/host Vulkan setup first. CPU fallback cannot bypass that particular failure because upstream initializes Vulkan before selecting the CPU processing device.
 
+### CPU-only waifu2x upscaling
+
+The image no longer ships Mesa's software Vulkan driver (`mesa-vulkan-swrast`, about 250 MB with LLVM), because only CPU-only waifu2x needs it. On a host without a GPU, waifu2x's CPU mode fails with `vkCreateInstance failed` until you add it. Build a derived image:
+
+```
+FROM ghcr.io/dusky-dev/stashbooru:latest
+RUN apk add --no-cache mesa-vulkan-swrast
+```
+
+then use that image name in `docker-compose.yml`. SeedVR2, the media converter and GPU waifu2x do not need it.
+
 ### Docker
 Docker is effectively a cross-platform software package repository. It allows you to ship an entire environment in what's referred to as a container. Containers are intended to hold everything that is needed to run an application from one place to another, making it easy for everyone along the way to reproduce the environment.
 

@@ -171,6 +171,8 @@ func TestSceneTrashDeleteAndRestore(t *testing.T) {
 	require.NoError(t, err, "the funscript is back")
 
 	// A Video larger than the trash limit is deleted without a copy.
+	// The trash's own limit applies only with the shared cache size off.
+	cfg.SetFloat(config.CacheTotalGiB, 0)
 	cfg.SetInterface(config.TrashMaxSizeGiB, 1)
 	big := filepath.Join(root, "big.mp4")
 	require.NoError(t, os.WriteFile(big, []byte("big"), 0644))

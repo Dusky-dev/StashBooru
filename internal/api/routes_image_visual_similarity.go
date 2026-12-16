@@ -98,6 +98,26 @@ func (rs imageRoutes) VisualSimilarityStatus(w http.ResponseWriter, r *http.Requ
 	writeVisualSimilarityJSON(w, response)
 }
 
+// VisualSimilarityDelete removes the local EVA02 model (about 1.26 GB) and
+// its tag list. Stored embeddings stay; Find similar needs the model again
+// only to index new Images.
+func (rs imageRoutes) VisualSimilarityDelete(w http.ResponseWriter, r *http.Request) {
+	mgr := manager.GetInstance()
+	jobID := mgr.JobManager.Add(r.Context(), "Deleting visual similarity model...", job.MakeJobExec(
+		func(ctx context.Context, progress *job.Progress) error {
+			progress.SetTotal(1)
+			client := visualembedding.New("")
+			defer client.Close()
+			if _, err := client.Delete(ctx); err != nil {
+				return fmt.Errorf("deleting visual similarity model: %w", err)
+			}
+			progress.SetProcessed(1)
+			return nil
+		},
+	))
+	writeVisualSimilarityJSON(w, visualSimilarityJobResponse{JobID: jobID})
+}
+
 func (rs imageRoutes) VisualSimilarityDownload(w http.ResponseWriter, r *http.Request) {
 	remoteConfig, err := loadVisualSimilarityRemoteConfig()
 	if err != nil {

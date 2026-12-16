@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"io"
 	"net/http"
@@ -69,9 +70,13 @@ func TestRule34CatalogDownloadAndAtomicValidation(t *testing.T) {
 			t.Errorf("category %s: %s != %s", name, got, want)
 		}
 	}
-	data, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(data, []byte(body)) {
-		t.Fatal("catalog not published atomically", err)
+	compact := "type,count,name\n1,42,test_artist\n4,32,test_character\n3,22,test_copyright\n0,100,test_general\n"
+	data, err := readGzipFile(compactTagCatalogPath(path))
+	if err != nil || !bytes.Equal(data, []byte(compact)) {
+		t.Fatalf("compact catalog not published: %v %q", err, data)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("full-size CSV left behind", err)
 	}
 	invalidClient := &http.Client{Transport: rule34CatalogTransport(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("invalid")), ContentLength: 7, Header: http.Header{}}, nil
@@ -79,9 +84,39 @@ func TestRule34CatalogDownloadAndAtomicValidation(t *testing.T) {
 	if _, err := downloadAutoTagCatalog(context.Background(), rule34Spec, path, invalidClient); err == nil {
 		t.Fatal("invalid replacement catalog accepted")
 	}
-	data, err = os.ReadFile(path)
-	if err != nil || !bytes.Equal(data, []byte(body)) {
+	data, err = readGzipFile(compactTagCatalogPath(path))
+	if err != nil || !bytes.Equal(data, []byte(compact)) {
 		t.Fatal("invalid download destroyed existing catalog")
+	}
+}
+
+func readGzipFile(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	zr, err := gzip.NewReader(file)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	return io.ReadAll(zr)
+}
+
+func TestCompactTagCatalogKeepsParsedColumns(t *testing.T) {
+	var out bytes.Buffer
+	in := "\ufeffid,name,category,post_count,is_deprecated,aliases\n7,\"a,b\",4,12,false,x y\n8,plain,0,3,true,\n"
+	if err := compactTagCatalog(strings.NewReader(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := "name,category,post_count,aliases\n\"a,b\",4,12,x y\nplain,0,3,\n"; out.String() != want {
+		t.Fatalf("compact = %q, want %q", out.String(), want)
+	}
+	out.Reset()
+	headerless := "tag_one,0\ntag_two,1\n"
+	if err := compactTagCatalog(strings.NewReader(headerless), &out); err != nil || out.String() != headerless {
+		t.Fatalf("headerless list changed: %q %v", out.String(), err)
 	}
 }
 
@@ -128,6 +163,12 @@ func TestRule34CatalogLoadsPersistedTaxonomyWithoutNetwork(t *testing.T) {
 	}
 	if status != "ready" || index == nil {
 		t.Fatal("cached taxonomy was not loaded", status)
+	}
+	if _, err := os.Stat(compactTagCatalogPath(path)); err != nil {
+		t.Fatal("saved full-size list was not converted", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("full-size list kept after conversion", err)
 	}
 	posts := []booru.Post{{Tags: []booru.Tag{
 		{Name: "artist_name", Category: "unknown"},

@@ -37,6 +37,12 @@ func (d *CustomSQLiteDriver) Open(dsn string) (driver.Conn, error) {
 				}
 			}
 
+			// Truncate the WAL file back to 64 MiB after checkpoints instead
+			// of leaving it at its largest size after a big scan or import.
+			if _, err := conn.Exec("PRAGMA journal_size_limit=67108864", nil); err != nil {
+				return fmt.Errorf("error setting journal_size_limit: %v", err)
+			}
+
 			return nil
 		},
 	}

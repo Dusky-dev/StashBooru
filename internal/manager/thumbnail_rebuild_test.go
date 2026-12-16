@@ -126,3 +126,35 @@ func TestKeepOldAndDeleteOldAreCategoryScoped(t *testing.T) {
 		t.Fatal("animated thumbnail cache must survive:", err)
 	}
 }
+
+// The 1.54.0 cleanup removes only native JPEG thumbnails. The new native WebP
+// cache counts as "old" for the experimental Keep old option.
+func TestRemoveLegacyJPEGThumbnailsKeepsWebPAndExperimental(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "thumbnails")
+	sum := strings.Repeat("c", 32)
+	folder := filepath.Join(root, "cc", "cc")
+	if err := os.MkdirAll(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	suffixes := []string{"_640.jpg", "_640_q70.webp", "_320_exp_q70.jpg", "_640_anim_q70.webp", "_640.webm"}
+	for _, suffix := range suffixes {
+		if err := os.WriteFile(filepath.Join(folder, sum+suffix), []byte("data"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !legacyThumbnailCacheMatches(sum+"_640_q70.webp", "image") {
+		t.Fatal("native WebP thumbnail must be kept by Keep old")
+	}
+	n, err := RemoveLegacyJPEGThumbnails(context.Background(), root)
+	if err != nil || n != 1 {
+		t.Fatalf("removed %d, err %v; want 1", n, err)
+	}
+	if _, err := os.Stat(filepath.Join(folder, sum+"_640.jpg")); !os.IsNotExist(err) {
+		t.Fatal("old JPEG thumbnail survived")
+	}
+	for _, suffix := range suffixes[1:] {
+		if _, err := os.Stat(filepath.Join(folder, sum+suffix)); err != nil {
+			t.Errorf("%s removed: %v", suffix, err)
+		}
+	}
+}

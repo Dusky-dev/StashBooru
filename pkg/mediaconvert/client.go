@@ -60,6 +60,9 @@ type Upscaler struct {
 	Available bool   `json:"available"`
 	CPU       bool   `json:"cpu"`
 	Notice    string `json:"notice"`
+	// CPUWarning explains why CPU mode will fail on this host, such as a
+	// missing software Vulkan driver for waifu2x. Empty when CPU mode works.
+	CPUWarning string `json:"cpuWarning,omitempty"`
 }
 
 type Result struct {

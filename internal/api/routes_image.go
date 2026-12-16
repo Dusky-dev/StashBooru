@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/stashapp/stash/internal/manager"
+	"github.com/stashapp/stash/internal/manager/config"
 	"github.com/stashapp/stash/internal/static"
 	"github.com/stashapp/stash/pkg/file"
 	"github.com/stashapp/stash/pkg/fsutil"
@@ -89,6 +90,7 @@ func (rs imageRoutes) Routes() chi.Router {
 		r.Get("/remote-config", rs.VisualSimilarityRemoteConfig)
 		r.Post("/remote-config", rs.VisualSimilarityRemoteConfigUpdate)
 		r.Post("/download", rs.VisualSimilarityDownload)
+		r.Post("/delete", rs.VisualSimilarityDelete)
 		r.Post("/index", rs.VisualSimilarityIndexImages)
 		r.Get("/clusters", rs.ImageSimilarityClusters)
 		r.Post("/clusters/copy-metadata", rs.CopySimilarityClusterMetadata)
@@ -173,6 +175,16 @@ func (rs imageRoutes) serveThumbnail(w http.ResponseWriter, r *http.Request, img
 			format, quality = "jpg", 70
 		}
 	}
+	// A small static original is its own thumbnail: serving it costs no
+	// encode and no cache file, and it looks the same in the grid.
+	if !uploadPreviewJPEG && !animated && image.ReuseOriginalAsThumbnail(img.Files.Primary(), mgr.Config.GetThumbnailReuseOriginalMax()) {
+		const useDefault = true
+		rs.serveImage(w, r, img, useDefault)
+		return
+	}
+	// Only a format the experimental switch selected must fail loudly; the
+	// default WebP falls back to JPEG if this FFmpeg/libvips cannot write it.
+	explicitFormat := mgr.Config.IsExperimentalImageThumbnailEnabled() || (animated && mgr.Config.IsExperimentalAnimatedThumbnailEnabled())
 	width := models.DefaultGthumbWidth
 	filepath := mgr.Paths.Generated.GetThumbnailPathForEncoding(img.Checksum, width, format, quality)
 	if !uploadPreviewJPEG && !animated && mgr.Config.IsExperimentalImageThumbnailEnabled() {
@@ -188,12 +200,20 @@ func (rs imageRoutes) serveThumbnail(w http.ResponseWriter, r *http.Request, img
 		width = mgr.Config.GetExperimentalAnimatedThumbnailResolution()
 		filepath = mgr.Paths.Generated.GetAnimatedThumbnailPathForEncoding(img.Checksum, width, quality)
 	}
-	if format != "jpg" || quality != 70 || mgr.Config.IsExperimentalImageThumbnailEnabled() || mgr.Config.IsExperimentalAnimatedThumbnailEnabled() {
+	if mgr.Config.IsExperimentalImageThumbnailEnabled() || mgr.Config.IsExperimentalAnimatedThumbnailEnabled() {
 		w.Header().Set("Cache-Control", "no-cache, must-revalidate")
 	}
 
 	// if the thumbnail doesn't exist, encode on the fly
 	exists, _ := fsutil.FileExists(filepath)
+	if !exists && !explicitFormat && !uploadPreviewJPEG && format == config.DefaultImageThumbnailFormat {
+		// An earlier WebP failure left a JPEG thumbnail; serve it instead of
+		// retrying the encode on every request.
+		jpegPath := mgr.Paths.Generated.GetThumbnailPathForEncoding(img.Checksum, width, "jpg", 70)
+		if jpegExists, _ := fsutil.FileExists(jpegPath); jpegExists {
+			filepath, format, exists = jpegPath, "jpg", true
+		}
+	}
 	if exists {
 		switch format {
 		case "jxl":
@@ -241,6 +261,13 @@ func (rs imageRoutes) serveThumbnail(w http.ResponseWriter, r *http.Request, img
 			)
 		default:
 			data, err = encoder.GetThumbnail(f, width)
+			if err != nil && format == config.DefaultImageThumbnailFormat && !explicitFormat && !uploadPreviewJPEG && !errors.Is(err, image.ErrNotSupportedForThumbnail) && !errors.Is(err, fs.ErrNotExist) {
+				logger.Warnf("WebP thumbnail failed for %s, using JPEG: %v", f.Base().Path, err)
+				format, quality = "jpg", 70
+				filepath = mgr.Paths.Generated.GetThumbnailPathForEncoding(img.Checksum, width, format, quality)
+				encoder.ThumbnailFormat, encoder.ThumbnailQuality = format, quality
+				data, err = encoder.GetThumbnail(f, width)
+			}
 		}
 		if err != nil {
 			// don't log for unsupported image format
@@ -255,7 +282,7 @@ func (rs imageRoutes) serveThumbnail(w http.ResponseWriter, r *http.Request, img
 
 			// An explicitly selected experimental codec must never silently
 			// fall back to source media or another thumbnail format.
-			if format != "jpg" {
+			if format != "jpg" && explicitFormat {
 				http.Error(w, "failed to generate selected "+format+" thumbnail: "+err.Error(), http.StatusUnprocessableEntity)
 				return
 			}
