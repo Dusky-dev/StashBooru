@@ -1,3 +1,19 @@
+## StashBooru 1.58.0: replace surf with a uTLS Chrome client — 2026-12-16
+
+- Baseline: develop 548c5e3 (1.55.0); version after the queued 1.55.1,
+  1.55.2, 1.56.0 and 1.57.0 PRs. Storage report item 14.
+- pkg/scraper/browser_transport.go: utls HelloChrome_133 handshake wrapped
+  to expose a crypto/tls ConnectionState, so net/http's own HTTP/2 picks h2
+  by ALPN (Chrome window sizes via http.HTTP2Config), HTTP/HTTPS CONNECT and SOCKS5 proxies, Chrome 133
+  headers when absent, gzip/deflate/br/zstd decoding. Cert check off unless
+  the scraper certificate setting is on (surf's default).
+- Drops codeberg.org/enetx/{surf,g,http,quic-go,utls}. Stripped linux
+  binary 93.9 MB -> 63.6 MB.
+- Checks: browser_transport_test.go (h2/h1, cert check, encodings, CONNECT
+  proxy auth), existing image_test surf session test; live fetch of
+  safebooru through a CONNECT proxy.
+
+
 ## StashBooru 1.57.0: slim and full Docker images — 2026-12-16
 
 - Baseline: develop 548c5e3 (1.55.0); takes its version after the queued
