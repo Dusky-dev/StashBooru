@@ -107,6 +107,8 @@ export interface IUIConfig {
   thumbnailImageFormat?: "jpg" | "webp" | "jxl" | "avif";
   thumbnailImageQuality?: number;
   thumbnailImageResolution?: number;
+  // Largest original (longest side, px) shown as its own thumbnail; 0 = off.
+  thumbnailImageReuseMax?: number;
   thumbnailImageMode?: "fixed" | "adaptive";
   thumbnailImageMinQuality?: number;
   thumbnailImageBudget?: number;

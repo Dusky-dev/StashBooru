@@ -40,13 +40,13 @@ type Trasher interface {
 // Generated files bypass trash and are permanently deleted since they can be regenerated.
 func (d *FileDeleter) MarkGeneratedFiles(image *models.Image) error {
 	var files []string
-	thumbPath := d.Paths.Generated.GetThumbnailPath(image.Checksum, models.DefaultGthumbWidth)
-	exists, _ := fsutil.FileExists(thumbPath)
-	if exists {
-		files = append(files, thumbPath)
+	for _, thumbPath := range d.Paths.Generated.GetNativeImageThumbnailPaths(image.Checksum, models.DefaultGthumbWidth) {
+		if exists, _ := fsutil.FileExists(thumbPath); exists {
+			files = append(files, thumbPath)
+		}
 	}
 	prevPath := d.Paths.Generated.GetClipPreviewPath(image.Checksum, models.DefaultGthumbWidth)
-	exists, _ = fsutil.FileExists(prevPath)
+	exists, _ := fsutil.FileExists(prevPath)
 	if exists {
 		files = append(files, prevPath)
 	}

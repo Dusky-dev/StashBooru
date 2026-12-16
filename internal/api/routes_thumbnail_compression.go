@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/stashapp/stash/internal/manager"
+	"github.com/stashapp/stash/internal/manager/config"
 	"github.com/stashapp/stash/pkg/ffmpeg"
 	"github.com/stashapp/stash/pkg/image"
 	"github.com/stashapp/stash/pkg/job"
@@ -26,6 +27,7 @@ type thumbnailCompressionRequest struct {
 	Mode         string `json:"mode"`
 	MinQuality   int    `json:"minQuality"`
 	Budget       int    `json:"budget"`
+	ReuseMax     *int   `json:"reuseMax,omitempty"`
 	KeepOld      bool   `json:"keepOld"`
 	Acknowledged bool   `json:"acknowledged"`
 }
@@ -171,6 +173,9 @@ func validateThumbnailCompressionRequest(req thumbnailCompressionRequest) error 
 		}
 		if req.Budget != 0 && (req.Budget < 50 || req.Budget > 150 || req.Budget%10 != 0) {
 			return fmt.Errorf("adaptive size budget must be 50-150 percent in steps of 10")
+		}
+		if req.ReuseMax != nil && *req.ReuseMax != 0 && (*req.ReuseMax < 160 || *req.ReuseMax > 1280 || *req.ReuseMax%80 != 0) {
+			return fmt.Errorf("originals shown as thumbnails must be up to 160-1280px in steps of 80px, or 0 to always make thumbnails")
 		}
 	}
 	if req.Enabled && !req.Acknowledged {
@@ -348,6 +353,10 @@ func (rs imageRoutes) ThumbnailCompressionApply(w http.ResponseWriter, r *http.R
 		next["thumbnailImageBudget"] = req.Budget
 		if req.Budget == 0 {
 			next["thumbnailImageBudget"] = 100
+		}
+		next["thumbnailImageReuseMax"] = config.DefaultThumbnailReuseOriginalMax
+		if req.ReuseMax != nil {
+			next["thumbnailImageReuseMax"] = *req.ReuseMax
 		}
 		if req.Enabled {
 			next["thumbnailImageKeepOld"] = req.KeepOld
