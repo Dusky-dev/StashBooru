@@ -609,7 +609,7 @@ driver:
 
 ### TLS emulation (surf) support
 
-Some websites use Transport Layer Security (TLS) fingerprinting to identify and block automated traffic. These fingerprints can't be passed through headers so we use the [surf](https://codeberg.org/enetx/surf) library for TLS emulation. TLS emulation is a technique that allows scrapers to mimic the TLS fingerprint of a real browser, making it more difficult for websites to detect and block the scraper.
+Some websites use Transport Layer Security (TLS) fingerprinting to identify and block automated traffic. These fingerprints can't be passed through headers, so StashBooru opens these connections with a Chrome TLS handshake (using [uTLS](https://github.com/refraction-networking/utls)) and sends Chrome's request headers. TLS emulation is a technique that allows scrapers to mimic the TLS fingerprint of a real browser, making it more difficult for websites to detect and block the scraper.
 
 It should be faster and more reliable than Chrome DevTools Protocol (CDP) or Python based script scrapers in most cases, but it does not execute JavaScript, so it is not suitable for websites that require JavaScript to load content.
 
@@ -624,7 +624,9 @@ driver:
 
 Enabling `useSurf` driver will automatically remove the `User-Agent` [header](#headers), since overriding it would create a mismatch between TLS fingerprint and User-Agent, defeating the entire purpose of emulation.
 
-> **⚠️ Note:** Proxies that do not support SOCKS5 will not be able to take full advantage of TLS emulation and might fail in rare cases.
+> **⚠️ Note:** HTTP, HTTPS and SOCKS5 proxies are supported. The proxy must tunnel the connection (HTTP `CONNECT` or SOCKS5); a proxy that decrypts and re-encrypts traffic replaces the browser fingerprint with its own.
+
+`useSurf` keeps its name from the library StashBooru used before 1.58.0, so existing scrapers need no changes. The HTTP/2 settings frame and header order are Go's rather than Chrome's, which only matters on the few sites that check them.
 
 ### Cookie support
 
