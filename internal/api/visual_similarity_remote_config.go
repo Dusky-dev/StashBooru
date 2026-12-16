@@ -173,6 +173,14 @@ func normalizeVisualSimilarityRemoteURL(raw string) (string, error) {
 	return strings.TrimRight(parsed.String(), "/"), nil
 }
 
+func init() {
+	// Scan and Generate embed Images with the same worker as Find similar.
+	manager.VisualEmbedderFactory = func() (visualembedding.Embedder, string, error) {
+		client, backend, _, err := newVisualSimilarityEmbedder()
+		return client, backend, err
+	}
+}
+
 func newVisualSimilarityEmbedder() (visualembedding.Embedder, string, string, error) {
 	config, err := loadVisualSimilarityRemoteConfig()
 	if err != nil {

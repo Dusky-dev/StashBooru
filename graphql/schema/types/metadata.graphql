@@ -17,6 +17,8 @@ input GenerateMetadataInput {
   interactiveHeatmapsSpeeds: Boolean
   "Generate image phashes during scan"
   imagePhashes: Boolean
+  "Generate image visual embeddings for Find similar and related content"
+  imageVisualEmbeddings: Boolean
   imageThumbnails: Boolean
   clipPreviews: Boolean
 
@@ -62,6 +64,8 @@ type GenerateMetadataOptions {
   transcodes: Boolean
   phashes: Boolean
   interactiveHeatmapsSpeeds: Boolean
+  imagePhashes: Boolean
+  imageVisualEmbeddings: Boolean
   imageThumbnails: Boolean
   clipPreviews: Boolean
 }
@@ -102,6 +106,8 @@ input ScanMetadataInput {
   scanGeneratePhashes: Boolean
   "Generate image phashes during scan"
   scanGenerateImagePhashes: Boolean
+  "Generate image visual embeddings during scan"
+  scanGenerateImageVisualEmbeddings: Boolean
   "Generate image thumbnails during scan"
   scanGenerateThumbnails: Boolean
   "Generate image clip previews during scan"
@@ -144,6 +150,8 @@ input ScanFileInput {
   generateVideoPhashes: GenerateTiming
   "Generate image phashes during scan"
   generateImagePhashes: GenerateTiming
+  "Generate image visual embeddings during scan"
+  generateImageVisualEmbeddings: GenerateTiming
   "Generate image thumbnails during scan"
   generateThumbnails: GenerateTiming
   "Generate image clip previews during scan"
@@ -165,6 +173,8 @@ type ScanMetadataOptions {
   scanGeneratePhashes: Boolean!
   "Generate image phashes during scan"
   scanGenerateImagePhashes: Boolean
+  "Generate image visual embeddings during scan"
+  scanGenerateImageVisualEmbeddings: Boolean
   "Generate image thumbnails during scan"
   scanGenerateThumbnails: Boolean!
   "Generate image clip previews during scan"

@@ -1,3 +1,27 @@
+## StashBooru 1.62.0: visual embeddings in Scan and Generate — 2026-12-16
+
+- Baseline: develop f6c07d6 (1.60.0), merged with develop after PR 503 (1.61.0).
+- Options: ScanMetadataOptions.scanGenerateImageVisualEmbeddings,
+  ScanFileInput.generateImageVisualEmbeddings,
+  GenerateMetadataInput.imageVisualEmbeddings. UI switches sit right after
+  the image perceptual hash ones (ScanOptions.tsx, GenerateOptions.tsx).
+- internal/manager/task_generate_image_visual_embedding.go: one shared
+  worker per job (visualEmbeddingSession), opened on first use through
+  manager.VisualEmbedderFactory, which the api package sets to
+  newVisualSimilarityEmbedder (local EVA02 or remote worker, same rules as
+  Find similar). Missing model, slim image or unreachable worker: one
+  warning, embeddings skipped, rest of the job runs. The worker is closed
+  (and vector tables compacted if anything was embedded) after the scan's
+  task queue drains or after Generate's tasks finish.
+- Embeddings stay per Image, from the primary file; scan skips non-primary
+  files of an existing Image. Generate queues only Images whose source key
+  (path, size, mtime) changed, unless Overwrite. The Find similar index
+  job now uses the same EmbedImageVisual helper.
+- Checks: task_generate_image_visual_embedding_test.go; manual run of a
+  built server against a stand-in remote worker (scan embedded 5/5,
+  generate re-ran 0, new file 1, overwrite 6; model missing and slim image
+  each logged one warning).
+
 ## StashBooru 1.61.0: merge upstream Stash develop — 2026-12-16
 
 - Baseline: develop f6c07d6 (1.60.0). Merged upstream stashapp/stash develop

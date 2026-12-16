@@ -163,6 +163,8 @@ type ScanGenerateOptions struct {
 	GenerateVideoPhashes *models.GenerateTiming `json:"generateVideoPhashes,omitempty"`
 	// Generate image phashes during scan
 	GenerateImagePhashes *models.GenerateTiming `json:"generateImagePhashes,omitempty"`
+	// Generate image visual embeddings during scan
+	GenerateImageVisualEmbeddings *models.GenerateTiming `json:"generateImageVisualEmbeddings,omitempty"`
 	// Generate image thumbnails during scan
 	GenerateThumbnails *models.GenerateTiming `json:"generateThumbnails,omitempty"`
 	// Generate image clip previews during scan
@@ -197,12 +199,13 @@ func makeGenerateOptions(input ScanMetadataInput) ScanGenerateOptions {
 		GenerateCovers:   setTimingSync(input.ScanGenerateCovers),
 		GeneratePreviews: setTiming(input.ScanGeneratePreviews),
 		// image previews are a sub-option of video previews in the scan UI
-		GenerateImagePreviews: setTiming(input.ScanGeneratePreviews && input.ScanGenerateImagePreviews),
-		GenerateSprites:       setTiming(input.ScanGenerateSprites),
-		GenerateVideoPhashes:  setTiming(input.ScanGeneratePhashes),
-		GenerateThumbnails:    setTiming(input.ScanGenerateThumbnails),
-		GenerateClipPreviews:  setTiming(input.ScanGenerateClipPreviews),
-		GenerateImagePhashes:  setTiming(input.ScanGenerateImagePhashes),
+		GenerateImagePreviews:         setTiming(input.ScanGeneratePreviews && input.ScanGenerateImagePreviews),
+		GenerateSprites:               setTiming(input.ScanGenerateSprites),
+		GenerateVideoPhashes:          setTiming(input.ScanGeneratePhashes),
+		GenerateThumbnails:            setTiming(input.ScanGenerateThumbnails),
+		GenerateClipPreviews:          setTiming(input.ScanGenerateClipPreviews),
+		GenerateImagePhashes:          setTiming(input.ScanGenerateImagePhashes),
+		GenerateImageVisualEmbeddings: setTiming(input.ScanGenerateImageVisualEmbeddings),
 	}
 }
 
