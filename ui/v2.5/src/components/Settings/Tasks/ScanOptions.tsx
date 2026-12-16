@@ -19,6 +19,7 @@ export const ScanOptions: React.FC<IScanOptions> = ({
     scanGeneratePhashes,
     scanGenerateThumbnails,
     scanGenerateImagePhashes,
+    scanGenerateImageVisualEmbeddings,
     scanGenerateClipPreviews,
     rescan,
   } = options;
@@ -79,6 +80,13 @@ export const ScanOptions: React.FC<IScanOptions> = ({
         headingID="config.tasks.generate_image_phashes_during_scan"
         tooltipID="config.tasks.generate_image_phashes_during_scan_tooltip"
         onChange={(v) => setOptions({ scanGenerateImagePhashes: v })}
+      />
+      <BooleanSetting
+        id="scan-generate-image-visual-embeddings"
+        checked={scanGenerateImageVisualEmbeddings ?? false}
+        headingID="config.tasks.generate_image_visual_embeddings_during_scan"
+        tooltipID="config.tasks.generate_image_visual_embeddings_during_scan_tooltip"
+        onChange={(v) => setOptions({ scanGenerateImageVisualEmbeddings: v })}
       />
       <BooleanSetting
         id="scan-generate-clip-previews"

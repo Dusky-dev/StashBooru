@@ -180,6 +180,8 @@ fragment ConfigDefaultSettingsData on ConfigDefaultSettingsResult {
     scanGeneratePhashes
     scanGenerateThumbnails
     scanGenerateClipPreviews
+    scanGenerateImagePhashes
+    scanGenerateImageVisualEmbeddings
   }
 
   identify {
@@ -223,6 +225,8 @@ fragment ConfigDefaultSettingsData on ConfigDefaultSettingsResult {
     interactiveHeatmapsSpeeds
     clipPreviews
     imageThumbnails
+    imagePhashes
+    imageVisualEmbeddings
   }
 
   deleteFile

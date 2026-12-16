@@ -174,6 +174,13 @@ export const GenerateOptions: React.FC<IGenerateOptions> = ({
             tooltipID="dialogs.scene_gen.image_phash_tooltip"
             onChange={(v) => setOptions({ imagePhashes: v })}
           />
+          <BooleanSetting
+            id="image-visual-embeddings-task"
+            checked={options.imageVisualEmbeddings ?? false}
+            headingID="dialogs.scene_gen.image_visual_embeddings"
+            tooltipID="dialogs.scene_gen.image_visual_embeddings_tooltip"
+            onChange={(v) => setOptions({ imageVisualEmbeddings: v })}
+          />
         </>
       )}
       <BooleanSetting

@@ -15,6 +15,8 @@ type ScanMetadataOptions struct {
 	ScanGeneratePhashes bool `json:"scanGeneratePhashes"`
 	// Generate image phashes during scan
 	ScanGenerateImagePhashes bool `json:"scanGenerateImagePhashes"`
+	// Generate image visual embeddings during scan
+	ScanGenerateImageVisualEmbeddings bool `json:"scanGenerateImageVisualEmbeddings"`
 	// Generate image thumbnails during scan
 	ScanGenerateThumbnails bool `json:"scanGenerateThumbnails"`
 	// Generate image thumbnails during scan

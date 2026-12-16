@@ -67,7 +67,7 @@ func TestGenerateJobQueuesTaskPerOption(t *testing.T) {
 			queue := make(chan Task, 10)
 
 			j.queueSceneJobs(context.Background(), nil, scene, queue)
-			j.queueImageJob(nil, image, queue)
+			j.queueImageJob(context.Background(), nil, image, queue)
 
 			assert.Equal(t, tt.want, j.totals)
 			assert.Len(t, queue, tt.want.tasks)

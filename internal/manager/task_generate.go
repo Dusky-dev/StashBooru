@@ -30,6 +30,7 @@ type GenerateMetadataInput struct {
 	ForceTranscodes           bool `json:"forceTranscodes"`
 	Phashes                   bool `json:"phashes"`
 	ImagePhashes              bool `json:"imagePhashes"`
+	ImageVisualEmbeddings     bool `json:"imageVisualEmbeddings"`
 	InteractiveHeatmapsSpeeds bool `json:"interactiveHeatmapsSpeeds"`
 	ClipPreviews              bool `json:"clipPreviews"`
 	ImageThumbnails           bool `json:"imageThumbnails"`
@@ -71,6 +72,10 @@ type GenerateJob struct {
 	// Nonempty only for category-scoped experimental cache rebuilds.
 	ThumbnailCategory string
 
+	// Set while image visual embeddings are being generated; nil when they
+	// weren't asked for or the worker can't be used.
+	visualEmbeddings *visualEmbeddingSession
+
 	totals totalsGenerate
 }
 
@@ -83,6 +88,7 @@ type totalsGenerate struct {
 	transcodes               int64
 	phashes                  int64
 	imagePhashes             int64
+	imageVisualEmbeddings    int64
 	interactiveHeatmapSpeeds int64
 	clipPreviews             int64
 	imageThumbnails          int64
@@ -103,6 +109,16 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
 	parallelTasks := config.GetParallelTasksWithAutoDetection()
 
 	logger.Infof("Generate started with %d parallel tasks", parallelTasks)
+
+	if j.input.ImageVisualEmbeddings {
+		// Check the worker before queuing, so an unusable worker is reported
+		// once instead of failing for every Image.
+		session := newVisualEmbeddingSession(j.repository)
+		if _, err := session.open(ctx); err == nil {
+			j.visualEmbeddings = session
+			defer session.close(context.WithoutCancel(ctx))
+		}
+	}
 
 	queue := make(chan Task, generateQueueSize)
 	go func() {
@@ -173,7 +189,7 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
 							return err
 						}
 
-						j.queueImageJob(g, i, queue)
+						j.queueImageJob(ctx, g, i, queue)
 					}
 				}
 
@@ -188,7 +204,7 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
 								return err
 							}
 
-							j.queueImageJob(g, img, queue)
+							j.queueImageJob(ctx, g, img, queue)
 						}
 					}
 				}
@@ -230,6 +246,9 @@ func (j *GenerateJob) Execute(ctx context.Context, progress *job.Progress) error
 		}
 		if j.input.ImagePhashes {
 			logMsg += fmt.Sprintf(" %d image phashes", totals.imagePhashes)
+		}
+		if j.visualEmbeddings != nil {
+			logMsg += fmt.Sprintf(" %d image visual embeddings", totals.imageVisualEmbeddings)
 		}
 		if j.input.InteractiveHeatmapsSpeeds {
 			logMsg += fmt.Sprintf(" %d heatmaps & speeds", totals.interactiveHeatmapSpeeds)
@@ -347,7 +366,7 @@ func (j *GenerateJob) queueImagesTasks(ctx context.Context, g *generate.Generato
 
 	r := j.repository
 
-	for more := j.input.ClipPreviews || j.input.ImageThumbnails || j.input.ImagePhashes; more; {
+	for more := j.input.ClipPreviews || j.input.ImageThumbnails || j.input.ImagePhashes || j.visualEmbeddings != nil; more; {
 		if job.IsCancelled(ctx) {
 			return
 		}
@@ -368,7 +387,7 @@ func (j *GenerateJob) queueImagesTasks(ctx context.Context, g *generate.Generato
 				return
 			}
 
-			j.queueImageJob(g, ss, queue)
+			j.queueImageJob(ctx, g, ss, queue)
 		}
 
 		if len(images) != batchSize {
@@ -563,7 +582,7 @@ func (j *GenerateJob) queueMarkerJob(g *generate.Generator, marker *models.Scene
 	queue <- task
 }
 
-func (j *GenerateJob) queueImageJob(g *generate.Generator, img *models.Image, queue chan<- Task) {
+func (j *GenerateJob) queueImageJob(ctx context.Context, g *generate.Generator, img *models.Image, queue chan<- Task) {
 	if j.input.ImageThumbnails {
 		if j.ThumbnailCategory == "image" || j.ThumbnailCategory == "animated" {
 			f := img.Files.Primary()
@@ -619,6 +638,24 @@ func (j *GenerateJob) queueImageJob(g *generate.Generator, img *models.Image, qu
 					j.totals.tasks++
 					queue <- task
 				}
+			}
+		}
+	}
+
+	if j.visualEmbeddings != nil {
+		// Embeddings belong to the Image and are made from its primary file.
+		if f := img.Files.Primary(); f != nil && f.Base().Path != "" {
+			task := &GenerateImageVisualEmbeddingTask{
+				session:   j.visualEmbeddings,
+				ImageID:   img.ID,
+				Path:      f.Base().Path,
+				Overwrite: j.overwrite,
+			}
+
+			if task.required(ctx) {
+				j.totals.imageVisualEmbeddings++
+				j.totals.tasks++
+				queue <- task
 			}
 		}
 	}

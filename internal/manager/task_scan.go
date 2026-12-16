@@ -699,6 +699,17 @@ func getScanHandlers(options ScanGenerateOptions, taskQueue *job.TaskQueue) []fi
 	r := mgr.Repository
 	pluginCache := mgr.PluginCache
 
+	// One worker serves the whole scan. It opens on the first Image and
+	// stops once every queued task is done, which frees the model's memory.
+	var visualEmbeddings *visualEmbeddingSession
+	if options.GenerateImageVisualEmbeddings != nil && taskQueue != nil {
+		visualEmbeddings = newVisualEmbeddingSession(r)
+		go func() {
+			taskQueue.Wait()
+			visualEmbeddings.close(context.Background())
+		}()
+	}
+
 	return []file.Handler{
 		&file.FilteredHandler{
 			Filter: file.FilterFunc(imageFileFilter),
@@ -711,8 +722,9 @@ func getScanHandlers(options ScanGenerateOptions, taskQueue *job.TaskQueue) []fi
 					generators: generators{
 						taskQueue: taskQueue,
 					},
-					options: options,
-					paths:   mgr.Paths,
+					options:          options,
+					paths:            mgr.Paths,
+					visualEmbeddings: visualEmbeddings,
 				},
 				ScanConfig: &scanConfig{
 					createGalleriesFromFolders: c.GetCreateGalleriesFromFolders(),
@@ -768,6 +780,9 @@ type imageGenerators struct {
 	generators
 	options ScanGenerateOptions
 
+	// nil unless image visual embeddings were asked for
+	visualEmbeddings *visualEmbeddingSession
+
 	paths *paths.Paths
 }
 
@@ -821,6 +836,18 @@ func (g *imageGenerators) Generate(ctx context.Context, i *models.Image, f model
 		}
 
 		g.generate(ctx, fmt.Sprintf("Generating phash for %s", path), phashFn, *t.GenerateImagePhashes)
+	}
+
+	// Embeddings belong to the Image and are made from its primary file, so
+	// a second copy of an existing Image doesn't replace it.
+	isPrimary := i.PrimaryFileID == nil || *i.PrimaryFileID == f.Base().ID
+	if t.GenerateImageVisualEmbeddings != nil && g.visualEmbeddings != nil && isPrimary {
+		imageID := i.ID
+		embedFn := func(ctx context.Context) {
+			g.visualEmbeddings.embed(ctx, imageID, path, overwrite)
+		}
+
+		g.generate(ctx, fmt.Sprintf("Generating visual embedding for %s", path), embedFn, *t.GenerateImageVisualEmbeddings)
 	}
 
 	return nil

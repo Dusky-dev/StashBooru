@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -252,54 +253,18 @@ func (rs imageRoutes) VisualSimilarityIndexImages(w http.ResponseWriter, r *http
 					return nil
 				}
 
-				stat, err := os.Stat(source.Path)
-				if err != nil {
-					failures++
-					logger.Warnf("visual similarity: stat image %d (%s): %v", source.ID, source.Path, err)
-					progress.Increment()
-					continue
+				_, err := manager.EmbedImageVisual(ctx, mgr.Repository.TxnManager, client, source.ID, source.Path, false)
+				if errors.Is(err, manager.ErrVisualEmbeddingStore) {
+					return err
 				}
-				sourceKey := fmt.Sprintf("%s:%d:%d", source.Path, stat.Size(), stat.ModTime().UnixNano())
-
-				var current bool
-				if err := txn.WithReadTxn(ctx, mgr.Repository.TxnManager, func(ctx context.Context) error {
-					var checkErr error
-					current, checkErr = sqlite.VisualEmbeddings.HasCurrentImage(ctx, source.ID, sourceKey)
-					return checkErr
-				}); err != nil {
-					return fmt.Errorf("checking visual embedding for image %d: %w", source.ID, err)
-				}
-				if current {
-					progress.Increment()
-					continue
-				}
-
-				embedding, err := client.Embed(ctx, source.Path)
 				if err != nil {
 					failures++
 					logger.Warnf("visual similarity: %s embedding image %d (%s): %v", backend, source.ID, source.Path, err)
-					progress.Increment()
-					continue
-				}
-				if err := txn.WithTxn(ctx, mgr.Repository.TxnManager, func(ctx context.Context) error {
-					return sqlite.VisualEmbeddings.UpsertImage(ctx, source.ID, embedding, sourceKey)
-				}); err != nil {
-					return fmt.Errorf("storing visual embedding for image %d: %w", source.ID, err)
 				}
 				progress.Increment()
 			}
 
-			// Re-embedded items leave dead slots in the vector table; give
-			// the space back once enough has piled up.
-			if err := txn.WithTxn(ctx, mgr.Repository.TxnManager, func(ctx context.Context) error {
-				compacted, err := sqlite.VisualEmbeddings.CompactVisualEmbeddings(ctx)
-				if compacted > 0 {
-					logger.Infof("visual similarity: compacted %d embedding table(s)", compacted)
-				}
-				return err
-			}); err != nil {
-				logger.Warnf("visual similarity: compacting embeddings: %v", err)
-			}
+			manager.CompactImageVisualEmbeddings(ctx, mgr.Repository.TxnManager)
 
 			if failures > 0 {
 				return fmt.Errorf("visual embedding indexing skipped %d image(s); see the logs for details", failures)
