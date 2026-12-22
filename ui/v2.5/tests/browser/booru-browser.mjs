@@ -464,6 +464,12 @@ try {
     });
     await page.route("**/booru-browser/**", async (route) => {
       const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/download-duplicates")) {
+        await route.fulfill({
+          json: { dismissed: false, truncated: false, groups: [] },
+        });
+        return;
+      }
       if (url.pathname.endsWith("/filename-migration")) {
         await route.fulfill({
           json: {

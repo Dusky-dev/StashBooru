@@ -7,6 +7,7 @@ on:
       - 'pkg/booru/**'
       - 'internal/api/routes_booru_browser*'
       - 'internal/api/booru_local_match.go'
+      - 'internal/api/booru_download_duplicates*'
       - 'pkg/models/booru_review.go'
       - 'pkg/sqlite/booru_review.go'
       - 'pkg/sqlite/migrations/*booru_review*'
@@ -15,6 +16,8 @@ on:
       - 'ui/v2.5/tests/browser/booru-browser.mjs'
       - 'ui/v2.5/tests/browser/booru-search-tabs.mjs'
       - 'ui/v2.5/tests/browser/fixtures/booru-browser.*'
+      - 'ui/v2.5/tests/browser/download-duplicates.mjs'
+      - 'ui/v2.5/tests/browser/fixtures/download-duplicates.*'
       - 'ui/v2.5/tests/browser/fixtures/followingEnabled.tsx'
       - 'ui/v2.5/src/components/Following/**'
       - 'ui/v2.5/pnpm-lock.yaml'
@@ -59,6 +62,12 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/booru-tools/node_modules/playwright/index.mjs
           STASH_BROWSER_SCREENSHOTS: ${{ runner.temp }}/booru-screenshots
         run: node tests/browser/booru-search-tabs.mjs
+      - name: Re-downloaded duplicates dialog
+        working-directory: ui/v2.5
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/booru-tools/node_modules/playwright/index.mjs
+          STASH_BROWSER_SCREENSHOTS: ${{ runner.temp }}/booru-screenshots
+        run: node tests/browser/download-duplicates.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
