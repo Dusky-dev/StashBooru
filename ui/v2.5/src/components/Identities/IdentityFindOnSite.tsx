@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form } from "react-bootstrap";
+import { FormattedMessage } from "react-intl";
 import {
   type BooruPost,
   type BooruSource,
@@ -276,8 +277,13 @@ export function IdentityFindOnSite({
             {creatorSites(kind, source) && (
               <>
                 {" "}
-                A creator tag such as <code>creator:patreon:194961034</code> or
-                a link to their {source.name} page works too.
+                <FormattedMessage
+                  id="identity_sources.find_creator_hint"
+                  values={{
+                    example: <code>creator:patreon:194961034</code>,
+                    site: source.name,
+                  }}
+                />
               </>
             )}{" "}
             Pick a match below to see a few of its posts.
@@ -334,7 +340,10 @@ export function IdentityFindOnSite({
                     setChosen({ target: tagged, label: tagged, detail: "" })
                   }
                 >
-                  Use “{tagged}” exactly
+                  <FormattedMessage
+                    id="identity_sources.find_creator_exact"
+                    values={{ tag: tagged }}
+                  />
                 </Button>
               </div>
             ) : (

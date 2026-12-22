@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Form, Spinner } from "react-bootstrap";
+import { FormattedMessage } from "react-intl";
 import { type BooruSource, readBooruResponse } from "./browser";
 
 interface Creator {
@@ -97,7 +98,9 @@ export function CreatorSearch({
       {result && (
         <>
           {!result.creators.length && (
-            <p>No artists matched this name, creator tag or link.</p>
+            <p>
+              <FormattedMessage id="booru_browser.creator_search_empty" />
+            </p>
           )}
           <ul className="booru-creator-results">
             {result.creators.map((creator) => (
