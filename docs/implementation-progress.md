@@ -1,3 +1,13 @@
+## StashBooru 1.63.3: hide post overlays in Booru browser wall view — 2026-12-22
+
+- Owner asked to hide the post overlay in Wall view. `.booru-wall-item .booru-post`
+  overlays (caption, core tags, card actions, review actions, card-check) get
+  opacity 0 + pointer-events none; shown on hover (hover: hover, pointer: fine)
+  or `:has(:focus-visible)`. Kept in the DOM for screen readers and tests.
+- Checkboxes stay visible on `.booru-post.selected` and while a selection is
+  active (`.booru-wall.has-selection`, set in BooruReview.tsx).
+- Test: booru-browser.mjs wall section checks hidden/hover/selection opacity.
+
 ## StashBooru 1.63.2: link archive creators by creator tag — 2026-12-22
 
 - Owner report: Manage connections could not link an artist to a Pawchive
