@@ -340,7 +340,7 @@ export function CreatorDirectory({
       )}
       {/* Hide the previous page's cards while the next loads, so a click
           can't open an artist from an older filter or page. */}
-      {result && !tooShort && !loading && (
+      {result && !tooShort && !loading && !error && (
         <>
           {!result.creators.length && (
             <p>{t(intl, "artists_none", "No artists matched.")}</p>

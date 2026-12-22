@@ -2884,7 +2884,12 @@ export default function BooruBrowser() {
                   <Form.Control
                     as="select"
                     className="input-control"
-                    value={String(active.minFavorites ?? "")}
+                    // Account favorites are never slop-filtered, so don't
+                    // show a threshold that isn't applied.
+                    disabled={!!active.favorites}
+                    value={
+                      active.favorites ? "" : String(active.minFavorites ?? "")
+                    }
                     onChange={(event) => {
                       const value = Number(event.currentTarget.value);
                       history.push({

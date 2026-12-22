@@ -13,6 +13,9 @@ var archiveAILabel = regexp.MustCompile(`(?i)(generated (by|with|using) (an )?ai
 // "No AI art", "not AI-generated", "made without AI": disclaimers, not labels.
 var archiveAIDisclaimer = regexp.MustCompile(`(?i)\b(no|not|non|never|without|zero|anti|nor)[- ]+(an? )?(ai|stable ?diffusion|midjourney|novel ?ai)\b([- ]?(generated|art|artwork|image|illustration)s?)?|(not|never|isn't|wasn't|aren't) (been )?(generated|made|created) (by|with|using) (an )?ai\b`)
 
+// Japanese disclaimers: "AI生成ではありません", "AI不使用", "AIは使用していません".
+var archiveAIDisclaimerJA = regexp.MustCompile(`(?i)(ai生成|aiイラスト|ai画像|ai絵)(では|じゃ)(ありません|ない)|ai(不使用|未使用|なし|無し)|aiは?(使用|使)(して|って)(いません|いない|ません)`)
+
 var archiveHTMLTag = regexp.MustCompile(`<[^>]*>`)
 
 // ArchiveAIDisclosed reports whether any archive post text field says it is
@@ -24,7 +27,8 @@ func ArchiveAIDisclosed(fields ...string) bool {
 			text = text[:4096]
 		}
 		text = archiveHTMLTag.ReplaceAllString(text, " ")
-		if archiveAILabel.MatchString(archiveAIDisclaimer.ReplaceAllString(text, " ")) {
+		text = archiveAIDisclaimerJA.ReplaceAllString(archiveAIDisclaimer.ReplaceAllString(text, " "), " ")
+		if archiveAILabel.MatchString(text) {
 			return true
 		}
 	}
