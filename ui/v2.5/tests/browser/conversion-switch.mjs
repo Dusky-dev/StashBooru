@@ -106,6 +106,22 @@ try {
     }
     assert.fail(`conversion switch was not saved as ${want}`);
   };
+  // Click the switch once the settings have loaded (the input is
+  // disabled while they load), then wait for the new state.
+  const setSwitch = async (want) => {
+    await page.locator("#conversion-enabled:not([disabled])").waitFor({
+      state: "attached",
+    });
+    // The switch draws itself from an empty label, so click the input.
+    await page
+      .locator("#conversion-enabled")
+      .evaluate((input) => input.click());
+    await page.waitForFunction(
+      (checked) =>
+        document.querySelector("#conversion-enabled")?.checked === checked,
+      want
+    );
+  };
   const imageMenu = async () => {
     await page.goto(url + `/images/${imageID}`, { waitUntil: "networkidle" });
     await page.locator("#operation-menu").click();
@@ -128,7 +144,9 @@ try {
   await page.goto(url + "/settings?tab=processing#media-converter", {
     waitUntil: "networkidle",
   });
-  await toggle.uncheck({ force: true });
+  // The rules load from the server; wait so the page is settled.
+  await page.locator(".setting-section#media-converter .card").waitFor();
+  await setSwitch(false);
   await savedSwitch(false);
   await page
     .getByText("Conversion is off. Booru downloads and uploads keep")
@@ -168,7 +186,7 @@ try {
   await page.goto(url + "/settings?tab=processing#media-converter", {
     waitUntil: "networkidle",
   });
-  await toggle.check({ force: true });
+  await setSwitch(true);
   await savedSwitch(true);
   await page.locator(".setting-section#media-converter").waitFor();
   assert.notEqual((await converter("preview")).status(), 403);
