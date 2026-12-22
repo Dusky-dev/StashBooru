@@ -247,4 +247,19 @@ func TestBooruReceiptSurvivesPawchiveShardedPaths(t *testing.T) {
 	if receipt == nil || receipt.Post.ID != "a-legacy" {
 		t.Fatal("receipt under the previous ID ignored", receipt)
 	}
+
+	// A favorite restored without reparsing has no previous IDs and may hold
+	// the legacy URL; the receipt is found by its asset hash.
+	favorite := booru.Post{ID: "a-favorite", OriginalURL: legacy.OriginalURL}
+	if err = os.Remove(filepath.Join(rs.configPath, "booru-download-history", receiptName(source.Instance(), "a1"))); err != nil {
+		t.Fatal(err)
+	}
+	receipt = rs.reusableDownloadReceipt(root, source, favorite, true, format)
+	if receipt == nil || receipt.Post.ID != "a-favorite" {
+		t.Fatal("receipt for the same Pawchive file ignored", receipt)
+	}
+	unrelated := booru.Post{ID: "a-other", OriginalURL: other.OriginalURL}
+	if rs.reusableDownloadReceipt(root, source, unrelated, true, format) != nil {
+		t.Fatal("receipt for another file reused")
+	}
 }

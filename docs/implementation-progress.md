@@ -11,7 +11,11 @@
 - Receipts: AssetHash is the hash of `MediaIdentityURL`; lookup also accepts
   the raw-URL hash (receipts written by 1.63.0). `Post.PreviousIDs` (not
   serialised) carries an attachment's sharded ID so receipts saved under it
-  are found and re-saved under the legacy ID.
+  are found and re-saved under the legacy ID. Posts restored without
+  reparsing (favorites) have no PreviousIDs: for Pawchive content-addressed
+  URLs the lookup scans this site's receipts and matches the asset hash
+  against the legacy URL and each shard-digit variant
+  (`MediaIdentityURLVariants`).
 - Tests: pkg/booru/archive_identity_test.go,
   TestBooruReceiptSurvivesPawchiveShardedPaths.
 

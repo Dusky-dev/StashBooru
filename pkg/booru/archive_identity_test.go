@@ -81,3 +81,33 @@ func TestPawchiveShardedPathsKeepLegacyAssetIDs(t *testing.T) {
 		t.Fatal(sharded.OriginalURL, legacy.OriginalURL)
 	}
 }
+
+func TestIsContentAddressedMediaURL(t *testing.T) {
+	for in, want := range map[string]bool{
+		"https://file.pawchive.pw/data/2f4/be/" + shardHash + ".png": true,
+		"https://file.pawchive.pw/data/f4/be/" + shardHash + ".png":  true,
+		"https://n3.pawchive.pw/data/1f4/be/" + shardHash + ".png":   true,
+		"https://file.pawchive.pw/data/other.png":                    false,
+		"https://cdn.example.org/data/f4/be/" + shardHash + ".png":   false,
+	} {
+		if got := IsContentAddressedMediaURL(in); got != want {
+			t.Errorf("%s: %v", in, got)
+		}
+	}
+}
+
+func TestMediaIdentityURLVariantsCoverShards(t *testing.T) {
+	legacy := "https://file.pawchive.pw/data/f4/be/" + shardHash + ".png"
+	variants := MediaIdentityURLVariants(legacy)
+	want := "https://file.pawchive.pw/data/2f4/be/" + shardHash + ".png"
+	found := false
+	for _, v := range variants {
+		found = found || v == want
+	}
+	if variants[0] != legacy || !found || len(variants) != 11 {
+		t.Fatal(variants)
+	}
+	if got := MediaIdentityURLVariants("https://cdn.example.org/a.png"); len(got) != 1 {
+		t.Fatal(got)
+	}
+}

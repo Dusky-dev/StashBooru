@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/stashapp/stash/pkg/booru"
@@ -40,8 +41,12 @@ func booruAssetHash(originalURL string) string {
 // original. Receipts written before an archive changed its file URLs (and
 // those written while the new URLs were still hashed as-is) both match.
 func receiptMatchesAsset(assetHash, originalURL string) bool {
-	return assetHash == booruAssetHash(booru.MediaIdentityURL(originalURL)) ||
-		assetHash == booruAssetHash(originalURL)
+	if assetHash == booruAssetHash(originalURL) {
+		return true
+	}
+	return slices.ContainsFunc(booru.MediaIdentityURLVariants(originalURL), func(value string) bool {
+		return assetHash == booruAssetHash(value)
+	})
 }
 func (rs booruBrowserRoutes) saveDownloadReceipt(value booruDownloadReceipt) error {
 	dir := filepath.Join(rs.configPath, "booru-download-history")
@@ -78,6 +83,31 @@ func (rs booruBrowserRoutes) reusableDownloadReceipt(destination string, source 
 		if receipt := rs.reusableDownloadReceiptForID(id, destination, source, post, templates...); receipt != nil {
 			// A receipt found under a previous ID is saved again under the
 			// current one.
+			receipt.Post.ID = post.ID
+			return receipt
+		}
+	}
+	// Posts restored without reparsing (favorites) carry no previous IDs, so
+	// for content-addressed archive files look for any receipt of this site
+	// whose asset hash names the same file.
+	if !booru.IsContentAddressedMediaURL(post.OriginalURL) {
+		return nil
+	}
+	prefix := source.Instance() + "-"
+	entries, err := os.ReadDir(filepath.Join(rs.configPath, "booru-download-history"))
+	if err != nil {
+		return nil
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		id := strings.TrimSuffix(strings.TrimPrefix(name, prefix), ".json")
+		if id == post.ID || slices.Contains(post.PreviousIDs, id) {
+			continue
+		}
+		if receipt := rs.reusableDownloadReceiptForID(id, destination, source, post, templates...); receipt != nil {
 			receipt.Post.ID = post.ID
 			return receipt
 		}
