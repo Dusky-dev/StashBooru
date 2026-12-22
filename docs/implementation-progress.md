@@ -1,3 +1,20 @@
+## StashBooru 1.63.1: Pawchive re-downloads after its path change — 2026-12-22
+
+- Cause: Pawchive file paths gained a shard digit (`/2f4/be/<sha256>.ext`,
+  digit 1 or 2 per file; API also returns `server`: n1–n4.pawchive.pw). Receipt
+  AssetHash (sha256 of OriginalURL) and attachment asset IDs (built from the
+  path) both changed, so `reusableDownloadReceipt` missed every old download.
+- pkg/booru/archive_identity.go: `canonicalArchiveFilePath` drops the digit
+  only when the folders equal the hash's first four digits; used for asset IDs
+  and the attachment de-duplication in `parseArchivePost`. `MediaIdentityURL`
+  maps Pawchive file URLs (file./nN.pawchive.pw) to the legacy URL.
+- Receipts: AssetHash is the hash of `MediaIdentityURL`; lookup also accepts
+  the raw-URL hash (receipts written by 1.63.0). `Post.PreviousIDs` (not
+  serialised) carries an attachment's sharded ID so receipts saved under it
+  are found and re-saved under the legacy ID.
+- Tests: pkg/booru/archive_identity_test.go,
+  TestBooruReceiptSurvivesPawchiveShardedPaths.
+
 ## StashBooru 1.63.0: optional half-size EVA02 and Camie models — 2026-12-16
 
 - Baseline: develop after PR 504 (1.62.0). Storage report item 5b (project

@@ -31,13 +31,25 @@ type booruDownloadReceipt struct {
 }
 
 func receiptName(instance, id string) string { return instance + "-" + id + ".json" }
+
+func booruAssetHash(originalURL string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(originalURL)))
+}
+
+// receiptMatchesAsset reports whether a receipt's asset hash names this
+// original. Receipts written before an archive changed its file URLs (and
+// those written while the new URLs were still hashed as-is) both match.
+func receiptMatchesAsset(assetHash, originalURL string) bool {
+	return assetHash == booruAssetHash(booru.MediaIdentityURL(originalURL)) ||
+		assetHash == booruAssetHash(originalURL)
+}
 func (rs booruBrowserRoutes) saveDownloadReceipt(value booruDownloadReceipt) error {
 	dir := filepath.Join(rs.configPath, "booru-download-history")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	if value.Post.OriginalURL != "" {
-		value.AssetHash = fmt.Sprintf("%x", sha256.Sum256([]byte(value.Post.OriginalURL)))
+		value.AssetHash = booruAssetHash(booru.MediaIdentityURL(value.Post.OriginalURL))
 	}
 	data, err := json.Marshal(value)
 	if err != nil {
@@ -62,19 +74,34 @@ func (r *booruDownloadReceipt) fileForRetry() (string, string) {
 }
 
 func (rs booruBrowserRoutes) reusableDownloadReceipt(destination string, source booru.Source, post booru.Post, convert bool, templates ...string) *booruDownloadReceipt {
-	data, err := os.ReadFile(filepath.Join(rs.configPath, "booru-download-history", receiptName(source.Instance(), post.ID)))
+	for _, id := range append([]string{post.ID}, post.PreviousIDs...) {
+		if receipt := rs.reusableDownloadReceiptForID(id, destination, source, post, templates...); receipt != nil {
+			// A receipt found under a previous ID is saved again under the
+			// current one.
+			receipt.Post.ID = post.ID
+			return receipt
+		}
+	}
+	return nil
+}
+
+func (rs booruBrowserRoutes) reusableDownloadReceiptForID(id, destination string, source booru.Source, post booru.Post, templates ...string) *booruDownloadReceipt {
+	if id == "" {
+		return nil
+	}
+	data, err := os.ReadFile(filepath.Join(rs.configPath, "booru-download-history", receiptName(source.Instance(), id)))
 	if err != nil || len(data) > 64<<10 {
 		return nil
 	}
 	var receipt booruDownloadReceipt
-	if json.Unmarshal(data, &receipt) != nil || receipt.Directory != destination || receipt.Source.Instance != source.Instance() || receipt.Post.ID != post.ID || (post.MD5 != "" && post.MD5 != receipt.OriginalMD5) {
+	if json.Unmarshal(data, &receipt) != nil || receipt.Directory != destination || receipt.Source.Instance != source.Instance() || receipt.Post.ID != id || (post.MD5 != "" && post.MD5 != receipt.OriginalMD5) {
 		return nil
 	}
 	template := ""
 	if len(templates) > 0 {
 		template = templates[0]
 	}
-	if receipt.Template != template || (receipt.AssetHash != "" && receipt.AssetHash != fmt.Sprintf("%x", sha256.Sum256([]byte(post.OriginalURL)))) || (receipt.AssetHash == "" && post.MD5 == "") {
+	if receipt.Template != template || (receipt.AssetHash != "" && !receiptMatchesAsset(receipt.AssetHash, post.OriginalURL)) || (receipt.AssetHash == "" && post.MD5 == "") {
 		return nil
 	}
 	path, expectedMD5 := receipt.fileForRetry()
