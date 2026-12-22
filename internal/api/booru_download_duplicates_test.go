@@ -108,7 +108,10 @@ func TestBooruDuplicateReceiptsMoveToKeptCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	write := func(name string, receipt booruDownloadReceipt) {
-		data, _ := json.Marshal(receipt)
+		data, err := json.Marshal(receipt)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
 			t.Fatal(err)
 		}

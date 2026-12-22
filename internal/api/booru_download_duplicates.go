@@ -347,8 +347,14 @@ func (rs booruBrowserRoutes) UpdateDownloadDuplicates(w http.ResponseWriter, r *
 	defer booruDownloadDuplicatesMu.Unlock()
 	switch request.Action {
 	case "dismiss":
-		data, _ := json.Marshal(map[string]any{"dismissed": true, "at": time.Now().UTC()})
-		if err := writeBooruAtomic(rs.configPath, booruDownloadDuplicatesStateFile, data); err != nil {
+		data, err := json.Marshal(struct {
+			Dismissed bool      `json:"dismissed"`
+			At        time.Time `json:"at"`
+		}{true, time.Now().UTC()})
+		if err == nil {
+			err = writeBooruAtomic(rs.configPath, booruDownloadDuplicatesStateFile, data)
+		}
+		if err != nil {
 			writeBooruError(w, http.StatusInternalServerError, "duplicates", "Cannot save the choice.")
 			return
 		}
