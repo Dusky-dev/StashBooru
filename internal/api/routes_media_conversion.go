@@ -284,6 +284,10 @@ func handleMediaConversionPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// Restore, recover, cancel and settings actions stay available while off.
+	if (request.Action == "start" || request.Action == "preview" || isConversionReviewAction(request.Action)) && rejectWhenConversionDisabled(w) {
+		return
+	}
 	mgr := manager.GetInstance()
 	if request.Savings != nil {
 		if err := request.Savings.Validate(); err != nil {

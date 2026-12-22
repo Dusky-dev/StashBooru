@@ -1,3 +1,4 @@
+import { useConversionEnabled } from "src/components/Shared/conversionSwitch";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form } from "react-bootstrap";
 import { Link } from "react-router-dom";
@@ -12,6 +13,7 @@ interface TagDatabase {
   path?: string;
 }
 export function BrowserToolsSettings() {
+  const conversionOn = useConversionEnabled();
   const [sources, setSources] = useState<BooruSource[]>([]),
     [sourceID, setSourceID] = useState("");
   const [database, setDatabase] = useState<TagDatabase>(),
@@ -282,15 +284,17 @@ export function BrowserToolsSettings() {
           Large archives may use substantial server memory while processing.
         </Form.Text>
       </Form.Group>
-      <Form.Check
-        type="switch"
-        className="mt-3"
-        id="booru-default-convert"
-        label="Convert new downloads using Media converter defaults"
-        checked={convert}
-        disabled={busy || !loaded}
-        onChange={(event) => setConvert(event.currentTarget.checked)}
-      />
+      {conversionOn && (
+        <Form.Check
+          type="switch"
+          className="mt-3"
+          id="booru-default-convert"
+          label="Convert new downloads using Media converter defaults"
+          checked={convert}
+          disabled={busy || !loaded}
+          onChange={(event) => setConvert(event.currentTarget.checked)}
+        />
+      )}
       <Form.Check
         type="switch"
         className="mt-3"

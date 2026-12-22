@@ -377,6 +377,12 @@ func (rs booruBrowserRoutes) StartDownload(w http.ResponseWriter, r *http.Reques
 		writeBooruError(w, 400, "media", "SWF originals can be downloaded for a Flash emulator.")
 		return
 	}
+	// A saved "convert" preference is kept while conversion is turned off, so
+	// a download to this computer must not be refused for it. Downloads to
+	// Stash check the switch when they run and import the original.
+	if input.Computer && input.Convert && !conversionEnabled() {
+		input.Convert = false
+	}
 	destination := ""
 	if !input.Computer {
 		if input.Destination == "" {

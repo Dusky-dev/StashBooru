@@ -95,6 +95,9 @@ export interface IUIConfig {
   // Experimental upscaling actions (off for new libraries; the server saves
   // true once for libraries that already used upscaling).
   upscalingEnabled?: boolean;
+  // Media conversion (Settings › Processing › Media converter). Not
+  // experimental: absent means on, only false turns it off.
+  conversionEnabled?: boolean;
   // Experimental Mask restoration in Image operations (off by default).
   maskRestorationEnabled?: boolean;
   // Experimental server-side compression (saved through ConfigureUI).

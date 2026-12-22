@@ -38,6 +38,10 @@ import {
   isJXLOutput,
 } from "./mediaConversion";
 import { ConversionEstimateView } from "./ConversionEstimate";
+import {
+  conversionSettingsLink,
+  useConversionEnabled,
+} from "./conversionSwitch";
 import { SavingsThresholdFields, validSavings } from "./SavingsThresholdFields";
 
 interface Target {
@@ -183,6 +187,8 @@ export const MediaConversionDialog: React.FC<{
   const targets =
     mixedTargets ?? selectedIds.map((id) => ({ kind, id: Number(id) }));
   const hasVideos = targets.some((target) => target.kind === "scene");
+  // While conversion is off, the dialog only reverts converted media.
+  const conversionOn = useConversionEnabled();
   const selectedCount = targets.length;
   const intl = useIntl();
   const [useEncodingDefaults, setUseEncodingDefaults] = useState(true);
@@ -361,7 +367,7 @@ export const MediaConversionDialog: React.FC<{
   }, [targetsJSON, restoreLookupKey, hasLoadedState, running]);
 
   useEffect(() => {
-    if (!backend) return;
+    if (!backend || !conversionOn) return;
     const controller = new AbortController();
     setFormats([]);
     setResolvedBackend("");
@@ -392,10 +398,10 @@ export const MediaConversionDialog: React.FC<{
         if (!controller.signal.aborted) setLoadingCapabilities(false);
       });
     return () => controller.abort();
-  }, [backend, capabilityAttempt]);
+  }, [backend, capabilityAttempt, conversionOn]);
 
   useEffect(() => {
-    if (!backend || !defaultsJSON) return;
+    if (!backend || !defaultsJSON || !conversionOn) return;
     const controller = new AbortController();
     setLoadingPreview(true);
     setPreviewError("");
@@ -433,7 +439,7 @@ export const MediaConversionDialog: React.FC<{
         if (!controller.signal.aborted) setLoadingPreview(false);
       });
     return () => controller.abort();
-  }, [targetsJSON, defaultsJSON, backend]);
+  }, [targetsJSON, defaultsJSON, backend, conversionOn]);
 
   async function action(payload: object) {
     setSubmitting(true);
@@ -564,6 +570,15 @@ export const MediaConversionDialog: React.FC<{
         <Modal.Title>Media converter</Modal.Title>
       </Modal.Header>
       <Modal.Body>
+        {!conversionOn && (
+          <Alert variant="info" id="converter-turned-off">
+            Conversion is turned off, so you can only revert media that was
+            converted before.{" "}
+            <Link to={conversionSettingsLink} onClick={onHide}>
+              Turn it on in Processing settings
+            </Link>
+          </Alert>
+        )}
         {jobNotice && <Alert variant="info">{jobNotice}</Alert>}
         {error && (
           <Alert variant="danger">
@@ -601,7 +616,9 @@ export const MediaConversionDialog: React.FC<{
             <p className="text-muted">
               {restoreAction
                 ? "Restore the selected media to its original version."
-                : `Choose a format and convert ${remainingTargets.length} selected ${mixedTargets ? "media entries" : kind === "scene" ? "videos" : "images"}.`}
+                : !conversionOn
+                  ? "Select converted media to revert it to its original version."
+                  : `Choose a format and convert ${remainingTargets.length} selected ${mixedTargets ? "media entries" : kind === "scene" ? "videos" : "images"}.`}
             </p>
             <details className="settings-details mb-3">
               <summary>What happens to my files?</summary>
@@ -612,62 +629,66 @@ export const MediaConversionDialog: React.FC<{
                 is available. Keep separate backups.
               </Alert>
             </details>
-            <Row>
-              <Form.Group as={Col} xs={12} controlId="converter-format">
-                <Form.Label>Output format</Form.Label>
-                <Form.Control
-                  className="input-control"
-                  as="select"
-                  value={options.format}
-                  disabled={busy || loadingCapabilities}
-                  onChange={(e) => {
-                    const format = e.target.value;
-                    const selected = formats.find((f) => f.id === format);
-                    const levels = selected ? decodingSpeedLevels(selected) : 0;
-                    setOptions({
-                      ...options,
-                      format,
-                      decodingSpeed:
-                        format === "auto"
-                          ? options.decodingSpeed
-                          : levels > 0
-                            ? Math.min(options.decodingSpeed, levels)
-                            : 0,
-                    });
-                  }}
-                >
-                  <option value="auto">
-                    Saved defaults
-                    {loadingPreview
-                      ? " — reading input formats…"
-                      : ` — ${defaultOutputLabel || "unavailable"}`}
-                  </option>
-                  {formats
-                    .filter((f) => !hasVideos || f.family === "video")
-                    .map((f) => (
-                      <option
-                        key={f.id}
-                        value={f.id}
-                        disabled={!f.available || !encodersFor(f).length}
-                      >
-                        {f.label}
-                        {!f.available || !encodersFor(f).length
-                          ? " — unavailable with this processor"
-                          : ""}
-                      </option>
-                    ))}
-                </Form.Control>
-                <Form.Text>
-                  <Link
-                    to="/settings?tab=processing#media-converter"
-                    target="_blank"
-                    rel="noopener noreferrer"
+            {conversionOn && (
+              <Row>
+                <Form.Group as={Col} xs={12} controlId="converter-format">
+                  <Form.Label>Output format</Form.Label>
+                  <Form.Control
+                    className="input-control"
+                    as="select"
+                    value={options.format}
+                    disabled={busy || loadingCapabilities}
+                    onChange={(e) => {
+                      const format = e.target.value;
+                      const selected = formats.find((f) => f.id === format);
+                      const levels = selected
+                        ? decodingSpeedLevels(selected)
+                        : 0;
+                      setOptions({
+                        ...options,
+                        format,
+                        decodingSpeed:
+                          format === "auto"
+                            ? options.decodingSpeed
+                            : levels > 0
+                              ? Math.min(options.decodingSpeed, levels)
+                              : 0,
+                      });
+                    }}
                   >
-                    Edit format defaults in Processing settings
-                  </Link>
-                </Form.Text>
-              </Form.Group>
-            </Row>
+                    <option value="auto">
+                      Saved defaults
+                      {loadingPreview
+                        ? " — reading input formats…"
+                        : ` — ${defaultOutputLabel || "unavailable"}`}
+                    </option>
+                    {formats
+                      .filter((f) => !hasVideos || f.family === "video")
+                      .map((f) => (
+                        <option
+                          key={f.id}
+                          value={f.id}
+                          disabled={!f.available || !encodersFor(f).length}
+                        >
+                          {f.label}
+                          {!f.available || !encodersFor(f).length
+                            ? " — unavailable with this processor"
+                            : ""}
+                        </option>
+                      ))}
+                  </Form.Control>
+                  <Form.Text>
+                    <Link
+                      to="/settings?tab=processing#media-converter"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Edit format defaults in Processing settings
+                    </Link>
+                  </Form.Text>
+                </Form.Group>
+              </Row>
+            )}
             <div className="mb-3">
               <Button
                 id="converter-primary-action"
@@ -675,7 +696,9 @@ export const MediaConversionDialog: React.FC<{
                 disabled={
                   busy ||
                   !statusReady ||
-                  (restoreAction ? !allRestorable : !canConvert)
+                  (restoreAction
+                    ? !allRestorable
+                    : !conversionOn || !canConvert)
                 }
                 onClick={() => {
                   setIncludeConverted(false);
@@ -694,16 +717,18 @@ export const MediaConversionDialog: React.FC<{
                   ? "Checking conversion state…"
                   : restoreAction
                     ? "Revert"
-                    : reconvert
-                      ? intl.formatMessage({
-                          id: "media_conversion.convert_again",
-                          defaultMessage: "Revert and convert",
-                        })
-                      : remainingTargets.length < selectedCount
-                        ? "Convert remaining"
-                        : "Convert"}
+                    : !conversionOn
+                      ? "Conversion is turned off"
+                      : reconvert
+                        ? intl.formatMessage({
+                            id: "media_conversion.convert_again",
+                            defaultMessage: "Revert and convert",
+                          })
+                        : remainingTargets.length < selectedCount
+                          ? "Convert remaining"
+                          : "Convert"}
               </Button>
-              {restoreAction && (
+              {restoreAction && conversionOn && (
                 <Button
                   id="converter-revert-convert"
                   variant="secondary"
@@ -724,7 +749,7 @@ export const MediaConversionDialog: React.FC<{
                   })}
                 </Button>
               )}
-              {anyConverted && !allConverted && (
+              {conversionOn && anyConverted && !allConverted && (
                 <Form.Check
                   id="converter-include-converted"
                   className="mt-2"
@@ -738,7 +763,7 @@ export const MediaConversionDialog: React.FC<{
                   })}
                 />
               )}
-              {anyConverted && (reconvert || allConverted) && (
+              {conversionOn && anyConverted && (reconvert || allConverted) && (
                 <small className="d-block text-muted mt-1">
                   {intl.formatMessage({
                     id: "media_conversion.include_converted_help",
@@ -768,291 +793,316 @@ export const MediaConversionDialog: React.FC<{
                 </Alert>
               )}
             </div>
-            {gpuDecodeSpeedConflict && (
-              <Alert variant="warning">
-                AV1 low-complexity decode uses the CPU libaom encoder. Choose
-                Auto or CPU to convert with this setting.
-              </Alert>
-            )}
-            {loadingCapabilities && (
-              <p>
-                <Spinner animation="border" size="sm" /> Probing codec and
-                hardware support…
-              </p>
-            )}
-            {capabilityError && (
-              <Alert variant="warning">{capabilityError}</Alert>
-            )}
-            {workerNotice && <Alert variant="info">{workerNotice}</Alert>}
-            {options.format === "auto" && (
-              <div className="mb-3">
-                {loadingPreview ? <span>Reading input formats…</span> : null}
-                {previewError && (
-                  <Alert variant="warning">{previewError}</Alert>
+            {conversionOn && (
+              <>
+                {gpuDecodeSpeedConflict && (
+                  <Alert variant="warning">
+                    AV1 low-complexity decode uses the CPU libaom encoder.
+                    Choose Auto or CPU to convert with this setting.
+                  </Alert>
                 )}
-                {!loadingPreview && plans.length > 0 && (
-                  <details className="settings-details">
-                    <summary>Resolved format details</summary>
-                    <div className="mt-2">
-                      {plans.map((plan, index) => (
-                        <div
-                          key={`${plan.input}-${plan.output}-${index}`}
-                          className={`mb-1${plan.error ? " text-warning" : ""}`}
-                        >
-                          {planText(plan)}
+                {loadingCapabilities && (
+                  <p>
+                    <Spinner animation="border" size="sm" /> Probing codec and
+                    hardware support…
+                  </p>
+                )}
+                {capabilityError && (
+                  <Alert variant="warning">{capabilityError}</Alert>
+                )}
+                {workerNotice && <Alert variant="info">{workerNotice}</Alert>}
+                {options.format === "auto" && (
+                  <div className="mb-3">
+                    {loadingPreview ? (
+                      <span>Reading input formats…</span>
+                    ) : null}
+                    {previewError && (
+                      <Alert variant="warning">{previewError}</Alert>
+                    )}
+                    {!loadingPreview && plans.length > 0 && (
+                      <details className="settings-details">
+                        <summary>Resolved format details</summary>
+                        <div className="mt-2">
+                          {plans.map((plan, index) => (
+                            <div
+                              key={`${plan.input}-${plan.output}-${index}`}
+                              className={`mb-1${plan.error ? " text-warning" : ""}`}
+                            >
+                              {planText(plan)}
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  </details>
+                      </details>
+                    )}
+                  </div>
                 )}
-              </div>
-            )}
-            <details className="settings-details mb-3">
-              <summary>
-                Encoding and worker options
-                {options.hardware !== "auto" &&
-                  ` · ${options.hardware === "cpu" ? "CPU only" : "GPU only"}`}
-                {(!useEncodingDefaults || !useDecodingSpeedDefaults) &&
-                  " · custom overrides"}
-              </summary>
-              <Row>
-                <Form.Group
-                  as={Col}
-                  xs={12}
-                  md={4}
-                  controlId="converter-hardware"
-                >
-                  <Form.Label>Processor</Form.Label>
-                  <Form.Control
-                    className="input-control"
-                    as="select"
-                    value={options.hardware}
+                <details className="settings-details mb-3">
+                  <summary>
+                    Encoding and worker options
+                    {options.hardware !== "auto" &&
+                      ` · ${options.hardware === "cpu" ? "CPU only" : "GPU only"}`}
+                    {(!useEncodingDefaults || !useDecodingSpeedDefaults) &&
+                      " · custom overrides"}
+                  </summary>
+                  <Row>
+                    <Form.Group
+                      as={Col}
+                      xs={12}
+                      md={4}
+                      controlId="converter-hardware"
+                    >
+                      <Form.Label>Processor</Form.Label>
+                      <Form.Control
+                        className="input-control"
+                        as="select"
+                        value={options.hardware}
+                        disabled={busy}
+                        onChange={(e) =>
+                          setOptions({ ...options, hardware: e.target.value })
+                        }
+                      >
+                        <option value="auto">Prefer GPU, otherwise CPU</option>
+                        <option value="cpu">CPU</option>
+                        <option
+                          value="gpu"
+                          disabled={
+                            !chosenFormats.length ||
+                            chosenFormats.some((f) => !f.gpu.length) ||
+                            chosenFormats.some(
+                              (f) =>
+                                decodingSpeedFor(f) > 0 &&
+                                decodingSpeedLevels(f) === 1
+                            )
+                          }
+                        >
+                          GPU
+                        </option>
+                      </Form.Control>
+                      <Form.Text className="text-muted">
+                        {chosenFormats
+                          .map(
+                            (f) =>
+                              `${f.label}: ${encodersFor(f)[0] ?? "unavailable"}`
+                          )
+                          .join(" · ")}
+                        {chosenFormats.some((f) => decodingSpeedFor(f) > 0) &&
+                          options.hardware === "auto" &&
+                          chosenFormats.some(
+                            (f) => decodingSpeedLevels(f) === 1
+                          ) &&
+                          " · AV1 decode-speed mode uses the CPU libaom encoder"}
+                      </Form.Text>
+                    </Form.Group>
+                  </Row>
+                  <p className="text-muted">
+                    Worker:{" "}
+                    {resolvedBackend === "remote"
+                      ? "remote tagging worker"
+                      : resolvedBackend === "local"
+                        ? "this StashBooru server"
+                        : "checking availability…"}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="mb-3"
+                    disabled={busy || loadingCapabilities}
+                    onClick={() => setCapabilityAttempt((v) => v + 1)}
+                  >
+                    Recheck worker
+                  </Button>
+                  <Form.Check
+                    id="converter-saved-encoding"
+                    label="Use saved quality, effort and safety defaults for each input format"
+                    checked={useEncodingDefaults}
+                    disabled={busy}
+                    onChange={(e) => setUseEncodingDefaults(e.target.checked)}
+                  />
+                  <Form.Check
+                    id="converter-saved-decoding-speed"
+                    label="Use saved decode-speed defaults for each input format"
+                    checked={useDecodingSpeedDefaults}
                     disabled={busy}
                     onChange={(e) =>
-                      setOptions({ ...options, hardware: e.target.value })
+                      setUseDecodingSpeedDefaults(e.target.checked)
                     }
-                  >
-                    <option value="auto">Prefer GPU, otherwise CPU</option>
-                    <option value="cpu">CPU</option>
-                    <option
-                      value="gpu"
-                      disabled={
-                        !chosenFormats.length ||
-                        chosenFormats.some((f) => !f.gpu.length) ||
-                        chosenFormats.some(
-                          (f) =>
-                            decodingSpeedFor(f) > 0 &&
-                            decodingSpeedLevels(f) === 1
-                        )
-                      }
-                    >
-                      GPU
-                    </option>
-                  </Form.Control>
-                  <Form.Text className="text-muted">
-                    {chosenFormats
-                      .map(
-                        (f) =>
-                          `${f.label}: ${encodersFor(f)[0] ?? "unavailable"}`
-                      )
-                      .join(" · ")}
-                    {chosenFormats.some((f) => decodingSpeedFor(f) > 0) &&
-                      options.hardware === "auto" &&
-                      chosenFormats.some((f) => decodingSpeedLevels(f) === 1) &&
-                      " · AV1 decode-speed mode uses the CPU libaom encoder"}
+                  />
+                  <Form.Text className="text-muted d-block mb-2">
+                    Uncheck saved defaults to set one-off values without
+                    changing the per-format defaults.
                   </Form.Text>
-                </Form.Group>
-              </Row>
-              <p className="text-muted">
-                Worker:{" "}
-                {resolvedBackend === "remote"
-                  ? "remote tagging worker"
-                  : resolvedBackend === "local"
-                    ? "this StashBooru server"
-                    : "checking availability…"}
-              </p>
-              <Button
-                size="sm"
-                variant="secondary"
-                className="mb-3"
-                disabled={busy || loadingCapabilities}
-                onClick={() => setCapabilityAttempt((v) => v + 1)}
-              >
-                Recheck worker
-              </Button>
-              <Form.Check
-                id="converter-saved-encoding"
-                label="Use saved quality, effort and safety defaults for each input format"
-                checked={useEncodingDefaults}
-                disabled={busy}
-                onChange={(e) => setUseEncodingDefaults(e.target.checked)}
-              />
-              <Form.Check
-                id="converter-saved-decoding-speed"
-                label="Use saved decode-speed defaults for each input format"
-                checked={useDecodingSpeedDefaults}
-                disabled={busy}
-                onChange={(e) => setUseDecodingSpeedDefaults(e.target.checked)}
-              />
-              <Form.Text className="text-muted d-block mb-2">
-                Uncheck saved defaults to set one-off values without changing
-                the per-format defaults.
-              </Form.Text>
-              {!useEncodingDefaults && (
-                <Row>
-                  {(["quality", "effort"] as const)
-                    .filter((key) => supports(key))
-                    .map((key) => (
-                      <Form.Group
-                        as={Col}
-                        key={key}
-                        controlId={`converter-${key}`}
-                      >
-                        <Form.Label>
-                          {key === "quality"
-                            ? "Quality (higher = better)"
-                            : "Effort (higher = slower)"}
-                        </Form.Label>
-                        <Form.Control
-                          className="text-input"
-                          type="number"
-                          min={key === "effort" ? 1 : 0}
-                          max={key === "effort" ? 9 : 100}
-                          step={1}
-                          value={options[key]}
-                          disabled={busy}
-                          onChange={(e) =>
-                            setOptions({
-                              ...options,
-                              [key]: Number(e.target.value),
-                            })
-                          }
-                        />
-                      </Form.Group>
-                    ))}
-                  {supports("effort") &&
-                    chosenFormats.some((f) => isJXLOutput(f.id)) && (
-                      <Form.Group as={Col} controlId="converter-auto-effort">
-                        <Form.Check
-                          type="checkbox"
-                          label={intl.formatMessage({
-                            id: "media_conversion.auto_effort",
-                          })}
-                          checked={autoEffort}
-                          disabled={busy}
-                          onChange={(e) => setAutoEffort(e.target.checked)}
-                        />
-                        <Form.Text className="text-muted">
-                          {intl.formatMessage({
-                            id: "media_conversion.auto_effort_help",
-                          })}
-                        </Form.Text>
-                      </Form.Group>
-                    )}
-                </Row>
-              )}
-              {!useDecodingSpeedDefaults &&
-                supports("decodingSpeed") &&
-                (() => {
-                  const levels = Math.max(
-                    ...chosenFormats.map(decodingSpeedLevels)
-                  );
-                  return levels === 1 ? (
+                  {!useEncodingDefaults && (
                     <Row>
-                      <Form.Group as={Col} controlId="converter-decoding-speed">
-                        <Form.Check
-                          type="checkbox"
-                          label="AV1 low-complexity decode (CPU)"
-                          checked={options.decodingSpeed > 0}
-                          disabled={busy || options.hardware === "gpu"}
-                          onChange={(e) =>
-                            setOptions({
-                              ...options,
-                              decodingSpeed: e.target.checked ? 1 : 0,
-                            })
-                          }
-                        />
-                      </Form.Group>
+                      {(["quality", "effort"] as const)
+                        .filter((key) => supports(key))
+                        .map((key) => (
+                          <Form.Group
+                            as={Col}
+                            key={key}
+                            controlId={`converter-${key}`}
+                          >
+                            <Form.Label>
+                              {key === "quality"
+                                ? "Quality (higher = better)"
+                                : "Effort (higher = slower)"}
+                            </Form.Label>
+                            <Form.Control
+                              className="text-input"
+                              type="number"
+                              min={key === "effort" ? 1 : 0}
+                              max={key === "effort" ? 9 : 100}
+                              step={1}
+                              value={options[key]}
+                              disabled={busy}
+                              onChange={(e) =>
+                                setOptions({
+                                  ...options,
+                                  [key]: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </Form.Group>
+                        ))}
+                      {supports("effort") &&
+                        chosenFormats.some((f) => isJXLOutput(f.id)) && (
+                          <Form.Group
+                            as={Col}
+                            controlId="converter-auto-effort"
+                          >
+                            <Form.Check
+                              type="checkbox"
+                              label={intl.formatMessage({
+                                id: "media_conversion.auto_effort",
+                              })}
+                              checked={autoEffort}
+                              disabled={busy}
+                              onChange={(e) => setAutoEffort(e.target.checked)}
+                            />
+                            <Form.Text className="text-muted">
+                              {intl.formatMessage({
+                                id: "media_conversion.auto_effort_help",
+                              })}
+                            </Form.Text>
+                          </Form.Group>
+                        )}
                     </Row>
-                  ) : (
-                    <Row>
-                      <Form.Group as={Col} controlId="converter-decoding-speed">
-                        <Form.Label>Decode speed tier (0–{levels})</Form.Label>
-                        <Form.Control
-                          className="text-input"
-                          type="number"
-                          min={0}
-                          max={levels}
-                          step={1}
-                          value={options.decodingSpeed}
-                          disabled={busy}
-                          onChange={(e) =>
-                            setOptions({
-                              ...options,
-                              decodingSpeed: Number(e.target.value),
-                            })
-                          }
-                        />
-                      </Form.Group>
-                    </Row>
-                  );
-                })()}
-              {supports("quality") && (
-                <p className="text-muted">
-                  Quality ranges from 0 to 100. JPEG XL quality 100 is lossless.
-                  Equal values across codecs do not imply equal quality. Higher
-                  effort trades encoding time for compression.
-                </p>
-              )}
-              {supports("decodingSpeed") && (
-                <p className="text-muted">
-                  Decode-speed controls depend on the selected codec. JPEG XL
-                  supports tiers 0–4. AV1 can enable low-complexity decoding on
-                  a compatible libaom CPU encoder. This changes how the output
-                  is encoded; browser playback speed still depends on the
-                  browser decoder and hardware.
-                </p>
-              )}
-              <Form.Check
-                id="converter-larger"
-                label="Saved keep-larger preference (compression savings policy takes precedence)"
-                checked={options.allowLarger}
-                disabled
-                onChange={(e) =>
-                  setOptions({ ...options, allowLarger: e.target.checked })
-                }
-              />
-              {supports("lossless") && (
-                <Form.Check
-                  id="converter-lossless"
-                  label="Lossless WebP"
-                  checked={options.lossless}
-                  disabled={busy || useEncodingDefaults}
-                  onChange={(e) =>
-                    setOptions({ ...options, lossless: e.target.checked })
-                  }
-                />
-              )}
-              <Form.Check
-                id="converter-audio"
-                label="Allow discarding audio"
-                checked={options.dropAudio}
-                disabled={busy || useEncodingDefaults}
-                onChange={(e) =>
-                  setOptions({ ...options, dropAudio: e.target.checked })
-                }
-              />
-              <Form.Check
-                id="converter-alpha"
-                label="Allow losing transparency for formats without alpha"
-                checked={options.allowAlphaLoss}
-                disabled={busy || useEncodingDefaults}
-                onChange={(e) =>
-                  setOptions({ ...options, allowAlphaLoss: e.target.checked })
-                }
-              />
-            </details>
-            {showAdvancedTools && (
+                  )}
+                  {!useDecodingSpeedDefaults &&
+                    supports("decodingSpeed") &&
+                    (() => {
+                      const levels = Math.max(
+                        ...chosenFormats.map(decodingSpeedLevels)
+                      );
+                      return levels === 1 ? (
+                        <Row>
+                          <Form.Group
+                            as={Col}
+                            controlId="converter-decoding-speed"
+                          >
+                            <Form.Check
+                              type="checkbox"
+                              label="AV1 low-complexity decode (CPU)"
+                              checked={options.decodingSpeed > 0}
+                              disabled={busy || options.hardware === "gpu"}
+                              onChange={(e) =>
+                                setOptions({
+                                  ...options,
+                                  decodingSpeed: e.target.checked ? 1 : 0,
+                                })
+                              }
+                            />
+                          </Form.Group>
+                        </Row>
+                      ) : (
+                        <Row>
+                          <Form.Group
+                            as={Col}
+                            controlId="converter-decoding-speed"
+                          >
+                            <Form.Label>
+                              Decode speed tier (0–{levels})
+                            </Form.Label>
+                            <Form.Control
+                              className="text-input"
+                              type="number"
+                              min={0}
+                              max={levels}
+                              step={1}
+                              value={options.decodingSpeed}
+                              disabled={busy}
+                              onChange={(e) =>
+                                setOptions({
+                                  ...options,
+                                  decodingSpeed: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </Form.Group>
+                        </Row>
+                      );
+                    })()}
+                  {supports("quality") && (
+                    <p className="text-muted">
+                      Quality ranges from 0 to 100. JPEG XL quality 100 is
+                      lossless. Equal values across codecs do not imply equal
+                      quality. Higher effort trades encoding time for
+                      compression.
+                    </p>
+                  )}
+                  {supports("decodingSpeed") && (
+                    <p className="text-muted">
+                      Decode-speed controls depend on the selected codec. JPEG
+                      XL supports tiers 0–4. AV1 can enable low-complexity
+                      decoding on a compatible libaom CPU encoder. This changes
+                      how the output is encoded; browser playback speed still
+                      depends on the browser decoder and hardware.
+                    </p>
+                  )}
+                  <Form.Check
+                    id="converter-larger"
+                    label="Saved keep-larger preference (compression savings policy takes precedence)"
+                    checked={options.allowLarger}
+                    disabled
+                    onChange={(e) =>
+                      setOptions({ ...options, allowLarger: e.target.checked })
+                    }
+                  />
+                  {supports("lossless") && (
+                    <Form.Check
+                      id="converter-lossless"
+                      label="Lossless WebP"
+                      checked={options.lossless}
+                      disabled={busy || useEncodingDefaults}
+                      onChange={(e) =>
+                        setOptions({ ...options, lossless: e.target.checked })
+                      }
+                    />
+                  )}
+                  <Form.Check
+                    id="converter-audio"
+                    label="Allow discarding audio"
+                    checked={options.dropAudio}
+                    disabled={busy || useEncodingDefaults}
+                    onChange={(e) =>
+                      setOptions({ ...options, dropAudio: e.target.checked })
+                    }
+                  />
+                  <Form.Check
+                    id="converter-alpha"
+                    label="Allow losing transparency for formats without alpha"
+                    checked={options.allowAlphaLoss}
+                    disabled={busy || useEncodingDefaults}
+                    onChange={(e) =>
+                      setOptions({
+                        ...options,
+                        allowAlphaLoss: e.target.checked,
+                      })
+                    }
+                  />
+                </details>
+              </>
+            )}
+            {showAdvancedTools && conversionOn && (
               <>
                 <h5>Savings minimums for this batch</h5>
                 {savings && (
