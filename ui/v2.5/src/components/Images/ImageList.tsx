@@ -1,3 +1,4 @@
+import { useConversionEnabled } from "src/components/Shared/conversionSwitch";
 import { metadataReviewOperation } from "../Tagging/MetadataReviewDialog";
 import { OrganizedOnly } from "src/hooks/Config";
 import { VisualStackDialog } from "../VisualStacks/VisualStackDialog";
@@ -555,6 +556,7 @@ export const FilteredImageList = PatchComponent(
   "FilteredImageList",
   (props: IImageList) => {
     const intl = useIntl();
+    const conversionOn = useConversionEnabled();
     const [{ data: localInterface }] = useInterfaceLocalForage();
     const defaultShowVariants = localInterface?.hideStackVariants === false;
     const upscalingEnabled = useUpscalingEnabled();
@@ -881,7 +883,9 @@ export const FilteredImageList = PatchComponent(
         isDisplayed: () => upscalingEnabled && hasSelection,
       },
       {
-        text: "Convert selected media…",
+        text: conversionOn
+          ? "Convert selected media…"
+          : "Revert converted media…",
         onClick: () =>
           showModal(
             <MediaConversionDialog

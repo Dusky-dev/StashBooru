@@ -1,3 +1,4 @@
+import { useConversionEnabled } from "src/components/Shared/conversionSwitch";
 import { DetailStackFilmstrip } from "src/components/VisualStacks/StackFilmstrip";
 import { Tab, Nav, Dropdown, Button } from "react-bootstrap";
 import React, {
@@ -194,6 +195,7 @@ const ScenePage: React.FC<IProps> = PatchComponent("ScenePage", (props) => {
   const Toast = useToast();
   const intl = useIntl();
   const history = useHistory();
+  const conversionOn = useConversionEnabled();
   const [updateScene] = useSceneUpdate();
   const [generateScreenshot] = useSceneGenerateScreenshot();
   const [screenshotJobID, setScreenshotJobID] = useState<string>();
@@ -507,7 +509,7 @@ const ScenePage: React.FC<IProps> = PatchComponent("ScenePage", (props) => {
           className="bg-secondary text-white"
           onClick={() => setIsConverterOpen(true)}
         >
-          Convert media…
+          {conversionOn ? "Convert media…" : "Revert converted media…"}
         </Dropdown.Item>
         <Dropdown.Item
           className="bg-secondary text-white"

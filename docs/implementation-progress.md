@@ -5,6 +5,65 @@
   The checkbox is now hidden only under `(hover: hover) and (pointer: fine)`;
   the other overlays stay hidden everywhere.
 
+## StashBooru 1.68.0: Pawchive artists page and slop filter — 2026-12-22
+
+- Baseline: develop after PR 506 (1.63.0 notes). Owner asked for a Pawchive
+  artists page and "slop filtering, maybe sorting by the artist's number of
+  favorites". Pawchive's /api/v1/creators (about 101k rows, 16 MB) carries
+  `favorited`, `updated` and `indexed`; posts carry no popularity count, so
+  artist favorites are the only quality signal.
+- pkg/booru/creators.go: Creator gains Favorited/Updated/Indexed. The cached
+  directory (TTL now 1 hour) keeps favorites and updated orderings, a
+  favorites map and the service list. ListCreators(CreatorListOptions)
+  allows an empty query, service filter and sort favorites/updated/name/
+  relevance; SearchCreators keeps its alphabetical name-search contract.
+  GET /booru-browser/creators takes `sort` and `service`.
+- pkg/booru/archive_slop.go: ArchiveAIDisclosed (conservative label regex
+  with a disclaimer pass) sets Post.AIDisclosed; Hide AI (server fill and
+  UI isAIGeneratedPost) honours it. Posts get CreatorFavorites from an
+  already loaded directory only (never fetched for a plain search).
+- internal/api/booru_page_fill.go: `minfav` (filled mode only) loads the
+  directory, annotates and drops posts below the threshold; creators missing
+  from the directory are kept; off for creator: searches, non-archive
+  sources and account favorites.
+- UI: CreatorDirectory.tsx (view=artists), sidebar "Slop filter" (minfav in
+  the URL), ♥ count in PostMeta. Test: booru-browser.mjs section after the
+  hide-without-preview checks.
+
+## StashBooru 1.67.0: persistent search tabs in the Booru browser — 2026-12-22
+
+- Baseline: develop cf76206 (1.63.0). Owner asked for multiple search pages
+  in tabs that persist. Design checked with an advisor (Opus; Fable refused).
+- URL carries `?tab=<id>` (BrowserSearch.tab, kept by browserSearchURL). Store:
+  localStorage `booru-browser-tabs-v1` (tabs, merged per tab on every write);
+  this window's tab in sessionStorage. Logic in searchTabs.ts, hook and strip
+  in SearchTabStrip.tsx; BooruBrowser wraps the old page (BooruSearchPage,
+  keyed by tab id) so the existing draft/scroll restore runs per tab.
+- A /booru link without a tab id opens a new tab or the tab with the same
+  search (searchIdentity ignores page/inspect). Back to a closed tab recreates it.
+- Checks: tests/booruSearchTabs.test.ts; tests/browser/booru-search-tabs.mjs
+  (desktop + mobile) and booru-browser.mjs pass locally; tsc, biome, stylelint.
+- Not verified: against real booru sites (fixture data only).
+
+## StashBooru 1.66.0: conversion on/off switch — 2026-12-22
+
+- Owner asked for a switch "like upscaling" but on by default and not
+  Experimental. UI-config key `conversionEnabled`; absent means on
+  (internal/api/conversion_switch.go, ui Shared/conversionSwitch.ts).
+- Server, while off: POST /image/converter refuses start, preview and
+  estimate with 403; restore, restore-targets, restore-status, recover,
+  cancel, configure, save-defaults and inspect-animations stay available.
+  booruImportFile checks the switch when the download runs (queued
+  downloads follow it) and imports the original with a notice; a "download
+  to this computer" request with a stale convert flag is not refused.
+  applyMediaUploadDefaults skips conversion with a notice. Startup recovery
+  of earlier conversions is unchanged.
+- UI: switch at the top of Processing › Media converter (rules hidden while
+  off). List and detail menus say "Revert converted media…" and the dialog
+  only reverts (no capability probe or preview). Booru download switch,
+  Booru default and upload Convert options are hidden; saved values kept.
+- Tests: internal/api/conversion_switch_test.go,
+  tests/browser/conversion-switch.mjs (build.yml, after Trash).
 ## StashBooru 1.65.0: retry empty searches in tag format — 2026-12-22
 
 - Baseline: develop after PR 506 (1.63.0 notes).
