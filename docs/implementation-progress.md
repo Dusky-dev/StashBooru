@@ -18,6 +18,33 @@
   (`MediaIdentityURLVariants`).
 - Tests: pkg/booru/archive_identity_test.go,
   TestBooruReceiptSurvivesPawchiveShardedPaths.
+## StashBooru 1.63.3: hide post overlays in Booru browser wall view — 2026-12-22
+
+- Owner asked to hide the post overlay in Wall view. `.booru-wall-item .booru-post`
+  overlays (caption, core tags, card actions, review actions, card-check) get
+  opacity 0 + pointer-events none; shown on hover (hover: hover, pointer: fine)
+  or `:has(:focus-visible)`. Kept in the DOM for screen readers and tests.
+- Checkboxes stay visible on `.booru-post.selected` and while a selection is
+  active (`.booru-wall.has-selection`, set in BooruReview.tsx).
+- Test: booru-browser.mjs wall section checks hidden/hover/selection opacity.
+
+## StashBooru 1.63.2: link archive creators by creator tag — 2026-12-22
+
+- Owner report: Manage connections could not link an artist to a Pawchive
+  creator by its tag (creator:patreon:194961034); the creator directory search
+  only matched display names.
+- `booru.ParseCreatorReference` reads `creator:SERVICE:ID`, a bare
+  `SERVICE:ID` for known archive services only (so "Re:Zero" stays a name),
+  and profile links (`/SERVICE/user/ID`, optional `/post/N` or the API
+  `/profile` path; parsed, never fetched).
+- `SearchCreators` answers such a query with that one account (page 1 only)
+  via `LookupCreatorName` (cache, then the profile endpoint), without loading
+  the full directory. A 404 or remembered miss returns nothing; a rate limit is
+  passed on; other failures return the creator with no name so it can still be
+  linked. Unnamed creators are not recorded as name observations.
+- UI: Find on another site hints at tags and links for archive sites, labels
+  unnamed results by their tag, and offers "Use … exactly" for a typed tag
+  when the archive search fails. identities.mjs covers both.
 
 ## StashBooru 1.63.0: optional half-size EVA02 and Camie models — 2026-12-16
 
