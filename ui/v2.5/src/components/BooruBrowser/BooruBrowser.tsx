@@ -3010,6 +3010,10 @@ export default function BooruBrowser() {
             </Alert>
           )}
           {hasSearch &&
+            // The artist list replaces the posts; don't load hidden posts
+            // (it would also compete with the artist list on the archive's
+            // rate limit). Closing the list loads them, with ♥ counts.
+            !showArtists &&
             !active.error &&
             !unknown &&
             sources &&

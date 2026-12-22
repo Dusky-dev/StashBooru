@@ -171,6 +171,14 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 		if !fill && len(blacklistMode) == 0 {
 			result = source.FilterBlacklisted(result)
 		}
+		// Archive cards show the artist's favorites whenever the directory is
+		// already cached (opened via the Artists page or the slop filter),
+		// including results served from a search cache. Never fetches.
+		if annotator, ok := rs.client.(interface {
+			AnnotateCreatorFavorites(booru.Source, []booru.Post)
+		}); ok {
+			annotator.AnnotateCreatorFavorites(source, result.Posts)
+		}
 		result.CategoryStatus = rs.categorizeBooruPosts(r.Context(), source, result.Posts)
 		// Retain full post tags in short-lived download keys only when the
 		// server setting is enabled; do not retain them for ordinary browsing.

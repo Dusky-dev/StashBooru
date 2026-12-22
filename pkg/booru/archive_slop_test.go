@@ -22,3 +22,14 @@ func TestArchiveAIDisclosed(t *testing.T) {
 		}
 	}
 }
+
+func TestArchivePostDescriptionAILabel(t *testing.T) {
+	raw := object{}
+	for k, v := range map[string]string{"service": `"patreon"`, "user": `"5"`, "id": `"9"`, "title": `"Princess"`, "description": `"Made with NovelAI"`} {
+		raw[k] = []byte(v)
+	}
+	post, err := parseArchivePost(testSource("pawchive"), raw)
+	if err != nil || !post.AIDisclosed {
+		t.Fatal(post.AIDisclosed, err)
+	}
+}

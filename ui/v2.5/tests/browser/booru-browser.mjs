@@ -4034,6 +4034,7 @@ try {
     await topArtist.getByText("♥ 4.6k", { exact: true }).waitFor();
     await topArtist.getByText("updated 3d ago", { exact: true }).waitFor();
     assert.equal(await page.locator(".booru-results").isHidden(), true);
+    const postRequestsInArtists = requests.length;
     assert.deepEqual(
       {
         sort: creatorListRequests.at(-1).sort,
@@ -4066,6 +4067,11 @@ try {
     await expectEventually(
       () => creatorListRequests.at(-1)?.sort === "updated",
       "artist sort"
+    );
+    assert.equal(
+      requests.length,
+      postRequestsInArtists,
+      "hidden posts are not loaded while the artist list is open"
     );
     await page.getByRole("button", { name: /Fanbox Artist/ }).click();
     await page.waitForURL(/q=creator%3Afanbox%3A420/);
