@@ -1,3 +1,20 @@
+## StashBooru 1.65.0: retry empty searches in tag format — 2026-12-22
+
+- Baseline: develop after PR 506 (1.63.0 notes).
+- pkg/booru/query_rewrite.go: `QueryRewrites(query, known)` returns at most
+  `MaxQueryRewrites` (2) candidates; `Source.SupportsQueryRewrite()` limits it
+  to gelbooru/danbooru/e621/moebooru engines.
+- internal/api/routes_booru_browser.go Search: on page 1, when the provider
+  returned zero raw posts (counted inside `fetch`, before blacklist/filters),
+  re-runs the search (fill or not) per candidate; `rewrite=0` opts out. The
+  ready Rule34/Gelbooru tag catalog (`readyAutoTagCatalog`) supplies `known`.
+  Result gains `rewrittenQuery`; the notice is also in `searchNotice`.
+- UI: SourceResults keeps the winning query in sessionStorage
+  (`booru-query-rewrites`, browser.ts, with an in-memory mirror) because each
+  page remounts it, sends it as `q` for pages 2+ only (page 1 always retries
+  the typed query), and shows its own notice with "Use this search".
+- Tests: pkg/booru/query_rewrite_test.go,
+  internal/api/booru_query_rewrite_test.go, booru-browser.mjs scenario.
 ## StashBooru 1.64.0: conversion queue inside the Media converter — 2026-12-22
 
 - Owner ask: "show the job queue for conversions in the media converter tab
