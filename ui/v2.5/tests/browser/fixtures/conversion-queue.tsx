@@ -14,12 +14,14 @@ import {
   ConversionQueue,
   UpscalingQueue,
 } from "../../../src/components/Shared/ConversionQueue";
+import { messages } from "./messages";
 import "../../../src/index.scss";
 
 const subscriptions = new Set<(data: GQL.JobsSubscribeSubscription) => void>();
 declare global {
   interface Window {
     initialQueue?: GQL.JobDataFragment[];
+    failQueue?: boolean;
   }
 }
 let queue: GQL.JobDataFragment[] = window.initialQueue ?? [];
@@ -49,9 +51,10 @@ const client = new ApolloClient({
           subscriptions.add(next);
           return () => subscriptions.delete(next);
         }
-        if (operation.operationName === "JobQueue")
-          send({ jobQueue: [...queue] });
-        else send({});
+        if (operation.operationName === "JobQueue") {
+          if (window.failQueue) observer.error(new Error("Queue offline"));
+          else send({ jobQueue: [...queue] });
+        } else send({});
       })
   ),
 });
@@ -59,13 +62,7 @@ const client = new ApolloClient({
 ReactDOM.render(
   <ApolloProvider client={client}>
     <BrowserRouter>
-      <IntlProvider
-        locale="en"
-        messages={{
-          "config.tasks.empty_queue": "No jobs queued.",
-          eta: "ETA",
-        }}
-      >
+      <IntlProvider locale="en" messages={messages}>
         <JobQueueProvider>
           <main className="p-3" style={{ maxWidth: 800 }}>
             <ConversionQueue highlightJobID={7} />

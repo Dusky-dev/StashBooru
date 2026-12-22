@@ -153,6 +153,23 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
   }
+  // A queue that can't be read must not claim that nothing is queued.
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    window.initialQueue = [];
+    window.failQueue = true;
+  });
+  await page.goto(`${baseURL}/tests/browser/fixtures/conversion-queue.html`);
+  const conversions = page.getByRole("region", { name: "Conversion queue" });
+  await conversions.getByText(/Job updates are unavailable/).waitFor();
+  await conversions.getByRole("button", { name: "Refresh jobs" }).waitFor();
+  assert.equal(
+    await conversions
+      .getByText("No conversions are queued or running.")
+      .count(),
+    0
+  );
+  await page.close();
   console.log("conversion queue: ok");
 } finally {
   await browser.close();

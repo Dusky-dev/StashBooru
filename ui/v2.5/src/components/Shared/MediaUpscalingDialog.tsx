@@ -340,6 +340,9 @@ export const MediaUpscalingDialog: React.FC<{
               are excluded.
             </Alert>
           )}
+          <UpscalingQueue
+            highlightJobID={(jobID ?? restoreJobID) || undefined}
+          />
           <Tabs
             id="media-upscaling-tabs"
             defaultActiveKey={restoreOnly ? "statistics" : "upscale"}
@@ -362,7 +365,6 @@ export const MediaUpscalingDialog: React.FC<{
                       : `Replacement upscaling job #${jobID} submitted. Originals use the dedicated upscaling restore cache.`}
                   </Alert>
                 )}
-                <UpscalingQueue highlightJobID={jobID || undefined} />
                 <Form.Group className="mt-3" controlId="upscaler-save-behavior">
                   <Form.Label>Save behavior</Form.Label>
                   <Form.Check

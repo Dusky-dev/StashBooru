@@ -2497,6 +2497,25 @@
     "implied": "Implied",
     "no_implied_tags": "No Tags, direct or implied."
   },
+  "processing_queue": {
+    "conversion_empty": "No conversions are queued or running.",
+    "conversion_title": "Conversion queue",
+    "counts": "{running, plural, =0 {} other {# running}}{separator}{queued, plural, =0 {} other {# queued}}",
+    "hide": "Hide",
+    "job": {
+      "configure": "Apply restore cache size",
+      "recover": "Recover interrupted conversion",
+      "restore": "Restore original",
+      "restore_targets": "Revert to originals",
+      "review": "Review conversions",
+      "start": "Convert media",
+      "upscale_replace": "Upscale images (replace originals)"
+    },
+    "show": "Show",
+    "started_here": "started here",
+    "upscaling_empty": "No upscaling jobs are queued or running.",
+    "upscaling_title": "Upscaling queue"
+  },
   "media_conversion": {
     "auto_effort": "Auto",
     "auto_effort_aria": "Auto JPEG XL effort for {input}",

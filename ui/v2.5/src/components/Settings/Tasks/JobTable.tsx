@@ -232,7 +232,10 @@ const Task: React.FC<IJob> = ({
               {getStatusIcon()}
               <span>{description}</span> <JobStatusBadge status={job.status} />
               {highlighted && (
-                <span className="job-highlight-note"> · started here</span>
+                <span className="job-highlight-note">
+                  {" · "}
+                  <FormattedMessage id="processing_queue.started_here" />
+                </span>
               )}
             </div>
             {maybeRenderETA()}
@@ -326,7 +329,7 @@ export const JobTable: React.FC<JobTableProps> = ({
           </Alert>
         )}
         <ul>
-          {!entries.length ? (
+          {!entries.length && !error ? (
             <li className="empty-queue-message fade-in">
               {emptyMessage ??
                 intl.formatMessage({ id: "config.tasks.empty_queue" })}
