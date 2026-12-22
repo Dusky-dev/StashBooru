@@ -32,7 +32,6 @@ interface Result {
 
 const endpoint = "booru-browser/download-duplicates";
 const messagePrefix = "booru_browser.download_duplicates.";
-const UNAVAILABLE = "The duplicate check is unavailable.";
 
 // English defaults; translations live in locales under the same ids.
 const defaults: Record<string, string> = {
@@ -97,12 +96,15 @@ function postponeForSession(): void {
   }
 }
 
+// Thrown for a malformed report; shown with the localized "unavailable" text.
+class ReportUnavailable extends Error {}
+
 async function readReport(): Promise<Report> {
   const data = await fetch(endpoint, { cache: "no-store" }).then(
     readBooruResponse<Report>
   );
   if (!data || !Array.isArray(data.groups)) {
-    throw new Error(UNAVAILABLE);
+    throw new ReportUnavailable("unavailable");
   }
   return data;
 }
@@ -207,7 +209,9 @@ export function BooruDownloadDuplicates({
       setVisibleCount(100);
       setOpen(true);
     } catch (cause) {
-      setError(String(cause));
+      setError(
+        cause instanceof ReportUnavailable ? t("unavailable") : String(cause)
+      );
     }
   };
 
