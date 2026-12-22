@@ -1,4 +1,4 @@
-# StashBooru 1.63.1
+# StashBooru 1.63.3
 
 Web UI only. The server and native app are unchanged apart from their
 version number. There is no database migration.

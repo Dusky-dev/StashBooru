@@ -1,4 +1,4 @@
-## StashBooru 1.63.1: hide post overlays in Booru browser wall view — 2026-12-22
+## StashBooru 1.63.3: hide post overlays in Booru browser wall view — 2026-12-22
 
 - Owner asked to hide the post overlay in Wall view. `.booru-wall-item .booru-post`
   overlays (caption, core tags, card actions, review actions, card-check) get
