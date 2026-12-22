@@ -672,9 +672,9 @@ see **Linked media** alongside its ordinary Pawchive attachments.
   bounded ZIP archives; choose individual supported media entries using the
   existing archive viewer. Oversized folders cannot be inspected.
 - Public MEGA single-file shares (`/file/ID#key` or `/#!ID!key`) appear
-  as linked media without an automatic preview. An explicit download uses
-  optional `megatools dl` (or legacy `megadl`) installed in the Stash
-  server/container. MEGA folder links are **detected but not downloaded or
+  as linked media without an automatic preview. An explicit download is
+  fetched and decrypted by StashBooru itself (since 1.63.1; nothing extra to
+  install), and is checked against MEGA's file MAC. MEGA folder links are **detected but not downloaded or
   enumerated** yet, and are identified as unsupported in the inspector.
 
 Discovery scans only the existing bounded public Pawchive API response: no
@@ -702,8 +702,8 @@ its existing media remain visible with a warning.
 
 Linked Dropbox images/videos use the existing preview and Download to Stash
 controls. Dropbox shared folders use the bounded ZIP archive inspector. MEGA
-single-file shares can be downloaded when the Stash server has `megatools`
-installed; otherwise **Open original on MEGA** opens the provider. MEGA
+single-file shares are downloaded and decrypted by StashBooru itself (since
+1.63.1; before that they needed `megatools` on the server). MEGA
 folder links are now visible as explicit **Linked media** items with an
 **Open on MEGA** action for provider thumbnails and downloads; StashBooru
 cannot enumerate/decrypt or natively download individual files inside a
