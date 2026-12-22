@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Form, Spinner } from "react-bootstrap";
+import { FormattedMessage } from "react-intl";
 import { type BooruSource, readBooruResponse } from "./browser";
 
 interface Creator {
@@ -96,7 +97,11 @@ export function CreatorSearch({
       )}
       {result && (
         <>
-          {!result.creators.length && <p>No artists matched this name.</p>}
+          {!result.creators.length && (
+            <p>
+              <FormattedMessage id="booru_browser.creator_search_empty" />
+            </p>
+          )}
           <ul className="booru-creator-results">
             {result.creators.map((creator) => (
               <li key={`${creator.service}:${creator.id}`}>
@@ -105,11 +110,11 @@ export function CreatorSearch({
                   onClick={() =>
                     onChoose(
                       `creator:${creator.service}:${creator.id}`,
-                      creator.name
+                      creator.name || `creator:${creator.service}:${creator.id}`
                     )
                   }
                 >
-                  {creator.name}{" "}
+                  {creator.name || `creator:${creator.service}:${creator.id}`}{" "}
                   <small>
                     {creator.service} · {creator.id}
                   </small>

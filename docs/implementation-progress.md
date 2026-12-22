@@ -22,6 +22,104 @@
 - UI: CreatorDirectory.tsx (view=artists), sidebar "Slop filter" (minfav in
   the URL), ♥ count in PostMeta. Test: booru-browser.mjs section after the
   hide-without-preview checks.
+## StashBooru 1.66.0: conversion on/off switch — 2026-12-22
+
+- Owner asked for a switch "like upscaling" but on by default and not
+  Experimental. UI-config key `conversionEnabled`; absent means on
+  (internal/api/conversion_switch.go, ui Shared/conversionSwitch.ts).
+- Server, while off: POST /image/converter refuses start, preview and
+  estimate with 403; restore, restore-targets, restore-status, recover,
+  cancel, configure, save-defaults and inspect-animations stay available.
+  booruImportFile checks the switch when the download runs (queued
+  downloads follow it) and imports the original with a notice; a "download
+  to this computer" request with a stale convert flag is not refused.
+  applyMediaUploadDefaults skips conversion with a notice. Startup recovery
+  of earlier conversions is unchanged.
+- UI: switch at the top of Processing › Media converter (rules hidden while
+  off). List and detail menus say "Revert converted media…" and the dialog
+  only reverts (no capability probe or preview). Booru download switch,
+  Booru default and upload Convert options are hidden; saved values kept.
+- Tests: internal/api/conversion_switch_test.go,
+  tests/browser/conversion-switch.mjs (build.yml, after Trash).
+## StashBooru 1.65.0: retry empty searches in tag format — 2026-12-22
+
+- Baseline: develop after PR 506 (1.63.0 notes).
+- pkg/booru/query_rewrite.go: `QueryRewrites(query, known)` returns at most
+  `MaxQueryRewrites` (2) candidates; `Source.SupportsQueryRewrite()` limits it
+  to gelbooru/danbooru/e621/moebooru engines.
+- internal/api/routes_booru_browser.go Search: on page 1, when the provider
+  returned zero raw posts (counted inside `fetch`, before blacklist/filters),
+  re-runs the search (fill or not) per candidate; `rewrite=0` opts out. The
+  ready Rule34/Gelbooru tag catalog (`readyAutoTagCatalog`) supplies `known`.
+  Result gains `rewrittenQuery`; the notice is also in `searchNotice`.
+- UI: SourceResults keeps the winning query in sessionStorage
+  (`booru-query-rewrites`, browser.ts, with an in-memory mirror) because each
+  page remounts it, sends it as `q` for pages 2+ only (page 1 always retries
+  the typed query), and shows its own notice with "Use this search".
+- Tests: pkg/booru/query_rewrite_test.go,
+  internal/api/booru_query_rewrite_test.go, booru-browser.mjs scenario.
+## StashBooru 1.64.0: conversion queue inside the Media converter — 2026-12-22
+
+- Owner ask: "show the job queue for conversions in the media converter tab
+  (not a link to the job queue like current implementation)".
+- ui/v2.5/src/components/Shared/ConversionQueue.tsx: ProcessingQueue filters
+  the global JobQueueProvider state (useOptionalJobNotices) by job
+  description. Conversion jobs are "Media converter: <action>"
+  (routes_media_conversion*.go); upscaling jobs are "Upscale images (create
+  copies)" and "Image upscaling restore: <action>". Renaming those server
+  descriptions breaks the filter: update isConversionJob/isUpscalingJob.
+- JobTable takes filter, label, highlightJobID, emptyMessage, compact. With a
+  filter, "Dismiss all failures" only dismisses the filtered jobs.
+- JobQueueLink removed (it had no other users).
+- Test: tests/browser/conversion-queue.mjs (fixture conversion-queue.tsx,
+  in the Job feedback workflow).
+## StashBooru 1.63.4: Pawchive re-downloads after its path change — 2026-12-22
+
+- Cause: Pawchive file paths gained a shard digit (`/2f4/be/<sha256>.ext`,
+  digit 1 or 2 per file; API also returns `server`: n1–n4.pawchive.pw). Receipt
+  AssetHash (sha256 of OriginalURL) and attachment asset IDs (built from the
+  path) both changed, so `reusableDownloadReceipt` missed every old download.
+- pkg/booru/archive_identity.go: `canonicalArchiveFilePath` drops the digit
+  only when the folders equal the hash's first four digits; used for asset IDs
+  and the attachment de-duplication in `parseArchivePost`. `MediaIdentityURL`
+  maps Pawchive file URLs (file./nN.pawchive.pw) to the legacy URL.
+- Receipts: AssetHash is the hash of `MediaIdentityURL`; lookup also accepts
+  the raw-URL hash (receipts written by 1.63.0). `Post.PreviousIDs` (not
+  serialised) carries an attachment's sharded ID so receipts saved under it
+  are found and re-saved under the legacy ID. Posts restored without
+  reparsing (favorites) have no PreviousIDs: for Pawchive content-addressed
+  URLs the lookup scans this site's receipts and matches the asset hash
+  against the legacy URL and each shard-digit variant
+  (`MediaIdentityURLVariants`).
+- Tests: pkg/booru/archive_identity_test.go,
+  TestBooruReceiptSurvivesPawchiveShardedPaths.
+## StashBooru 1.63.3: hide post overlays in Booru browser wall view — 2026-12-22
+
+- Owner asked to hide the post overlay in Wall view. `.booru-wall-item .booru-post`
+  overlays (caption, core tags, card actions, review actions, card-check) get
+  opacity 0 + pointer-events none; shown on hover (hover: hover, pointer: fine)
+  or `:has(:focus-visible)`. Kept in the DOM for screen readers and tests.
+- Checkboxes stay visible on `.booru-post.selected` and while a selection is
+  active (`.booru-wall.has-selection`, set in BooruReview.tsx).
+- Test: booru-browser.mjs wall section checks hidden/hover/selection opacity.
+
+## StashBooru 1.63.2: link archive creators by creator tag — 2026-12-22
+
+- Owner report: Manage connections could not link an artist to a Pawchive
+  creator by its tag (creator:patreon:194961034); the creator directory search
+  only matched display names.
+- `booru.ParseCreatorReference` reads `creator:SERVICE:ID`, a bare
+  `SERVICE:ID` for known archive services only (so "Re:Zero" stays a name),
+  and profile links (`/SERVICE/user/ID`, optional `/post/N` or the API
+  `/profile` path; parsed, never fetched).
+- `SearchCreators` answers such a query with that one account (page 1 only)
+  via `LookupCreatorName` (cache, then the profile endpoint), without loading
+  the full directory. A 404 or remembered miss returns nothing; a rate limit is
+  passed on; other failures return the creator with no name so it can still be
+  linked. Unnamed creators are not recorded as name observations.
+- UI: Find on another site hints at tags and links for archive sites, labels
+  unnamed results by their tag, and offers "Use … exactly" for a typed tag
+  when the archive search fails. identities.mjs covers both.
 
 ## StashBooru 1.63.0: optional half-size EVA02 and Camie models — 2026-12-16
 
@@ -2581,7 +2679,7 @@
 
 - Branch `feat/booru-shared-link-media-20261105`, PR #314, synchronized with `develop`. Corrected user scope: no paste-link UI. Detect Dropbox/MEGA URLs directly inside Pawchive post content during normal searches.
 - Recognized links become read-only external media attachments with separate server-owned short-lived media/download tokens, retaining the originating Pawchive post. Show linked-media indicators and use existing inspector, archive selection, native download and import.
-- Dropbox individual files and bounded folder ZIPs supported; MEGA single-file links require an optional installed megatools executable. MEGA folder URLs are detected and reported but not downloaded. No remote post crawler or automatic bulk import, and no arbitrary URL proxy.
+- Dropbox individual files and bounded folder ZIPs supported; MEGA single-file links are downloaded natively (since 1.63.1; megatools no longer needed). MEGA folder URLs are detected and reported but not downloaded. No remote post crawler or automatic bulk import, and no arbitrary URL proxy.
 - Bounded parsing, strict URL validation and secret-redaction protections. Added unit tests and source-level review, but live-provider/container execution and CI/Codex verification remain pending. No existing library data modified.
 
 ## Compact task headings and help — 2026-11-05

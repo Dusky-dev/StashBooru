@@ -374,23 +374,32 @@ func parseArchivePost(s Source, raw object) (Post, error) {
 	omitted := 0
 	for _, file := range files {
 		filePath := text(file["path"])
+		// Asset identity uses the archive's legacy path layout, so a post keeps
+		// the IDs (and download receipts) it had before Pawchive added its
+		// storage-shard digit to file paths.
+		identityPath := canonicalArchiveFilePath(filePath)
 		ext := mediaExtension(filePath)
 		if ext == "" {
 			ext = mediaExtension(text(file["name"]))
 		}
-		if filePath == "" || seen[filePath] {
+		if filePath == "" || seen[identityPath] {
 			continue
 		}
 		if !supportedArchiveFile(ext) {
 			omitted++
 			continue
 		}
-		seen[filePath] = true
+		seen[identityPath] = true
 		asset := p
 		asset.Attachments = nil
 		asset.Tags = nil
 		if len(seen) > 1 {
-			asset.ID = stableAssetID("a", identity+"\x00"+filePath)
+			asset.ID = stableAssetID("a", identity+"\x00"+identityPath)
+			if identityPath != filePath {
+				// Attachments first downloaded with the sharded layout were
+				// recorded under this ID.
+				asset.PreviousIDs = []string{stableAssetID("a", identity+"\x00"+filePath)}
+			}
 		}
 		base := strings.TrimRight(s.URL, "/")
 		u, _ := url.Parse(base)

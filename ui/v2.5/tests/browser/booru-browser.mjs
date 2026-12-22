@@ -1029,6 +1029,12 @@ try {
         return;
       }
       const value = result(source, query, number);
+      if (query === "kaguya shinomiya" && number === 1) {
+        // The server found nothing and retried in tag format.
+        value.rewrittenQuery = "shinomiya_kaguya";
+        value.searchNotice =
+          "No posts matched “kaguya shinomiya”. Showing results for “shinomiya_kaguya” instead.";
+      }
       if (
         query === "blacklist-toggle" &&
         url.searchParams.get("blacklist") !== "show"
@@ -1899,6 +1905,55 @@ try {
     await page.goto(`${baseURL}/booru?source=danbooru&q=cat&p.danbooru=-1`);
     await page.getByRole("alert").filter({ hasText: "Invalid page" }).waitFor();
     assert.equal(requests.length, beforeInvalid, "invalid URL searched");
+    // An empty spaced search retried in tag format keeps the working query
+    // for later pages and offers it for the search box.
+    await page.goto(`${baseURL}/booru?source=danbooru&q=kaguya+shinomiya`);
+    const rewriteNotice = dan.locator(".booru-query-rewrite");
+    await rewriteNotice
+      .filter({ hasText: "Showing results for “shinomiya_kaguya”" })
+      .waitFor();
+    assert.equal(
+      await dan.getByText("No posts matched “kaguya shinomiya”.").count(),
+      1,
+      "rewrite notice must show once"
+    );
+    const beforeRewritePage = requests.length;
+    await dan
+      .locator(".booru-pagination")
+      .last()
+      .getByTitle("Next page")
+      .click();
+    await dan
+      .getByRole("button", { name: "Inspect Danbooru post 201", exact: true })
+      .waitFor();
+    assert.deepEqual(
+      requests
+        .slice(beforeRewritePage)
+        .filter((item) => item.source === "danbooru")
+        .map((item) => [item.query, item.page]),
+      [["shinomiya_kaguya", 2]],
+      "later pages must use the rewritten query"
+    );
+    await rewriteNotice.waitFor();
+    await rewriteNotice
+      .getByRole("button", { name: "Use this search" })
+      .click();
+    await page.waitForFunction(
+      () => document.querySelector("#booru-query")?.value === "shinomiya_kaguya"
+    );
+    // A new page-1 search asks for the typed query again, in case it now
+    // has results of its own.
+    const beforeFreshSearch = requests.length;
+    await page.goto(`${baseURL}/booru?source=danbooru&q=kaguya+shinomiya`);
+    await rewriteNotice.waitFor();
+    assert.deepEqual(
+      requests
+        .slice(beforeFreshSearch)
+        .filter((item) => item.source === "danbooru")
+        .map((item) => [item.query, item.page]),
+      [["kaguya shinomiya", 1]],
+      "page 1 must search the typed query again"
+    );
     // Refresh restores the submitted provider page and separate unfinished form.
     await page.goto(
       `${baseURL}/booru?source=danbooru&q=landscape&p.danbooru=2`
@@ -2307,6 +2362,71 @@ try {
     assert.ok(
       checkBounds.y - wallBounds.y < 30,
       "wall checkbox left the top corner"
+    );
+    // The wall hides each post's overlays until the mouse is over the tile.
+    const wallOverlayOpacity = (item) =>
+      item.evaluate((element) =>
+        [
+          ".booru-post-caption",
+          ".booru-core-tags",
+          ".booru-card-actions",
+          ".booru-review-actions",
+          ".card-check",
+        ].map((selector) =>
+          Number(getComputedStyle(element.querySelector(selector)).opacity)
+        )
+      );
+    const firstWallItem = dan.locator(".booru-wall-item").first();
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() =>
+      [
+        ...document.querySelectorAll(".booru-wall-item .booru-post-caption"),
+      ].every((caption) => getComputedStyle(caption).opacity === "0")
+    );
+    assert.deepEqual(
+      await wallOverlayOpacity(firstWallItem),
+      [0, 0, 0, 0, 0],
+      "wall view showed a post overlay without hovering"
+    );
+    await firstWallItem.hover({ position: { x: 5, y: 40 } });
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(
+          document.querySelector(".booru-wall-item .booru-post-caption")
+        ).opacity === "1"
+    );
+    assert.deepEqual(
+      await wallOverlayOpacity(firstWallItem),
+      [1, 1, 1, 1, 1],
+      "hovering a wall post did not show its overlay"
+    );
+    // While selecting, every checkbox stays visible so more posts can be picked.
+    await wallCheck.check();
+    await page.mouse.move(0, 0);
+    const secondCheck = dan
+      .locator(".booru-wall-item")
+      .nth(1)
+      .locator(".card-check");
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(
+          document.querySelectorAll(".booru-wall-item .card-check")[1]
+        ).opacity === "1"
+    );
+    await secondCheck.check();
+    assert.equal(
+      await page
+        .locator(".booru-selection-actions .selected-count")
+        .innerText(),
+      "2 selected"
+    );
+    await page.getByRole("button", { name: "Clear selection" }).click();
+    // The selection bar closes and the wall moves up under the mouse.
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".booru-wall-item .card-check")].every(
+        (check) => getComputedStyle(check).opacity === "0"
+      )
     );
     if (process.env.STASH_BROWSER_SCREENSHOTS)
       await page.screenshot({

@@ -67,12 +67,18 @@ type Post struct {
 	// AI-generated. Archive posts carry no tags, so the Hide AI filter
 	// uses this instead of an ai_generated tag.
 	AIDisclosed bool `json:"aiDisclosed,omitempty"`
+	// PreviousIDs are IDs this asset had before its source changed how it
+	// names files; download receipts saved under them still count.
+	PreviousIDs []string `json:"-"`
 }
 
 type Result struct {
-	SourceID         string    `json:"sourceID"`
-	CategoryStatus   string    `json:"categoryStatus,omitempty"`
-	SearchNotice     string    `json:"searchNotice,omitempty"`
+	SourceID       string `json:"sourceID"`
+	CategoryStatus string `json:"categoryStatus,omitempty"`
+	SearchNotice   string `json:"searchNotice,omitempty"`
+	// RewrittenQuery is set when an empty search was retried in the
+	// site's tag format and this result is for that query instead.
+	RewrittenQuery   string    `json:"rewrittenQuery,omitempty"`
 	BlacklistedCount int       `json:"blacklistedCount,omitempty"`
 	Posts            []Post    `json:"posts"`
 	Page             int       `json:"page"`

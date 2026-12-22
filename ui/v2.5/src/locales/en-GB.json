@@ -1311,6 +1311,11 @@
       "enable_help": "Show Analyze with PixAI in Image tagging and offer PixAI in bulk tagging. Installing the model turns this on.",
       "refresh": "Refresh PixAI status"
     },
+    "conversion_switch": {
+      "enable": "Enable conversion",
+      "enable_help": "Shows the convert actions on Images and Videos, in the Booru browser download options and in uploads. Turning this off hides them and the format rules below, and the server refuses new conversions; saved rules and converted files are kept, and converted media can still be reverted.",
+      "off": "Conversion is off. Booru downloads and uploads keep the original file."
+    },
     "upscaling_experimental": {
       "enable": "Enable upscaling",
       "enable_help": "Shows the upscale actions on Images and in the Images and Media lists (waifu2x, SeedVR2). Turning this off hides them and the worker paths below; upscaled copies, original backups and saved paths are kept.",
@@ -2369,6 +2374,8 @@
       "enable_help": "Adds a Nitter server option to the API engine list when you add or edit a source. You need your own Nitter server with RSS turned on: public ones shut down in 2026. While off, Nitter sources you already saved keep working."
     },
     "tag_lists_optional": "Most sources need no list. Danbooru, e621, Yande.re and Konachan send tag categories with each post. Rule34 and Gelbooru download a public community list automatically the first time you search them, and Gelbooru also asks its tag API once its API key and user ID are saved. Install a CSV here only for other sites or for offline autocomplete.",
+    "query_rewritten": "No posts matched “{from}”. Showing results for “{to}” instead.",
+    "query_rewritten_use": "Use this search",
     "category_list_loading": "Tag categories for {site} are being downloaded automatically from a public community list. Search again in a moment to see them; no CSV upload is needed.",
     "media_gap": "… {count, plural, one {# more file} other {# more files}}",
     "media_view": "Media view",
@@ -2417,7 +2424,8 @@
     "slop_filter": "Slop filter",
     "slop_filter_off": "Show every artist",
     "slop_filter_option": "Hide artists under {count} favorites",
-    "slop_filter_help": "Hides posts by artists few {source} users favorited, which is where most low-effort and AI posts come from. Hide AI-generated posts (robot button) also hides posts labelled as AI in their text. An artist you open is never filtered."
+    "slop_filter_help": "Hides posts by artists few {source} users favorited, which is where most low-effort and AI posts come from. Hide AI-generated posts (robot button) also hides posts labelled as AI in their text. An artist you open is never filtered.",
+    "creator_search_empty": "No artists matched this name, creator tag or link."
   },
   "identity_sources": {
     "connect_as": "Connect as {kind}",
@@ -2525,11 +2533,36 @@
       "add": "Link a site",
       "manage": "Manage links",
       "manage_named": "Manage site links for {name}"
-    }
+    },
+    "find_creator_hint": "A creator tag such as {example} or a link to their {site} page works too.",
+    "find_creator_exact": "Use “{tag}” exactly"
   },
   "media_card": {
     "implied": "Implied",
     "no_implied_tags": "No Tags, direct or implied."
+  },
+  "processing_queue": {
+    "conversion_empty": "No conversions are queued or running.",
+    "conversion_title": "Conversion queue",
+    "counts": "{running, plural, =0 {} other {# running}}{separator}{queued, plural, =0 {} other {# queued}}",
+    "hide": "Hide",
+    "job": {
+      "configure": "Apply restore cache size",
+      "estimate": "Estimate conversion savings",
+      "recover": "Recover interrupted conversion",
+      "restore": "Restore original",
+      "restore_targets": "Revert to originals",
+      "start": "Convert media",
+      "upscale_configure": "Apply upscaling restore cache size",
+      "upscale_copies": "Upscale images (create copies)",
+      "upscale_recover": "Recover interrupted upscaling",
+      "upscale_replace": "Upscale images (replace originals)",
+      "upscale_restore": "Restore original before upscaling"
+    },
+    "show": "Show",
+    "started_here": "started here",
+    "upscaling_empty": "No upscaling jobs are queued or running.",
+    "upscaling_title": "Upscaling queue"
   },
   "media_conversion": {
     "auto_effort": "Auto",

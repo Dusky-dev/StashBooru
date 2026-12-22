@@ -1,3 +1,4 @@
+import { useConversionEnabled } from "src/components/Shared/conversionSwitch";
 import { metadataReviewOperation } from "../Tagging/MetadataReviewDialog";
 import { OrganizedOnly } from "src/hooks/Config";
 import { VisualStackDialog } from "../VisualStacks/VisualStackDialog";
@@ -396,6 +397,7 @@ export const FilteredSceneList = PatchComponent(
   "FilteredSceneList",
   (props: IFilteredScenes) => {
     const intl = useIntl();
+    const conversionOn = useConversionEnabled();
     const history = useHistory();
     const location = useLocation();
 
@@ -734,7 +736,9 @@ export const FilteredSceneList = PatchComponent(
           ),
       },
       {
-        text: "Convert selected media…",
+        text: conversionOn
+          ? "Convert selected media…"
+          : "Revert converted media…",
         onClick: () =>
           showModal(
             <MediaConversionDialog

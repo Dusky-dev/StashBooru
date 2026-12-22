@@ -725,6 +725,24 @@
   }
 }
 
+.job-table.card .job-highlighted .job-status {
+  border-left: 3px solid $primary;
+  padding-left: 0.5rem;
+}
+
+.job-table.card .job-highlight-note {
+  color: $text-muted;
+  font-size: 0.875em;
+}
+
+// Queue embedded in the Media converter and upscaling dialogs.
+.processing-queue .job-table.card {
+  height: auto;
+  margin-bottom: 0;
+  max-height: 40vh;
+  min-height: 3em;
+}
+
 #temp-enable-duration .duration-control:disabled {
   opacity: 0.5;
 }

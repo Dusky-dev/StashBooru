@@ -1,3 +1,4 @@
+import { useConversionEnabled } from "src/components/Shared/conversionSwitch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Modal, ProgressBar } from "react-bootstrap";
 import { Link } from "react-router-dom";
@@ -328,7 +329,10 @@ export function MediaUploadDialog({
   // These are queue-wide options. Their values are captured per batch when it
   // begins so later clicks never alter items already being processed.
   const [taggingDefaults, setTaggingDefaults] = useState(false);
-  const [conversionDefaults, setConversionDefaults] = useState(false);
+  const [savedConversionDefaults, setConversionDefaults] = useState(false);
+  // While conversion is turned off, uploads never ask for it.
+  const conversionOn = useConversionEnabled();
+  const conversionDefaults = conversionOn && savedConversionDefaults;
   const [url, setURL] = useState("");
   const [picker, setPicker] = useState<{
     initial: string;
@@ -910,15 +914,17 @@ export function MediaUploadDialog({
                         setTaggingDefaults(event.currentTarget.checked)
                       }
                     />
-                    <Form.Check
-                      id="upload-queue-convert-defaults"
-                      type="switch"
-                      label="Convert"
-                      checked={conversionDefaults}
-                      onChange={(event) =>
-                        setConversionDefaults(event.currentTarget.checked)
-                      }
-                    />
+                    {conversionOn && (
+                      <Form.Check
+                        id="upload-queue-convert-defaults"
+                        type="switch"
+                        label="Convert"
+                        checked={conversionDefaults}
+                        onChange={(event) =>
+                          setConversionDefaults(event.currentTarget.checked)
+                        }
+                      />
+                    )}
                   </div>
                   {(taggingDefaults || conversionDefaults) && (
                     <small className="d-block text-muted">

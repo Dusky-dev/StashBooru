@@ -77,6 +77,8 @@ export interface BooruResult {
   categoryStatus?: "loading" | "ready" | "failed";
   blacklistedCount?: number;
   searchNotice?: string;
+  /** Set when an empty search was retried in the site's tag format. */
+  rewrittenQuery?: string;
   posts: BooruPost[];
   page: number;
   limit: number;
@@ -358,6 +360,77 @@ export function saveBrowserMemory(value: BrowserMemory) {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
     /* Browsing still works when storage is unavailable. */
+  }
+}
+
+export interface QueryRewrite {
+  from: string;
+  to: string;
+}
+
+const rewriteKey = "booru-query-rewrites";
+const maxRewrites = 50;
+
+// Mirrors sessionStorage so later pages still find the rewrite when the
+// storage write fails (full or unavailable).
+const rewriteMemory = new Map<string, string>();
+
+function readQueryRewrites(): Record<string, string> {
+  try {
+    const raw = sessionStorage.getItem(rewriteKey);
+    if (!raw || raw.length > 131072) return {};
+    const value = JSON.parse(raw) as unknown;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(
+      Object.entries(value).filter(
+        ([k, v]) =>
+          typeof v === "string" && v.length <= 1024 && k.length <= 1200
+      )
+    ) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+/** The query an empty search on this source was retried with, if any. */
+export function readQueryRewrite(
+  instance: string,
+  query: string
+): QueryRewrite | undefined {
+  const id = `${instance}\n${query}`;
+  // An empty string in memory means "no rewrite", even if a stale entry is
+  // still in storage because clearing it failed.
+  const to = rewriteMemory.has(id)
+    ? rewriteMemory.get(id)
+    : readQueryRewrites()[id];
+  return to ? { from: query, to } : undefined;
+}
+
+/** Records the page-1 outcome of query: its rewrite, or none. */
+export function saveQueryRewrite(
+  instance: string,
+  query: string,
+  to: string | undefined
+) {
+  const id = `${instance}\n${query}`;
+  rewriteMemory.delete(id);
+  rewriteMemory.set(id, to ?? "");
+  for (const old of [...rewriteMemory.keys()].slice(
+    0,
+    Math.max(0, rewriteMemory.size - maxRewrites)
+  ))
+    rewriteMemory.delete(old);
+  const all = readQueryRewrites();
+  if (!to && !(id in all)) return;
+  delete all[id];
+  if (to) all[id] = to;
+  const keys = Object.keys(all);
+  for (const old of keys.slice(0, Math.max(0, keys.length - maxRewrites)))
+    delete all[old];
+  try {
+    sessionStorage.setItem(rewriteKey, JSON.stringify(all));
+  } catch {
+    /* The in-memory copy still serves later pages in this tab. */
   }
 }
 

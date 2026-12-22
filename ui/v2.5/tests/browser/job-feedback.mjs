@@ -62,17 +62,12 @@ try {
       0,
       "An item without a media target must not fabricate a native link"
     );
+    // The converter shows its queue inline now, not a link to Settings > Tasks.
     assert.equal(
       await scope()
-        .getByRole("link", { name: "View job queue (new tab)", exact: true })
-        .getAttribute("href"),
-      "/settings?tab=tasks#job-queue"
-    );
-    assert.equal(
-      await scope()
-        .getByRole("link", { name: "View job queue (new tab)", exact: true })
-        .getAttribute("target"),
-      "_blank"
+        .getByRole("link", { name: /View job queue/ })
+        .count(),
+      0
     );
     await scope()
       .getByRole("button", { name: "Copy error", exact: true })
