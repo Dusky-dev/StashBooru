@@ -2281,6 +2281,12 @@ function BooruSearchPage({
     };
     // A scroll the user makes while results load wins over the saved one.
     const userScroll = (event: Event) => {
+      // Scrollbar drags and track clicks land on the root element.
+      if (
+        event.type === "pointerdown" &&
+        event.target !== document.documentElement
+      )
+        return;
       if (
         event instanceof KeyboardEvent &&
         (event.target instanceof HTMLInputElement ||
@@ -2299,7 +2305,12 @@ function BooruSearchPage({
         return;
       restoreScroll.current = false;
     };
-    const userEvents = ["wheel", "touchmove", "keydown"] as const;
+    const userEvents = [
+      "wheel",
+      "touchmove",
+      "keydown",
+      "pointerdown",
+    ] as const;
     window.addEventListener("scroll", rememberScroll, { passive: true });
     window.addEventListener("pagehide", flush);
     for (const name of userEvents)
@@ -2390,6 +2401,10 @@ function BooruSearchPage({
     mode: "add" | "replace" | "tab" = "replace"
   ) {
     if (mode === "tab") {
+      if (new TextEncoder().encode(name).length > 1024) {
+        setBookmarkError("Search would exceed 1024 bytes.");
+        return;
+      }
       onOpenTab(
         browserSearchURL({
           ...active,
