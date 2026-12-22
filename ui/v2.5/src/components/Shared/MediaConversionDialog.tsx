@@ -42,6 +42,7 @@ import {
   conversionSettingsLink,
   useConversionEnabled,
 } from "./conversionSwitch";
+import { ConversionQueue } from "./ConversionQueue";
 import { SavingsThresholdFields, validSavings } from "./SavingsThresholdFields";
 
 interface Target {
@@ -593,6 +594,7 @@ export const MediaConversionDialog: React.FC<{
             onNavigate={onHide}
           />
         )}
+        <ConversionQueue highlightJobID={jobID} />
         <div className="d-flex justify-content-end mb-2">
           <Button
             size="sm"

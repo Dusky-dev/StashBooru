@@ -25,9 +25,18 @@ interface IJob {
   job: JobNotice;
   expiresAt?: number;
   onDismiss: () => void;
+  label?: (job: JobNotice) => string;
+  highlighted?: boolean;
 }
 
-const Task: React.FC<IJob> = ({ job, expiresAt, onDismiss }) => {
+const Task: React.FC<IJob> = ({
+  job,
+  expiresAt,
+  onDismiss,
+  label,
+  highlighted = false,
+}) => {
+  const description = label?.(job) ?? job.description;
   const { locale } = useIntl();
   const [stopping, setStopping] = useState(false);
   const [className, setClassName] = useState("");
@@ -197,7 +206,10 @@ const Task: React.FC<IJob> = ({ job, expiresAt, onDismiss }) => {
   }
 
   return (
-    <li className={`job ${className}`} data-job-key={jobKey(job)}>
+    <li
+      className={`job ${className}${highlighted ? " job-highlighted" : ""}`}
+      data-job-key={jobKey(job)}
+    >
       <div>
         {[
           GQL.JobStatus.Ready,
@@ -209,7 +221,7 @@ const Task: React.FC<IJob> = ({ job, expiresAt, onDismiss }) => {
             size="sm"
             onClick={() => stopJob()}
             disabled={!canStop()}
-            aria-label={`Stop ${job.description}`}
+            aria-label={`Stop ${description}`}
           >
             <Icon icon={faTimes} />
           </Button>
@@ -218,8 +230,13 @@ const Task: React.FC<IJob> = ({ job, expiresAt, onDismiss }) => {
           <div className="job-description">
             <div>
               {getStatusIcon()}
-              <span>{job.description}</span>{" "}
-              <JobStatusBadge status={job.status} />
+              <span>{description}</span> <JobStatusBadge status={job.status} />
+              {highlighted && (
+                <span className="job-highlight-note">
+                  {" · "}
+                  <FormattedMessage id="processing_queue.started_here" />
+                </span>
+              )}
             </div>
             {maybeRenderETA()}
           </div>
@@ -232,26 +249,74 @@ const Task: React.FC<IJob> = ({ job, expiresAt, onDismiss }) => {
   );
 };
 
-export const JobTable: React.FC = () => {
+export interface JobTableProps {
+  /** Show only the jobs this returns true for. */
+  filter?: (job: JobNotice) => boolean;
+  /** Friendlier text for a job's description. */
+  label?: (job: JobNotice) => string;
+  /** Mark this job as the one the surrounding view started. */
+  highlightJobID?: number;
+  emptyMessage?: string;
+  /** Leave out the explanation above the table (for embedded queues). */
+  compact?: boolean;
+  className?: string;
+}
+
+export const JobTable: React.FC<JobTableProps> = ({
+  filter,
+  label,
+  highlightJobID,
+  emptyMessage,
+  compact = false,
+  className,
+}) => {
   const intl = useIntl();
-  const { entries, error, storageWarning, dismiss, refresh } = useJobNotices();
+  const {
+    entries: allEntries,
+    error,
+    storageWarning,
+    dismiss,
+    refresh,
+  } = useJobNotices();
+  const entries = filter
+    ? allEntries.filter(({ job }) => filter(job))
+    : allEntries;
   const failed = entries.some(({ job }) => job.status === GQL.JobStatus.Failed);
+  // Job IDs restart with the server, so a retained failure can share the
+  // highlighted ID: mark only the newest job with it.
+  const highlightKey =
+    highlightJobID && highlightJobID > 0
+      ? entries
+          .map(({ job }) => job)
+          .filter((job) => job.id === String(highlightJobID))
+          .sort((a, b) => Date.parse(b.addTime) - Date.parse(a.addTime))
+          .map(jobKey)[0]
+      : undefined;
+  function dismissFailures() {
+    if (!filter) return dismiss();
+    for (const { job } of entries) {
+      if (job.status === GQL.JobStatus.Failed) dismiss(jobKey(job));
+    }
+  }
 
   return (
     <>
-      <p className="small text-muted px-2">
-        Live queue: completed and cancelled jobs leave after about ten seconds.
-        Failed-job notices survive refresh in this tab; closing the tab ends
-        them. Jobs completed while disconnected are not recovered as history.
-      </p>
-      <Card className="job-table">
+      {!compact && (
+        <p className="small text-muted px-2">
+          Live queue: completed and cancelled jobs leave after about ten
+          seconds. Failed-job notices survive refresh in this tab; closing the
+          tab ends them. Jobs completed while disconnected are not recovered as
+          history.
+        </p>
+      )}
+      <Card className={`job-table${className ? ` ${className}` : ""}`}>
         <div className="job-actions">
           {failed && (
             <>
               <small>
                 Failed jobs stay here until dismissed in this browser tab.
               </small>
-              <Button size="sm" variant="secondary" onClick={() => dismiss()}>
+              <Button size="sm" variant="secondary" onClick={dismissFailures}>
                 Dismiss all failures
               </Button>
             </>
@@ -274,9 +339,10 @@ export const JobTable: React.FC = () => {
           </Alert>
         )}
         <ul>
-          {!entries.length ? (
+          {!entries.length && !error ? (
             <li className="empty-queue-message fade-in">
-              {intl.formatMessage({ id: "config.tasks.empty_queue" })}
+              {emptyMessage ??
+                intl.formatMessage({ id: "config.tasks.empty_queue" })}
             </li>
           ) : undefined}
           {entries.map(({ job, expiresAt }) => (
@@ -285,6 +351,8 @@ export const JobTable: React.FC = () => {
               expiresAt={expiresAt}
               key={jobKey(job)}
               onDismiss={() => dismiss(jobKey(job))}
+              label={label}
+              highlighted={!!highlightKey && jobKey(job) === highlightKey}
             />
           ))}
         </ul>

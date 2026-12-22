@@ -60,12 +60,18 @@ type Post struct {
 	Favorite          bool   `json:"favorite,omitempty"`
 	MediaNotice       string `json:"mediaNotice,omitempty"`
 	LinkedFolderCount int    `json:"linkedFolderCount,omitempty"`
+	// PreviousIDs are IDs this asset had before its source changed how it
+	// names files; download receipts saved under them still count.
+	PreviousIDs []string `json:"-"`
 }
 
 type Result struct {
-	SourceID         string    `json:"sourceID"`
-	CategoryStatus   string    `json:"categoryStatus,omitempty"`
-	SearchNotice     string    `json:"searchNotice,omitempty"`
+	SourceID       string `json:"sourceID"`
+	CategoryStatus string `json:"categoryStatus,omitempty"`
+	SearchNotice   string `json:"searchNotice,omitempty"`
+	// RewrittenQuery is set when an empty search was retried in the
+	// site's tag format and this result is for that query instead.
+	RewrittenQuery   string    `json:"rewrittenQuery,omitempty"`
 	BlacklistedCount int       `json:"blacklistedCount,omitempty"`
 	Posts            []Post    `json:"posts"`
 	Page             int       `json:"page"`
