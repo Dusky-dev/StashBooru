@@ -2383,7 +2383,8 @@
     "convert_on": "On",
     "convert_off": "Off — saves the original",
     "archive_toggle": "{format} archive · {count, plural, one {# media file} other {# media files}}",
-    "media_toggle": "{count, plural, one {# media file} other {# media files}}"
+    "media_toggle": "{count, plural, one {# media file} other {# media files}}",
+    "creator_search_empty": "No artists matched this name, creator tag or link."
   },
   "identity_sources": {
     "connect_as": "Connect as {kind}",
@@ -2491,7 +2492,9 @@
       "add": "Link a site",
       "manage": "Manage links",
       "manage_named": "Manage site links for {name}"
-    }
+    },
+    "find_creator_hint": "A creator tag such as {example} or a link to their {site} page works too.",
+    "find_creator_exact": "Use “{tag}” exactly"
   },
   "media_card": {
     "implied": "Implied",
