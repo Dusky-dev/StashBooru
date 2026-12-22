@@ -358,7 +358,11 @@ export function readQueryRewrite(
   query: string
 ): QueryRewrite | undefined {
   const id = `${instance}\n${query}`;
-  const to = rewriteMemory.get(id) ?? readQueryRewrites()[id];
+  // An empty string in memory means "no rewrite", even if a stale entry is
+  // still in storage because clearing it failed.
+  const to = rewriteMemory.has(id)
+    ? rewriteMemory.get(id)
+    : readQueryRewrites()[id];
   return to ? { from: query, to } : undefined;
 }
 
@@ -370,7 +374,7 @@ export function saveQueryRewrite(
 ) {
   const id = `${instance}\n${query}`;
   rewriteMemory.delete(id);
-  if (to) rewriteMemory.set(id, to);
+  rewriteMemory.set(id, to ?? "");
   for (const old of [...rewriteMemory.keys()].slice(
     0,
     Math.max(0, rewriteMemory.size - maxRewrites)
