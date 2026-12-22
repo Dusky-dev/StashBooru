@@ -56,6 +56,11 @@ try {
       },
       [
         job("7", "Media converter: start", "RUNNING", 0.4),
+        // A retained failure from before a server restart reuses ID 7.
+        {
+          ...job("7", "Media converter: start", "FAILED"),
+          addTime: "2026-12-21T09:00:00Z",
+        },
         job("8", "Media converter: restore-targets", "READY"),
         job("9", "Scanning...", "RUNNING", 0.1),
         job("10", "Upscale images (create copies)", "READY"),
@@ -64,7 +69,10 @@ try {
     await page.goto(`${baseURL}/tests/browser/fixtures/conversion-queue.html`);
     const conversions = page.getByRole("region", { name: "Conversion queue" });
     const upscaling = page.getByRole("region", { name: "Upscaling queue" });
-    await conversions.getByText("Convert media", { exact: true }).waitFor();
+    await conversions
+      .getByText("Convert media", { exact: true })
+      .first()
+      .waitFor();
     console.log(`${name}: conversion queue`);
     await conversions
       .getByRole("heading", { name: "Conversion queue (1 running, 1 queued)" })
@@ -88,6 +96,11 @@ try {
       .locator('li.job-highlighted[data-job-key^="7@"]')
       .getByText("started here")
       .waitFor();
+    assert.equal(
+      await conversions.locator("li.job-highlighted").count(),
+      1,
+      "Only the newest job with the dialog's ID is marked"
+    );
     await upscaling
       .getByText("Upscale images (create copies)", { exact: true })
       .waitFor();

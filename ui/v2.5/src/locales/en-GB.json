@@ -2509,7 +2509,11 @@
       "restore_targets": "Revert to originals",
       "review": "Review conversions",
       "start": "Convert media",
-      "upscale_replace": "Upscale images (replace originals)"
+      "upscale_configure": "Apply upscaling restore cache size",
+      "upscale_copies": "Upscale images (create copies)",
+      "upscale_recover": "Recover interrupted upscaling",
+      "upscale_replace": "Upscale images (replace originals)",
+      "upscale_restore": "Restore original before upscaling"
     },
     "show": "Show",
     "started_here": "started here",

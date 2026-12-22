@@ -282,6 +282,16 @@ export const JobTable: React.FC<JobTableProps> = ({
     ? allEntries.filter(({ job }) => filter(job))
     : allEntries;
   const failed = entries.some(({ job }) => job.status === GQL.JobStatus.Failed);
+  // Job IDs restart with the server, so a retained failure can share the
+  // highlighted ID: mark only the newest job with it.
+  const highlightKey =
+    highlightJobID && highlightJobID > 0
+      ? entries
+          .map(({ job }) => job)
+          .filter((job) => job.id === String(highlightJobID))
+          .sort((a, b) => Date.parse(b.addTime) - Date.parse(a.addTime))
+          .map(jobKey)[0]
+      : undefined;
   function dismissFailures() {
     if (!filter) return dismiss();
     for (const { job } of entries) {
@@ -342,11 +352,7 @@ export const JobTable: React.FC<JobTableProps> = ({
               key={jobKey(job)}
               onDismiss={() => dismiss(jobKey(job))}
               label={label}
-              highlighted={
-                highlightJobID !== undefined &&
-                highlightJobID > 0 &&
-                job.id === String(highlightJobID)
-              }
+              highlighted={!!highlightKey && jobKey(job) === highlightKey}
             />
           ))}
         </ul>

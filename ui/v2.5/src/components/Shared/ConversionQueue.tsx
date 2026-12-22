@@ -20,6 +20,9 @@ const upscaleCopyDescription = "Upscale images (create copies)";
 const upscaleRestorePrefix = "Image upscaling restore: ";
 const upscaleRestoreActions: Record<string, string> = {
   replace: "upscale_replace",
+  configure: "upscale_configure",
+  restore: "upscale_restore",
+  recover: "upscale_recover",
 };
 
 export const isConversionJob = (job: JobNotice) =>
@@ -37,6 +40,8 @@ export function processingJobLabel(intl: IntlShape, job: JobNotice) {
     return message(
       converterActions[job.description.slice(converterPrefix.length)]
     );
+  if (job.description === upscaleCopyDescription)
+    return message("upscale_copies");
   if (job.description.startsWith(upscaleRestorePrefix))
     return message(
       upscaleRestoreActions[job.description.slice(upscaleRestorePrefix.length)]
