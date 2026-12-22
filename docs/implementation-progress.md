@@ -10,8 +10,9 @@
   ready Rule34/Gelbooru tag catalog (`readyAutoTagCatalog`) supplies `known`.
   Result gains `rewrittenQuery`; the notice is also in `searchNotice`.
 - UI: SourceResults keeps the winning query in sessionStorage
-  (`booru-query-rewrites`, browser.ts) because each page remounts it, sends
-  it as `q` for later pages, and shows its own notice with "Use this search".
+  (`booru-query-rewrites`, browser.ts, with an in-memory mirror) because each
+  page remounts it, sends it as `q` for pages 2+ only (page 1 always retries
+  the typed query), and shows its own notice with "Use this search".
 - Tests: pkg/booru/query_rewrite_test.go,
   internal/api/booru_query_rewrite_test.go, booru-browser.mjs scenario.
 

@@ -1589,8 +1589,10 @@ function SourceResults({
   // An empty search typed with spaces or commas is retried by the server in
   // the site's tag format ("kaguya shinomiya" -> "shinomiya_kaguya"). Keep
   // the query that worked so later pages ask for it directly.
+  // Page 1 always asks for the typed query again, so a search that now has
+  // results is not hidden behind an old rewrite.
   const [rewrite, setRewrite] = useState(() =>
-    readQueryRewrite(source.instance, query)
+    page > 1 ? readQueryRewrite(source.instance, query) : undefined
   );
   const activeRewrite = rewrite?.from === query ? rewrite : undefined;
   const controller = useRef<AbortController>();
@@ -1599,7 +1601,8 @@ function SourceResults({
     const request = new AbortController();
     // Each page mounts its own results, so the query that worked is kept
     // for this tab's session rather than in component state.
-    const rewritten = readQueryRewrite(source.instance, query)?.to;
+    const rewritten =
+      page > 1 ? readQueryRewrite(source.instance, query)?.to : undefined;
     controller.current = request;
     // Keep review controls mounted during a refill, preserving the Undo action.
     if (retry === 0) setResult(undefined);
@@ -1627,9 +1630,11 @@ function SourceResults({
       .then(readBooruResponse<BooruResult>)
       .then((value) => {
         if (!request.signal.aborted) {
-          if (value.rewrittenQuery && !rewritten) {
-            const next = { from: query, to: value.rewrittenQuery };
-            saveQueryRewrite(source.instance, next);
+          if (page === 1) {
+            const next = value.rewrittenQuery
+              ? { from: query, to: value.rewrittenQuery }
+              : undefined;
+            saveQueryRewrite(source.instance, query, next?.to);
             setRewrite(next);
           }
           setResult(value);

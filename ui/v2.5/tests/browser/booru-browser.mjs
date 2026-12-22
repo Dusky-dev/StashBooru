@@ -1898,6 +1898,19 @@ try {
     await page.waitForFunction(
       () => document.querySelector("#booru-query")?.value === "shinomiya_kaguya"
     );
+    // A new page-1 search asks for the typed query again, in case it now
+    // has results of its own.
+    const beforeFreshSearch = requests.length;
+    await page.goto(`${baseURL}/booru?source=danbooru&q=kaguya+shinomiya`);
+    await rewriteNotice.waitFor();
+    assert.deepEqual(
+      requests
+        .slice(beforeFreshSearch)
+        .filter((item) => item.source === "danbooru")
+        .map((item) => [item.query, item.page]),
+      [["kaguya shinomiya", 1]],
+      "page 1 must search the typed query again"
+    );
     // Refresh restores the submitted provider page and separate unfinished form.
     await page.goto(
       `${baseURL}/booru?source=danbooru&q=landscape&p.danbooru=2`

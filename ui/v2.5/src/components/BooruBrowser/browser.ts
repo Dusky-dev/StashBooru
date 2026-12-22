@@ -331,6 +331,10 @@ export interface QueryRewrite {
 const rewriteKey = "booru-query-rewrites";
 const maxRewrites = 50;
 
+// Mirrors sessionStorage so later pages still find the rewrite when the
+// storage write fails (full or unavailable).
+const rewriteMemory = new Map<string, string>();
+
 function readQueryRewrites(): Record<string, string> {
   try {
     const raw = sessionStorage.getItem(rewriteKey);
@@ -353,22 +357,36 @@ export function readQueryRewrite(
   instance: string,
   query: string
 ): QueryRewrite | undefined {
-  const to = readQueryRewrites()[`${instance}\n${query}`];
+  const id = `${instance}\n${query}`;
+  const to = rewriteMemory.get(id) ?? readQueryRewrites()[id];
   return to ? { from: query, to } : undefined;
 }
 
-export function saveQueryRewrite(instance: string, rewrite: QueryRewrite) {
+/** Records the page-1 outcome of query: its rewrite, or none. */
+export function saveQueryRewrite(
+  instance: string,
+  query: string,
+  to: string | undefined
+) {
+  const id = `${instance}\n${query}`;
+  rewriteMemory.delete(id);
+  if (to) rewriteMemory.set(id, to);
+  for (const old of [...rewriteMemory.keys()].slice(
+    0,
+    Math.max(0, rewriteMemory.size - maxRewrites)
+  ))
+    rewriteMemory.delete(old);
   const all = readQueryRewrites();
-  const id = `${instance}\n${rewrite.from}`;
+  if (!to && !(id in all)) return;
   delete all[id];
-  all[id] = rewrite.to;
+  if (to) all[id] = to;
   const keys = Object.keys(all);
   for (const old of keys.slice(0, Math.max(0, keys.length - maxRewrites)))
     delete all[old];
   try {
     sessionStorage.setItem(rewriteKey, JSON.stringify(all));
   } catch {
-    /* Later pages fall back to the typed query. */
+    /* The in-memory copy still serves later pages in this tab. */
   }
 }
 
