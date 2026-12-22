@@ -188,6 +188,11 @@ func booruImportFile(ctx context.Context, path string, source booru.Source, post
 	if err != nil || !convert {
 		return result, err
 	}
+	// Checked when the download runs, so queued downloads follow the switch.
+	if !conversionEnabled() {
+		result.Notice = conversionDisabledNotice
+		return result, nil
+	}
 	conversionMutations.Lock()
 	defer conversionMutations.Unlock()
 	store := conversionStore()

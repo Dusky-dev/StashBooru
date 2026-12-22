@@ -38,6 +38,10 @@ import {
   isJXLOutput,
 } from "./mediaConversion";
 import { ConversionEstimateView } from "./ConversionEstimate";
+import {
+  conversionSettingsLink,
+  useConversionEnabled,
+} from "./conversionSwitch";
 import { ConversionQueue } from "./ConversionQueue";
 import { SavingsThresholdFields, validSavings } from "./SavingsThresholdFields";
 
@@ -184,6 +188,8 @@ export const MediaConversionDialog: React.FC<{
   const targets =
     mixedTargets ?? selectedIds.map((id) => ({ kind, id: Number(id) }));
   const hasVideos = targets.some((target) => target.kind === "scene");
+  // While conversion is off, the dialog only reverts converted media.
+  const conversionOn = useConversionEnabled();
   const selectedCount = targets.length;
   const intl = useIntl();
   const [useEncodingDefaults, setUseEncodingDefaults] = useState(true);
@@ -362,7 +368,7 @@ export const MediaConversionDialog: React.FC<{
   }, [targetsJSON, restoreLookupKey, hasLoadedState, running]);
 
   useEffect(() => {
-    if (!backend) return;
+    if (!backend || !conversionOn) return;
     const controller = new AbortController();
     setFormats([]);
     setResolvedBackend("");
@@ -393,10 +399,10 @@ export const MediaConversionDialog: React.FC<{
         if (!controller.signal.aborted) setLoadingCapabilities(false);
       });
     return () => controller.abort();
-  }, [backend, capabilityAttempt]);
+  }, [backend, capabilityAttempt, conversionOn]);
 
   useEffect(() => {
-    if (!backend || !defaultsJSON) return;
+    if (!backend || !defaultsJSON || !conversionOn) return;
     const controller = new AbortController();
     setLoadingPreview(true);
     setPreviewError("");
@@ -434,7 +440,7 @@ export const MediaConversionDialog: React.FC<{
         if (!controller.signal.aborted) setLoadingPreview(false);
       });
     return () => controller.abort();
-  }, [targetsJSON, defaultsJSON, backend]);
+  }, [targetsJSON, defaultsJSON, backend, conversionOn]);
 
   async function action(payload: object) {
     setSubmitting(true);
@@ -565,6 +571,15 @@ export const MediaConversionDialog: React.FC<{
         <Modal.Title>Media converter</Modal.Title>
       </Modal.Header>
       <Modal.Body>
+        {!conversionOn && (
+          <Alert variant="info" id="converter-turned-off">
+            Conversion is turned off, so you can only revert media that was
+            converted before.{" "}
+            <Link to={conversionSettingsLink} onClick={onHide}>
+              Turn it on in Processing settings
+            </Link>
+          </Alert>
+        )}
         {jobNotice && <Alert variant="info">{jobNotice}</Alert>}
         {error && (
           <Alert variant="danger">
@@ -603,7 +618,9 @@ export const MediaConversionDialog: React.FC<{
             <p className="text-muted">
               {restoreAction
                 ? "Restore the selected media to its original version."
-                : `Choose a format and convert ${remainingTargets.length} selected ${mixedTargets ? "media entries" : kind === "scene" ? "videos" : "images"}.`}
+                : !conversionOn
+                  ? "Select converted media to revert it to its original version."
+                  : `Choose a format and convert ${remainingTargets.length} selected ${mixedTargets ? "media entries" : kind === "scene" ? "videos" : "images"}.`}
             </p>
             <details className="settings-details mb-3">
               <summary>What happens to my files?</summary>
@@ -614,7 +631,7 @@ export const MediaConversionDialog: React.FC<{
                 is available. Keep separate backups.
               </Alert>
             </details>
-            <Row>
+            <Row className={conversionOn ? undefined : "d-none"}>
               <Form.Group as={Col} xs={12} controlId="converter-format">
                 <Form.Label>Output format</Form.Label>
                 <Form.Control
@@ -677,7 +694,9 @@ export const MediaConversionDialog: React.FC<{
                 disabled={
                   busy ||
                   !statusReady ||
-                  (restoreAction ? !allRestorable : !canConvert)
+                  (restoreAction
+                    ? !allRestorable
+                    : !conversionOn || !canConvert)
                 }
                 onClick={() => {
                   setIncludeConverted(false);
@@ -696,16 +715,18 @@ export const MediaConversionDialog: React.FC<{
                   ? "Checking conversion state…"
                   : restoreAction
                     ? "Revert"
-                    : reconvert
-                      ? intl.formatMessage({
-                          id: "media_conversion.convert_again",
-                          defaultMessage: "Revert and convert",
-                        })
-                      : remainingTargets.length < selectedCount
-                        ? "Convert remaining"
-                        : "Convert"}
+                    : !conversionOn
+                      ? "Conversion is turned off"
+                      : reconvert
+                        ? intl.formatMessage({
+                            id: "media_conversion.convert_again",
+                            defaultMessage: "Revert and convert",
+                          })
+                        : remainingTargets.length < selectedCount
+                          ? "Convert remaining"
+                          : "Convert"}
               </Button>
-              {restoreAction && (
+              {restoreAction && conversionOn && (
                 <Button
                   id="converter-revert-convert"
                   variant="secondary"
@@ -726,7 +747,7 @@ export const MediaConversionDialog: React.FC<{
                   })}
                 </Button>
               )}
-              {anyConverted && !allConverted && (
+              {conversionOn && anyConverted && !allConverted && (
                 <Form.Check
                   id="converter-include-converted"
                   className="mt-2"
@@ -740,7 +761,7 @@ export const MediaConversionDialog: React.FC<{
                   })}
                 />
               )}
-              {anyConverted && (reconvert || allConverted) && (
+              {conversionOn && anyConverted && (reconvert || allConverted) && (
                 <small className="d-block text-muted mt-1">
                   {intl.formatMessage({
                     id: "media_conversion.include_converted_help",
@@ -786,7 +807,7 @@ export const MediaConversionDialog: React.FC<{
               <Alert variant="warning">{capabilityError}</Alert>
             )}
             {workerNotice && <Alert variant="info">{workerNotice}</Alert>}
-            {options.format === "auto" && (
+            {conversionOn && options.format === "auto" && (
               <div className="mb-3">
                 {loadingPreview ? <span>Reading input formats…</span> : null}
                 {previewError && (
@@ -809,7 +830,9 @@ export const MediaConversionDialog: React.FC<{
                 )}
               </div>
             )}
-            <details className="settings-details mb-3">
+            <details
+              className={conversionOn ? "settings-details mb-3" : "d-none"}
+            >
               <summary>
                 Encoding and worker options
                 {options.hardware !== "auto" &&
@@ -1054,7 +1077,7 @@ export const MediaConversionDialog: React.FC<{
                 }
               />
             </details>
-            {showAdvancedTools && (
+            {showAdvancedTools && conversionOn && (
               <>
                 <h5>Savings minimums for this batch</h5>
                 {savings && (

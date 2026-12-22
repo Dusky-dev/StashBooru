@@ -1,3 +1,22 @@
+## StashBooru 1.66.0: conversion on/off switch — 2026-12-22
+
+- Owner asked for a switch "like upscaling" but on by default and not
+  Experimental. UI-config key `conversionEnabled`; absent means on
+  (internal/api/conversion_switch.go, ui Shared/conversionSwitch.ts).
+- Server, while off: POST /image/converter refuses start, preview and
+  estimate with 403; restore, restore-targets, restore-status, recover,
+  cancel, configure, save-defaults and inspect-animations stay available.
+  booruImportFile checks the switch when the download runs (queued
+  downloads follow it) and imports the original with a notice; a "download
+  to this computer" request with a stale convert flag is not refused.
+  applyMediaUploadDefaults skips conversion with a notice. Startup recovery
+  of earlier conversions is unchanged.
+- UI: switch at the top of Processing › Media converter (rules hidden while
+  off). List and detail menus say "Revert converted media…" and the dialog
+  only reverts (no capability probe or preview). Booru download switch,
+  Booru default and upload Convert options are hidden; saved values kept.
+- Tests: internal/api/conversion_switch_test.go,
+  tests/browser/conversion-switch.mjs (build.yml, after Trash).
 ## StashBooru 1.65.0: retry empty searches in tag format — 2026-12-22
 
 - Baseline: develop after PR 506 (1.63.0 notes).
