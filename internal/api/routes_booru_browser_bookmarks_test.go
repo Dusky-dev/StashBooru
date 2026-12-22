@@ -195,3 +195,71 @@ func TestBooruFilenamePreferencesRejectInvalidReplacement(t *testing.T) {
 		t.Fatal("invalid replacement damaged preferences", settings, err)
 	}
 }
+
+// Pawchive added a shard digit to its file paths. Receipts written with the
+// legacy URL, and receipts written under an attachment's sharded ID, must
+// still stop a second download.
+func TestBooruReceiptSurvivesPawchiveShardedPaths(t *testing.T) {
+	const hash = "f4bef2ddffe854962eff7c645b72118a1d69a73c1ddad1f308e391e676292aac"
+	root := t.TempDir()
+	rs := booruBrowserRoutes{configPath: t.TempDir(), libraryRoots: func() []string { return []string{root} }}
+	saved := filepath.Join(root, "post.converted-36ffd146.jxl")
+	if err := os.WriteFile(saved, []byte("converted"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	outputMD5, err := mediaconvert.MD5(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var source booru.Source
+	for _, candidate := range booru.Defaults() {
+		if candidate.Engine == "pawchive" {
+			source = candidate
+		}
+	}
+	format := "%id%.%ext%"
+	legacy := booru.Post{ID: "a1", OriginalURL: "https://file.pawchive.pw/data/f4/be/" + hash + ".png"}
+	if err = rs.saveDownloadReceipt(booruDownloadReceipt{Source: source.Public(), Post: legacy, Directory: root, Template: format, OutputMD5: outputMD5, Library: &booruLibraryResult{Path: saved, Converted: true}}); err != nil {
+		t.Fatal(err)
+	}
+	sharded := legacy
+	sharded.OriginalURL = "https://file.pawchive.pw/data/2f4/be/" + hash + ".png"
+	if rs.reusableDownloadReceipt(root, source, sharded, true, format) == nil {
+		t.Fatal("legacy receipt ignored after Pawchive sharded its paths")
+	}
+	other := legacy
+	other.OriginalURL = "https://file.pawchive.pw/data/2f4/be/" + strings.Repeat("0", 64) + ".png"
+	if rs.reusableDownloadReceipt(root, source, other, true, format) != nil {
+		t.Fatal("different file reused")
+	}
+
+	// An attachment first downloaded by 1.63.0: sharded ID, raw URL hash.
+	firstSeen := booru.Post{ID: "a-sharded", OriginalURL: sharded.OriginalURL}
+	data, err := json.Marshal(booruDownloadReceipt{AssetHash: booruAssetHash(sharded.OriginalURL), Source: source.Public(), Post: firstSeen, Directory: root, Template: format, OutputMD5: outputMD5, Library: &booruLibraryResult{Path: saved, Converted: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(rs.configPath, "booru-download-history", receiptName(source.Instance(), "a-sharded")), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	current := booru.Post{ID: "a-legacy", PreviousIDs: []string{"a-sharded"}, OriginalURL: sharded.OriginalURL}
+	receipt := rs.reusableDownloadReceipt(root, source, current, true, format)
+	if receipt == nil || receipt.Post.ID != "a-legacy" {
+		t.Fatal("receipt under the previous ID ignored", receipt)
+	}
+
+	// A favorite restored without reparsing has no previous IDs and may hold
+	// the legacy URL; the receipt is found by its asset hash.
+	favorite := booru.Post{ID: "a-favorite", OriginalURL: legacy.OriginalURL}
+	if err = os.Remove(filepath.Join(rs.configPath, "booru-download-history", receiptName(source.Instance(), "a1"))); err != nil {
+		t.Fatal(err)
+	}
+	receipt = rs.reusableDownloadReceipt(root, source, favorite, true, format)
+	if receipt == nil || receipt.Post.ID != "a-favorite" {
+		t.Fatal("receipt for the same Pawchive file ignored", receipt)
+	}
+	unrelated := booru.Post{ID: "a-other", OriginalURL: other.OriginalURL}
+	if rs.reusableDownloadReceipt(root, source, unrelated, true, format) != nil {
+		t.Fatal("receipt for another file reused")
+	}
+}

@@ -160,3 +160,8 @@ export function useJobNotices() {
   if (!context) throw new Error("useJobNotices requires a JobQueueProvider");
   return context;
 }
+
+/** Like useJobNotices, but undefined outside a JobQueueProvider. */
+export function useOptionalJobNotices() {
+  return useContext(Context);
+}

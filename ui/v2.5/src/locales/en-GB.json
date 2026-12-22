@@ -2385,7 +2385,8 @@
     "convert_on": "On",
     "convert_off": "Off — saves the original",
     "archive_toggle": "{format} archive · {count, plural, one {# media file} other {# media files}}",
-    "media_toggle": "{count, plural, one {# media file} other {# media files}}"
+    "media_toggle": "{count, plural, one {# media file} other {# media files}}",
+    "creator_search_empty": "No artists matched this name, creator tag or link."
   },
   "identity_sources": {
     "connect_as": "Connect as {kind}",
@@ -2493,11 +2494,36 @@
       "add": "Link a site",
       "manage": "Manage links",
       "manage_named": "Manage site links for {name}"
-    }
+    },
+    "find_creator_hint": "A creator tag such as {example} or a link to their {site} page works too.",
+    "find_creator_exact": "Use “{tag}” exactly"
   },
   "media_card": {
     "implied": "Implied",
     "no_implied_tags": "No Tags, direct or implied."
+  },
+  "processing_queue": {
+    "conversion_empty": "No conversions are queued or running.",
+    "conversion_title": "Conversion queue",
+    "counts": "{running, plural, =0 {} other {# running}}{separator}{queued, plural, =0 {} other {# queued}}",
+    "hide": "Hide",
+    "job": {
+      "configure": "Apply restore cache size",
+      "estimate": "Estimate conversion savings",
+      "recover": "Recover interrupted conversion",
+      "restore": "Restore original",
+      "restore_targets": "Revert to originals",
+      "start": "Convert media",
+      "upscale_configure": "Apply upscaling restore cache size",
+      "upscale_copies": "Upscale images (create copies)",
+      "upscale_recover": "Recover interrupted upscaling",
+      "upscale_replace": "Upscale images (replace originals)",
+      "upscale_restore": "Restore original before upscaling"
+    },
+    "show": "Show",
+    "started_here": "started here",
+    "upscaling_empty": "No upscaling jobs are queued or running.",
+    "upscaling_title": "Upscaling queue"
   },
   "media_conversion": {
     "auto_effort": "Auto",

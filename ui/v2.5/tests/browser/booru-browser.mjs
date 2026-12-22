@@ -2320,6 +2320,71 @@ try {
       checkBounds.y - wallBounds.y < 30,
       "wall checkbox left the top corner"
     );
+    // The wall hides each post's overlays until the mouse is over the tile.
+    const wallOverlayOpacity = (item) =>
+      item.evaluate((element) =>
+        [
+          ".booru-post-caption",
+          ".booru-core-tags",
+          ".booru-card-actions",
+          ".booru-review-actions",
+          ".card-check",
+        ].map((selector) =>
+          Number(getComputedStyle(element.querySelector(selector)).opacity)
+        )
+      );
+    const firstWallItem = dan.locator(".booru-wall-item").first();
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() =>
+      [
+        ...document.querySelectorAll(".booru-wall-item .booru-post-caption"),
+      ].every((caption) => getComputedStyle(caption).opacity === "0")
+    );
+    assert.deepEqual(
+      await wallOverlayOpacity(firstWallItem),
+      [0, 0, 0, 0, 0],
+      "wall view showed a post overlay without hovering"
+    );
+    await firstWallItem.hover({ position: { x: 5, y: 40 } });
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(
+          document.querySelector(".booru-wall-item .booru-post-caption")
+        ).opacity === "1"
+    );
+    assert.deepEqual(
+      await wallOverlayOpacity(firstWallItem),
+      [1, 1, 1, 1, 1],
+      "hovering a wall post did not show its overlay"
+    );
+    // While selecting, every checkbox stays visible so more posts can be picked.
+    await wallCheck.check();
+    await page.mouse.move(0, 0);
+    const secondCheck = dan
+      .locator(".booru-wall-item")
+      .nth(1)
+      .locator(".card-check");
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(
+          document.querySelectorAll(".booru-wall-item .card-check")[1]
+        ).opacity === "1"
+    );
+    await secondCheck.check();
+    assert.equal(
+      await page
+        .locator(".booru-selection-actions .selected-count")
+        .innerText(),
+      "2 selected"
+    );
+    await page.getByRole("button", { name: "Clear selection" }).click();
+    // The selection bar closes and the wall moves up under the mouse.
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".booru-wall-item .card-check")].every(
+        (check) => getComputedStyle(check).opacity === "0"
+      )
+    );
     if (process.env.STASH_BROWSER_SCREENSHOTS)
       await page.screenshot({
         path: path.join(
