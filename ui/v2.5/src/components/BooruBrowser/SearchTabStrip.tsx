@@ -44,9 +44,12 @@ function blankTab(id: string, source?: string): SearchTab {
 function initialStore(search: string): SearchTabStore {
   const stored = readSearchTabs();
   if (stored) return stored;
-  const id = newSearchTabID();
+  const urlTab = searchTabParam(search);
+  // A URL that already names a tab (a bookmark or another device's link)
+  // keeps that id, so the tab isn't stored twice.
+  const id = urlTab ?? newSearchTabID();
   const memory = readBrowserMemory();
-  if (!memory && hasSearchParams(search))
+  if ((!memory || urlTab) && hasSearchParams(search))
     return {
       tabs: [
         {

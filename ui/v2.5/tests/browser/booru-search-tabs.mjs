@@ -353,6 +353,20 @@ try {
       "closed tab stays closed"
     );
     await other.close();
+    // A first visit to a URL that already names a tab keeps that id.
+    await page.goto(`${baseURL}/package.json`);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(`${baseURL}/booru?tab=abc123&source=danbooru&q=owl`);
+    await waitForPosts();
+    assert.equal(currentTab(), "abc123");
+    assert.deepEqual(
+      await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("booru-browser-tabs-v1")).tabs.map(
+          (item) => item.id
+        )
+      ),
+      ["abc123"]
+    );
     assert.deepEqual(errors, []);
     await context.close();
     console.log(
