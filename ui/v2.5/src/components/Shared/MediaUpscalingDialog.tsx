@@ -1,5 +1,6 @@
 import { useProcessingJob, sameProcessingJob } from "./useProcessingJob";
-import { JobQueueLink, JobStatusBadge, JobErrorDetails } from "./JobFeedback";
+import { JobStatusBadge, JobErrorDetails } from "./JobFeedback";
+import { UpscalingQueue } from "./ConversionQueue";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -359,11 +360,9 @@ export const MediaUpscalingDialog: React.FC<{
                           oneImage ? " stays" : "s stay"
                         } untouched.`
                       : `Replacement upscaling job #${jobID} submitted. Originals use the dedicated upscaling restore cache.`}
-                    <div>
-                      <JobQueueLink />
-                    </div>
                   </Alert>
                 )}
+                <UpscalingQueue highlightJobID={jobID || undefined} />
                 <Form.Group className="mt-3" controlId="upscaler-save-behavior">
                   <Form.Label>Save behavior</Form.Label>
                   <Form.Check

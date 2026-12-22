@@ -32,14 +32,6 @@ export function JobStatusBadge({
   );
 }
 
-export function JobQueueLink() {
-  return (
-    <Link to="/settings?tab=tasks#job-queue" target="_blank" rel="noreferrer">
-      View job queue (new tab)
-    </Link>
-  );
-}
-
 // Keep full error text available to copy even when a caller limits visible rows.
 export function JobErrorDetails({
   error,
@@ -203,7 +195,6 @@ export function ProcessingJobFeedback({
         job details are temporary; saved conversion records and available
         originals are in History.
       </p>
-      <JobQueueLink />
     </section>
   );
 }

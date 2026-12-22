@@ -1,3 +1,19 @@
+## StashBooru 1.64.0: conversion queue inside the Media converter — 2026-12-22
+
+- Owner ask: "show the job queue for conversions in the media converter tab
+  (not a link to the job queue like current implementation)".
+- ui/v2.5/src/components/Shared/ConversionQueue.tsx: ProcessingQueue filters
+  the global JobQueueProvider state (useOptionalJobNotices) by job
+  description. Conversion jobs are "Media converter: <action>"
+  (routes_media_conversion*.go); upscaling jobs are "Upscale images (create
+  copies)" and "Image upscaling restore: <action>". Renaming those server
+  descriptions breaks the filter: update isConversionJob/isUpscalingJob.
+- JobTable takes filter, label, highlightJobID, emptyMessage, compact. With a
+  filter, "Dismiss all failures" only dismisses the filtered jobs.
+- JobQueueLink removed (it had no other users).
+- Test: tests/browser/conversion-queue.mjs (fixture conversion-queue.tsx,
+  in the Job feedback workflow).
+
 ## StashBooru 1.63.0: optional half-size EVA02 and Camie models — 2026-12-16
 
 - Baseline: develop after PR 504 (1.62.0). Storage report item 5b (project

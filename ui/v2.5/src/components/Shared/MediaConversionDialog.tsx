@@ -38,6 +38,7 @@ import {
   isJXLOutput,
 } from "./mediaConversion";
 import { ConversionEstimateView } from "./ConversionEstimate";
+import { ConversionQueue } from "./ConversionQueue";
 import { SavingsThresholdFields, validSavings } from "./SavingsThresholdFields";
 
 interface Target {
@@ -578,6 +579,7 @@ export const MediaConversionDialog: React.FC<{
             onNavigate={onHide}
           />
         )}
+        <ConversionQueue highlightJobID={jobID} />
         <div className="d-flex justify-content-end mb-2">
           <Button
             size="sm"
