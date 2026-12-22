@@ -54,7 +54,7 @@ func (c *Client) FetchMedia(ctx context.Context, source Source, input MediaReque
 		return ret, ctx.Err()
 	}
 	if isMega {
-		return fetchMegaMedia(ctx, input, output)
+		return fetchMegaMedia(ctx, c.http, input, output)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, input.URL, nil)
 	if err != nil {
