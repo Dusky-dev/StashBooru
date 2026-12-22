@@ -1,3 +1,10 @@
+## StashBooru 1.68.1: wall checkbox on touch screens — 2026-12-22
+
+- Codex review on PR 510: touch-only devices never match the hover rule, so the
+  hidden `.card-check` made it impossible to start a selection in Wall view.
+  The checkbox is now hidden only under `(hover: hover) and (pointer: fine)`;
+  the other overlays stay hidden everywhere.
+
 ## StashBooru 1.68.0: Pawchive artists page and slop filter — 2026-12-22
 
 - Baseline: develop after PR 506 (1.63.0 notes). Owner asked for a Pawchive
@@ -22,6 +29,7 @@
 - UI: CreatorDirectory.tsx (view=artists), sidebar "Slop filter" (minfav in
   the URL), ♥ count in PostMeta. Test: booru-browser.mjs section after the
   hide-without-preview checks.
+
 ## StashBooru 1.67.0: persistent search tabs in the Booru browser — 2026-12-22
 
 - Baseline: develop cf76206 (1.63.0). Owner asked for multiple search pages
@@ -36,6 +44,7 @@
 - Checks: tests/booruSearchTabs.test.ts; tests/browser/booru-search-tabs.mjs
   (desktop + mobile) and booru-browser.mjs pass locally; tsc, biome, stylelint.
 - Not verified: against real booru sites (fixture data only).
+
 ## StashBooru 1.66.0: conversion on/off switch — 2026-12-22
 
 - Owner asked for a switch "like upscaling" but on by default and not

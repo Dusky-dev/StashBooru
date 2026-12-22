@@ -237,13 +237,25 @@
     // The wall shows only the images. The overlays stay in the page (screen
     // readers and keyboard users still reach them) and appear while a mouse
     // hovers the tile or keyboard focus is inside it. The inspection panel
-    // has every action, so touch screens open the post instead.
+    // has every action, so touch screens open the post instead. Touch
+    // screens keep the small checkbox, the only way to start selecting there.
     .booru-post {
       .booru-post-caption, .booru-core-tags, .booru-card-actions,
       .booru-review-actions, .card-check {
+        transition: opacity 120ms ease;
+      }
+
+      .booru-post-caption, .booru-core-tags, .booru-card-actions,
+      .booru-review-actions {
         opacity: 0;
         pointer-events: none;
-        transition: opacity 120ms ease;
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        .card-check {
+          opacity: 0;
+          pointer-events: none;
+        }
       }
 
       &:has(:focus-visible) {
