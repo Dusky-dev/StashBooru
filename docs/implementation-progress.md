@@ -1,4 +1,4 @@
-## StashBooru 1.63.1: Pawchive re-downloads after its path change — 2026-12-22
+## StashBooru 1.63.4: Pawchive re-downloads after its path change — 2026-12-22
 
 - Cause: Pawchive file paths gained a shard digit (`/2f4/be/<sha256>.ext`,
   digit 1 or 2 per file; API also returns `server`: n1–n4.pawchive.pw). Receipt
