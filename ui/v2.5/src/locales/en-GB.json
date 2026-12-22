@@ -2349,6 +2349,13 @@
     "restore_selected": "Restore {count}"
   },
   "booru_browser": {
+    "search_tabs": {
+      "label": "Search tabs",
+      "new": "New search tab",
+      "close": "Close tab {title}",
+      "close_short": "Close tab",
+      "open_tag": "Open in new search tab"
+    },
     "source_engine_twitter": "X (Twitter) API v2 (experimental)",
     "source_engine_nitter": "Nitter server (experimental)",
     "nitter_help": "Enter the address of a Nitter server you run or trust, with RSS turned on. Public Nitter servers shut down in 2026, and a Nitter server needs its own X accounts to work. Pictures load from X's image servers, and single posts from X's public embed data or FxTwitter.",
