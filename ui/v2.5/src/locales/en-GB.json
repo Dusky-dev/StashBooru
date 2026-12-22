@@ -2504,10 +2504,10 @@
     "hide": "Hide",
     "job": {
       "configure": "Apply restore cache size",
+      "estimate": "Estimate conversion savings",
       "recover": "Recover interrupted conversion",
       "restore": "Restore original",
       "restore_targets": "Revert to originals",
-      "review": "Review conversions",
       "start": "Convert media",
       "upscale_configure": "Apply upscaling restore cache size",
       "upscale_copies": "Upscale images (create copies)",

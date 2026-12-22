@@ -14,7 +14,7 @@ const converterActions: Record<string, string> = {
   restore: "restore",
   recover: "recover",
   configure: "configure",
-  review: "review",
+  estimate: "estimate",
 };
 const upscaleCopyDescription = "Upscale images (create copies)";
 const upscaleRestorePrefix = "Image upscaling restore: ";
