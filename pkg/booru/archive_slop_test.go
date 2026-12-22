@@ -1,6 +1,9 @@
 package booru
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestArchiveAIDisclosed(t *testing.T) {
 	for text, want := range map[string]bool{
@@ -25,7 +28,7 @@ func TestArchiveAIDisclosed(t *testing.T) {
 
 func TestArchivePostDescriptionAILabel(t *testing.T) {
 	raw := object{}
-	for k, v := range map[string]string{"service": `"patreon"`, "user": `"5"`, "id": `"9"`, "title": `"Princess"`, "description": `"Made with NovelAI"`} {
+	for k, v := range map[string]string{"service": `"patreon"`, "user": `"5"`, "id": `"9"`, "title": `"Princess"`, "content": `"` + strings.Repeat("long story ", 1000) + `"`, "description": `"Made with NovelAI"`} {
 		raw[k] = []byte(v)
 	}
 	post, err := parseArchivePost(testSource("pawchive"), raw)

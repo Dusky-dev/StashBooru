@@ -4084,6 +4084,23 @@ try {
     );
     await slop.selectOption("");
     await expectEventually(() => !/minfav=/.test(page.url()), "filter off");
+    // A main search from the artist list shows that search's posts.
+    await page
+      .getByRole("button", { name: "Browse all Pawchive artists", exact: true })
+      .click();
+    await page.getByRole("heading", { name: "Pawchive artists" }).waitFor();
+    const artistSearch = page.getByLabel("Search tags (native source syntax)", {
+      exact: true,
+    });
+    await artistSearch.fill("dated");
+    await artistSearch.press("Enter");
+    await page.waitForURL(/q=dated/);
+    assert.doesNotMatch(page.url(), /view=artists/);
+    await page.locator(".booru-results").waitFor();
+    assert.equal(
+      await page.getByRole("heading", { name: "Pawchive artists" }).count(),
+      0
+    );
     assert.deepEqual(errors, []);
     await page.close();
     console.log(

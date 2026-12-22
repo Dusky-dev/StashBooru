@@ -338,9 +338,11 @@ export function CreatorDirectory({
           </Button>
         </Alert>
       )}
-      {result && !tooShort && (
+      {/* Hide the previous page's cards while the next loads, so a click
+          can't open an artist from an older filter or page. */}
+      {result && !tooShort && !loading && (
         <>
-          {!result.creators.length && !loading && (
+          {!result.creators.length && (
             <p>{t(intl, "artists_none", "No artists matched.")}</p>
           )}
           <ul className="booru-artists-grid">

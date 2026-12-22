@@ -15,14 +15,20 @@ var archiveAIDisclaimer = regexp.MustCompile(`(?i)\b(no|not|non|never|without|ze
 
 var archiveHTMLTag = regexp.MustCompile(`<[^>]*>`)
 
-// ArchiveAIDisclosed reports whether archive post text says it is
-// AI-generated. Only the first 4 KB of text is read.
-func ArchiveAIDisclosed(text string) bool {
-	if len(text) > 4096 {
-		text = text[:4096]
+// ArchiveAIDisclosed reports whether any archive post text field says it is
+// AI-generated. Only the first 4 KB of each field is read, so a long body
+// can't push a short description out of the check.
+func ArchiveAIDisclosed(fields ...string) bool {
+	for _, text := range fields {
+		if len(text) > 4096 {
+			text = text[:4096]
+		}
+		text = archiveHTMLTag.ReplaceAllString(text, " ")
+		if archiveAILabel.MatchString(archiveAIDisclaimer.ReplaceAllString(text, " ")) {
+			return true
+		}
 	}
-	text = archiveHTMLTag.ReplaceAllString(text, " ")
-	return archiveAILabel.MatchString(archiveAIDisclaimer.ReplaceAllString(text, " "))
+	return false
 }
 
 // withCreatorFavorites copies the creator's favorite count from an already
