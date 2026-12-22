@@ -1,3 +1,10 @@
+## StashBooru 1.68.1: wall checkbox on touch screens — 2026-12-22
+
+- Codex review on PR 510: touch-only devices never match the hover rule, so the
+  hidden `.card-check` made it impossible to start a selection in Wall view.
+  The checkbox is now hidden only under `(hover: hover) and (pointer: fine)`;
+  the other overlays stay hidden everywhere.
+
 ## StashBooru 1.65.0: retry empty searches in tag format — 2026-12-22
 
 - Baseline: develop after PR 506 (1.63.0 notes).
