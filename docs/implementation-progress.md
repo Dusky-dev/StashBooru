@@ -1,3 +1,17 @@
+## StashBooru 1.67.0: persistent search tabs in the Booru browser — 2026-12-22
+
+- Baseline: develop cf76206 (1.63.0). Owner asked for multiple search pages
+  in tabs that persist. Design checked with an advisor (Opus; Fable refused).
+- URL carries `?tab=<id>` (BrowserSearch.tab, kept by browserSearchURL). Store:
+  localStorage `booru-browser-tabs-v1` (tabs, merged per tab on every write);
+  this window's tab in sessionStorage. Logic in searchTabs.ts, hook and strip
+  in SearchTabStrip.tsx; BooruBrowser wraps the old page (BooruSearchPage,
+  keyed by tab id) so the existing draft/scroll restore runs per tab.
+- A /booru link without a tab id opens a new tab or the tab with the same
+  search (searchIdentity ignores page/inspect). Back to a closed tab recreates it.
+- Checks: tests/booruSearchTabs.test.ts; tests/browser/booru-search-tabs.mjs
+  (desktop + mobile) and booru-browser.mjs pass locally; tsc, biome, stylelint.
+- Not verified: against real booru sites (fixture data only).
 ## StashBooru 1.66.0: conversion on/off switch — 2026-12-22
 
 - Owner asked for a switch "like upscaling" but on by default and not

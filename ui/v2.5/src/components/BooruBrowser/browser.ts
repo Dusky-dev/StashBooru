@@ -84,6 +84,8 @@ export interface BooruResult {
 }
 
 export interface BrowserSearch {
+  /** The search tab this URL belongs to (see searchTabs.ts). */
+  tab?: string;
   sources: string[];
   query: string;
   pages: Record<string, number>;
@@ -116,6 +118,9 @@ export function readBrowserSearch(search: string): BrowserSearch {
   if (sources.length === 0) sources.push("danbooru");
   const query = params.get("q") ?? "";
   const result: BrowserSearch = { sources, query, pages: {} };
+  const tab = params.get("tab");
+  // Same rule as isSearchTabID in searchTabs.ts.
+  if (tab && /^[a-z0-9]{1,12}$/.test(tab)) result.tab = tab;
   if (
     requestedSources.length > 8 ||
     requestedSources.some((source) => !validSource.test(source)) ||
@@ -175,6 +180,7 @@ export function readBrowserSearch(search: string): BrowserSearch {
 
 export function browserSearchURL(value: BrowserSearch): string {
   const params = new URLSearchParams();
+  if (value.tab) params.set("tab", value.tab);
   for (const source of value.sources) {
     params.append("source", source);
     if ((value.pages[source] ?? 1) > 1) {
