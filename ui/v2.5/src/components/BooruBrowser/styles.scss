@@ -179,12 +179,10 @@
       }
 
       @media (hover: hover) and (pointer: fine) {
-        &:hover {
-          .booru-post-caption, .booru-core-tags, .booru-card-actions,
-          .booru-review-actions, .card-check {
-            opacity: 1;
-            pointer-events: auto;
-          }
+        &:hover :is(.booru-post-caption, .booru-core-tags,
+        .booru-card-actions, .booru-review-actions, .card-check) {
+          opacity: 1;
+          pointer-events: auto;
         }
       }
 
