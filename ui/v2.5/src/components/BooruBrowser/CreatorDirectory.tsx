@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { type IntlShape, useIntl } from "react-intl";
 import { Alert, Button, Form, Spinner } from "react-bootstrap";
 import { type BooruSource, readBooruResponse } from "./browser";
 
@@ -35,6 +36,27 @@ const serviceNames: Record<string, string> = {
   candfans: "CandFans",
 };
 
+const t = (
+  intl: IntlShape,
+  id: string,
+  defaultMessage: string,
+  values?: Record<string, string | number>
+) => intl.formatMessage({ id: `booru_browser.${id}`, defaultMessage }, values);
+
+/** Longest name filter the server accepts, in UTF-8 bytes. */
+const maxQueryBytes = 128;
+
+function clampBytes(value: string) {
+  const encoder = new TextEncoder();
+  if (encoder.encode(value).length <= maxQueryBytes) return value;
+  let out = "";
+  for (const char of value) {
+    if (encoder.encode(out + char).length > maxQueryBytes) break;
+    out += char;
+  }
+  return out;
+}
+
 export function serviceName(service: string) {
   return serviceNames[service] ?? service;
 }
@@ -46,13 +68,21 @@ export function compactCount(value: number) {
   return `${(value / 1000000).toFixed(1).replace(/\.0$/, "")}M`;
 }
 
-function updatedText(seconds?: number) {
+function updatedText(intl: IntlShape, seconds?: number) {
   if (!seconds) return "";
   const days = Math.floor((Date.now() / 1000 - seconds) / 86400);
-  if (days < 1) return "updated today";
-  if (days < 60) return `updated ${days}d ago`;
-  if (days < 730) return `updated ${Math.floor(days / 30)}mo ago`;
-  return `updated ${Math.floor(days / 365)}y ago`;
+  if (days < 1) return t(intl, "artists_updated_today", "updated today");
+  if (days < 60)
+    return t(intl, "artists_updated_days", "updated {count}d ago", {
+      count: days,
+    });
+  if (days < 730)
+    return t(intl, "artists_updated_months", "updated {count}mo ago", {
+      count: Math.floor(days / 30),
+    });
+  return t(intl, "artists_updated_years", "updated {count}y ago", {
+    count: Math.floor(days / 365),
+  });
 }
 
 function CreatorIcon({
@@ -98,6 +128,7 @@ export function CreatorDirectory({
   onChoose: (query: string, label: string) => void;
   onClose: () => void;
 }) {
+  const intl = useIntl();
   const [query, setQuery] = useState("");
   const [service, setService] = useState("");
   const [sort, setSort] = useState<CreatorSort>("favorites");
@@ -170,26 +201,37 @@ export function CreatorDirectory({
         disabled={page === 1 || loading}
         onClick={() => setPage((p) => p - 1)}
       >
-        Previous artists
+        {t(intl, "artists_previous", "Previous artists")}
       </Button>
-      <span className="small text-muted">Page {page}</span>
+      <span className="small text-muted">
+        {t(intl, "artists_page", "Page {page}", { page })}
+      </span>
       <Button
         size="sm"
         variant="secondary"
         disabled={!result?.hasMore || loading}
         onClick={() => setPage((p) => p + 1)}
       >
-        More artists
+        {t(intl, "artists_more", "More artists")}
       </Button>
     </div>
   );
 
   return (
-    <section className="booru-artists" aria-label={`${source.name} artists`}>
+    <section
+      className="booru-artists"
+      aria-label={t(intl, "artists_title", "{source} artists", {
+        source: source.name,
+      })}
+    >
       <div className="booru-artists-header">
-        <h3>{source.name} artists</h3>
+        <h3>
+          {t(intl, "artists_title", "{source} artists", {
+            source: source.name,
+          })}
+        </h3>
         <Button size="sm" variant="secondary" onClick={onClose}>
-          Close artist list
+          {t(intl, "artists_close", "Close artist list")}
         </Button>
       </div>
       <Form
@@ -197,14 +239,19 @@ export function CreatorDirectory({
         onSubmit={(event) => event.preventDefault()}
       >
         <Form.Group controlId="booru-artists-query">
-          <Form.Label>Name</Form.Label>
+          <Form.Label>{t(intl, "artists_name", "Name")}</Form.Label>
           <Form.Control
             className="text-input"
-            placeholder="Filter artists…"
-            maxLength={128}
+            placeholder={t(
+              intl,
+              "artists_filter_placeholder",
+              "Filter artists…"
+            )}
             value={query}
             onChange={(event) => {
-              const value = event.currentTarget.value;
+              // The server takes at most 128 UTF-8 bytes; trim here rather
+              // than send a name it would reject.
+              const value = clampBytes(event.currentTarget.value);
               // A new name search ranks best matches first; clearing it goes
               // back to most favorited.
               if (!query.trim() && value.trim() && sort === "favorites")
@@ -216,7 +263,7 @@ export function CreatorDirectory({
           />
         </Form.Group>
         <Form.Group controlId="booru-artists-service">
-          <Form.Label>Service</Form.Label>
+          <Form.Label>{t(intl, "artists_service", "Service")}</Form.Label>
           <Form.Control
             as="select"
             className="input-control"
@@ -226,7 +273,9 @@ export function CreatorDirectory({
               setPage(1);
             }}
           >
-            <option value="">All services</option>
+            <option value="">
+              {t(intl, "artists_all_services", "All services")}
+            </option>
             {services.map((value) => (
               <option key={value} value={value}>
                 {serviceName(value)}
@@ -235,7 +284,7 @@ export function CreatorDirectory({
           </Form.Control>
         </Form.Group>
         <Form.Group controlId="booru-artists-sort">
-          <Form.Label>Sort artists by</Form.Label>
+          <Form.Label>{t(intl, "artists_sort", "Sort artists by")}</Form.Label>
           <Form.Control
             as="select"
             className="input-control"
@@ -245,22 +294,36 @@ export function CreatorDirectory({
               setPage(1);
             }}
           >
-            {trimmed && <option value="relevance">Best match</option>}
-            <option value="favorites">Most favorited</option>
-            <option value="updated">Recently updated</option>
-            <option value="name">Name</option>
+            {trimmed && (
+              <option value="relevance">
+                {t(intl, "artists_sort_relevance", "Best match")}
+              </option>
+            )}
+            <option value="favorites">
+              {t(intl, "artists_sort_favorites", "Most favorited")}
+            </option>
+            <option value="updated">
+              {t(intl, "artists_sort_updated", "Recently updated")}
+            </option>
+            <option value="name">{t(intl, "artists_sort_name", "Name")}</option>
           </Form.Control>
         </Form.Group>
       </Form>
       {tooShort && (
-        <p className="small text-muted">Type at least two characters.</p>
+        <p className="small text-muted">
+          {t(intl, "artists_too_short", "Type at least two characters.")}
+        </p>
       )}
       {loading && (
         <p role="status">
           <Spinner size="sm" animation="border" />{" "}
           {result
-            ? "Loading artists…"
-            : "Loading the artist list (the first load can take a few seconds)…"}
+            ? t(intl, "artists_loading", "Loading artists…")
+            : t(
+                intl,
+                "artists_loading_first",
+                "Loading the artist list (the first load can take a few seconds)…"
+              )}
         </p>
       )}
       {error && (
@@ -271,20 +334,27 @@ export function CreatorDirectory({
             variant="secondary"
             onClick={() => setAttempt((v) => v + 1)}
           >
-            Retry
+            {t(intl, "artists_retry", "Retry")}
           </Button>
         </Alert>
       )}
       {result && !tooShort && (
         <>
-          {!result.creators.length && !loading && <p>No artists matched.</p>}
+          {!result.creators.length && !loading && (
+            <p>{t(intl, "artists_none", "No artists matched.")}</p>
+          )}
           <ul className="booru-artists-grid">
             {result.creators.map((creator) => (
               <li key={`${creator.service}:${creator.id}`}>
                 <button
                   type="button"
                   className="booru-artist-card"
-                  title={`Browse posts by ${creator.name}`}
+                  title={t(
+                    intl,
+                    "artists_browse_posts",
+                    "Browse posts by {name}",
+                    { name: creator.name }
+                  )}
                   onClick={() =>
                     onChoose(
                       `creator:${creator.service}:${creator.id}`,
@@ -301,12 +371,17 @@ export function CreatorDirectory({
                       </span>
                       <span
                         className="booru-artist-favorites"
-                        title={`${creator.favorited.toLocaleString()} favorites`}
+                        title={t(
+                          intl,
+                          "artists_favorites_title",
+                          "{count} favorites",
+                          { count: creator.favorited.toLocaleString() }
+                        )}
                       >
                         ♥ {compactCount(creator.favorited)}
                       </span>
                       {creator.updated ? (
-                        <span>{updatedText(creator.updated)}</span>
+                        <span>{updatedText(intl, creator.updated)}</span>
                       ) : null}
                     </span>
                   </span>

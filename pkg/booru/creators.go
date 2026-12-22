@@ -56,6 +56,11 @@ type CreatorListOptions struct {
 // list is about 16 MB and favorite counts change slowly.
 const CreatorDirectoryTTL = time.Hour
 
+// CreatorBrowseMaxPage bounds directory paging (50 per page). It covers
+// 250,000 artists; Pawchive lists about 101,000. Name searches keep the
+// older 1,000-page bound.
+const CreatorBrowseMaxPage = 5000
+
 func ValidCreatorSort(sort string) bool {
 	return sort == "" || sort == "favorites" || sort == "updated" || sort == "name" || sort == "relevance"
 }
@@ -64,11 +69,11 @@ func ValidCreatorSort(sort string) bool {
 // 2–128 byte name search.
 func ValidateCreatorList(options CreatorListOptions) bool {
 	query := strings.TrimSpace(options.Query)
-	if query != "" && !ValidateCreatorQuery(options.Query, options.Page) {
+	if query != "" && !ValidateCreatorQuery(options.Query, min(options.Page, 1000)) {
 		return false
 	}
 	return len(options.Service) <= 64 && (options.Service == "" || safeProviderPart(options.Service)) &&
-		ValidCreatorSort(options.Sort) && options.Page >= 1 && options.Page <= 1000
+		ValidCreatorSort(options.Sort) && options.Page >= 1 && options.Page <= CreatorBrowseMaxPage
 }
 
 func ValidateCreatorQuery(query string, page int) bool {
@@ -91,7 +96,7 @@ func (c *Client) ListCreators(ctx context.Context, source Source, options Creato
 	page := options.Page
 	result := CreatorResult{Creators: []Creator{}, Page: page}
 	if source.Validate() != nil || !ValidateCreatorList(options) {
-		return result, &Error{Code: "invalid-query", Message: "Enter an artist name of 2–128 bytes (or none), a known sort and a page from 1–1000."}
+		return result, &Error{Code: "invalid-query", Message: "Enter an artist name of 2–128 bytes (or none), a known sort and a page from 1–5000."}
 	}
 	if !ArchiveCreatorEngine(source.Engine) {
 		return result, &Error{Code: "unsupported-query", Message: "Artist directory search is available for Pawchive and Kemono."}
@@ -116,6 +121,10 @@ func (c *Client) ListCreators(ctx context.Context, source Source, options Creato
 		return (options.Service == "" || creator.Service == options.Service) &&
 			(query == "" || strings.Contains(creator.searchName, query))
 	}
+	maxPage := CreatorBrowseMaxPage
+	if query != "" {
+		maxPage = 1000
+	}
 	skip := (page - 1) * 50
 	take := func(creator Creator) bool {
 		if skip > 0 {
@@ -123,7 +132,7 @@ func (c *Client) ListCreators(ctx context.Context, source Source, options Creato
 			return true
 		}
 		if len(result.Creators) == 50 {
-			result.HasMore = page < 1000
+			result.HasMore = page < maxPage
 			return false
 		}
 		result.Creators = append(result.Creators, creator)

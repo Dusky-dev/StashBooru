@@ -1332,7 +1332,13 @@ function PostMeta({ post }: { post: BooruPost }) {
       {favorites !== undefined && (
         <span
           className="booru-post-creator-favorites"
-          title={`The artist has ${favorites.toLocaleString()} favorites`}
+          title={intl.formatMessage(
+            {
+              id: "booru_browser.artist_favorites_title",
+              defaultMessage: "The artist has {count} favorites",
+            },
+            { count: favorites.toLocaleString() }
+          )}
         >
           ♥ {compactCount(favorites)}
         </span>
@@ -1816,20 +1822,31 @@ function SourceResults({
           )}
           {(filters.media || filters.hideAI) && (
             <p className="small text-muted">
-              Showing {matchingPosts.length} posts after the selected filters.
-              Hidden posts are replaced from subsequent provider pages when
-              available; AI-generated detection uses explicit tags
-              {["pawchive", "kemono"].includes(source.engine)
-                ? " and AI labels in the post title or text"
-                : " only"}
-              .
+              {["pawchive", "kemono"].includes(source.engine) ? (
+                <FormattedMessage
+                  id="booru_browser.filters_note_archive"
+                  defaultMessage="Showing {count} posts after the selected filters. Hidden posts are replaced from subsequent provider pages when available; AI-generated detection uses explicit tags and AI labels in the post title or text."
+                  values={{ count: matchingPosts.length }}
+                />
+              ) : (
+                <FormattedMessage
+                  id="booru_browser.filters_note"
+                  defaultMessage="Showing {count} posts after the selected filters. Hidden posts are replaced from subsequent provider pages when available; AI-generated detection uses explicit tags only."
+                  values={{ count: matchingPosts.length }}
+                />
+              )}
             </p>
           )}
           {!!archiveMinFavorites && !query.trim().startsWith("creator:") && (
             <p className="small text-muted" role="status">
-              Hiding posts by artists with fewer than{" "}
-              {archiveMinFavorites.toLocaleString()} favorites on {source.name}.
-              Artists not in the artist list are kept.
+              <FormattedMessage
+                id="booru_browser.slop_filter_status"
+                defaultMessage="Hiding posts by artists with fewer than {count} favorites on {source}. Artists not in the artist list are kept."
+                values={{
+                  count: archiveMinFavorites.toLocaleString(),
+                  source: source.name,
+                }}
+              />
             </p>
           )}
           <BooruReview
@@ -2025,6 +2042,7 @@ function SourceResults({
 }
 
 export default function BooruBrowser() {
+  const intl = useIntl();
   const location = useLocation();
   const history = useHistory();
   const followingEnabled = useFollowingEnabled();
@@ -2847,10 +2865,19 @@ export default function BooruBrowser() {
                     })
                   }
                 >
-                  Browse all {selectedSource.name} artists
+                  <FormattedMessage
+                    id="booru_browser.artists_browse_all"
+                    defaultMessage="Browse all {source} artists"
+                    values={{ source: selectedSource.name }}
+                  />
                 </Button>
                 <Form.Group controlId="booru-min-favorites">
-                  <Form.Label>Slop filter</Form.Label>
+                  <Form.Label>
+                    <FormattedMessage
+                      id="booru_browser.slop_filter"
+                      defaultMessage="Slop filter"
+                    />
+                  </Form.Label>
                   <Form.Control
                     as="select"
                     className="input-control"
@@ -2867,7 +2894,12 @@ export default function BooruBrowser() {
                       });
                     }}
                   >
-                    <option value="">Show every artist</option>
+                    <option value="">
+                      {intl.formatMessage({
+                        id: "booru_browser.slop_filter_off",
+                        defaultMessage: "Show every artist",
+                      })}
+                    </option>
                     {[
                       ...new Set([
                         ...MIN_FAVORITES_CHOICES,
@@ -2877,16 +2909,23 @@ export default function BooruBrowser() {
                       .sort((a, b) => a - b)
                       .map((value) => (
                         <option key={value} value={value}>
-                          Hide artists under {value.toLocaleString()} favorites
+                          {intl.formatMessage(
+                            {
+                              id: "booru_browser.slop_filter_option",
+                              defaultMessage:
+                                "Hide artists under {count} favorites",
+                            },
+                            { count: value.toLocaleString() }
+                          )}
                         </option>
                       ))}
                   </Form.Control>
                   <Form.Text className="text-muted">
-                    Hides posts by artists few {selectedSource.name} users
-                    favorited, which is where most low-effort and AI posts come
-                    from. Hide AI-generated posts (robot button) also hides
-                    posts labelled as AI in their text. An artist you open is
-                    never filtered.
+                    <FormattedMessage
+                      id="booru_browser.slop_filter_help"
+                      defaultMessage="Hides posts by artists few {source} users favorited, which is where most low-effort and AI posts come from. Hide AI-generated posts (robot button) also hides posts labelled as AI in their text. An artist you open is never filtered."
+                      values={{ source: selectedSource.name }}
+                    />
                   </Form.Text>
                 </Form.Group>
               </div>

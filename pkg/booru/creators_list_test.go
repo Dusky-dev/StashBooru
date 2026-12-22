@@ -56,10 +56,12 @@ func TestListCreatorsSortsFiltersAndBrowses(t *testing.T) {
 	check(CreatorListOptions{Query: "ALPHA"}, "alpha", "Alphabet Soup", "Big Alpha")
 	check(CreatorListOptions{Query: "alpha", Sort: "favorites", Service: "patreon"}, "Big Alpha", "Alphabet Soup")
 	check(CreatorListOptions{Page: 2})
+	// Browsing pages past the old 1,000-page name-search bound.
+	check(CreatorListOptions{Page: 2001})
 	if calls != 1 {
 		t.Fatal("directory reloaded", calls)
 	}
-	for _, invalid := range []CreatorListOptions{{Page: 0}, {Page: 1001}, {Page: 1, Sort: "popular"}, {Page: 1, Query: "a"}, {Page: 1, Service: "../x"}} {
+	for _, invalid := range []CreatorListOptions{{Page: 0}, {Page: CreatorBrowseMaxPage + 1}, {Page: 1, Sort: "popular"}, {Page: 1, Query: "a"}, {Page: 1, Service: "../x"}} {
 		if _, err := c.ListCreators(context.Background(), s, invalid); err == nil {
 			t.Fatalf("accepted %+v", invalid)
 		}
