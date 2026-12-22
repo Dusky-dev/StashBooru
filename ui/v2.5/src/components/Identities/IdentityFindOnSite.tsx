@@ -25,6 +25,17 @@ interface SiteName {
 const creatorSites = (kind: IdentityKind, source?: BooruSource) =>
   kind === "artist" && ["pawchive", "kemono"].includes(source?.engine ?? "");
 
+/**
+ * A creator tag typed as is (creator:patreon:194961034), so it can be linked
+ * even when the archive cannot be reached to confirm it.
+ */
+const creatorTag = (value: string) => {
+  const match = /^creator:([a-z][a-z0-9_-]*):([^:/\\\s?#]+)$/i.exec(
+    value.trim()
+  );
+  return match ? `creator:${match[1].toLowerCase()}:${match[2]}` : undefined;
+};
+
 const longEnough = (value: string) =>
   new TextEncoder().encode(value.trim()).length >= 2;
 
@@ -86,11 +97,14 @@ export function IdentityFindOnSite({
               }>
             )
             .then((data) =>
-              data.creators.map((creator) => ({
-                target: `creator:${creator.service}:${creator.id}`,
-                label: creator.name,
-                detail: creator.service,
-              }))
+              data.creators.map((creator) => {
+                const target = `creator:${creator.service}:${creator.id}`;
+                return {
+                  target,
+                  label: creator.name || target,
+                  detail: `${creator.service} · ${creator.id}`,
+                };
+              })
             )
         : fetch(
             `booru-browser/autocomplete?${new URLSearchParams({
@@ -219,6 +233,7 @@ export function IdentityFindOnSite({
     ? links.filter((row) => row.instance === source.instance)
     : [];
   const typed = query.trim().replace(/\s+/g, "_");
+  const tagged = creatorTag(query);
   const chosenName = chosen ? identityName(chosen.label, kind) : "";
   return (
     <fieldset className="identity-find mt-3" disabled={busy}>
@@ -258,6 +273,13 @@ export function IdentityFindOnSite({
           />
           <Form.Text className="text-muted">
             Any name works, even one completely different from “{entity.name}”.
+            {creatorSites(kind, source) && (
+              <>
+                {" "}
+                A creator tag such as <code>creator:patreon:194961034</code> or
+                a link to their {source.name} page works too.
+              </>
+            )}{" "}
             Pick a match below to see a few of its posts.
           </Form.Text>
         </Form.Group>
@@ -301,9 +323,23 @@ export function IdentityFindOnSite({
               </Button>
             </div>
           )}
-          {names?.length === 0 && creatorSites(kind, source) && (
-            <p className="text-muted">No creator on {source.name} matches.</p>
-          )}
+          {names?.length === 0 &&
+            creatorSites(kind, source) &&
+            (tagged && error ? (
+              <div role="listitem">
+                <Button
+                  variant="link"
+                  size="sm"
+                  onClick={() =>
+                    setChosen({ target: tagged, label: tagged, detail: "" })
+                  }
+                >
+                  Use “{tagged}” exactly
+                </Button>
+              </div>
+            ) : (
+              <p className="text-muted">No creator on {source.name} matches.</p>
+            ))}
         </div>
       )}
       {source && chosen && (

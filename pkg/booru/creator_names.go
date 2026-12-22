@@ -17,6 +17,7 @@ import (
 
 type creatorNameEntry struct {
 	name    string
+	miss    bool // the archive answered 404: no such creator
 	expires time.Time
 }
 
@@ -54,6 +55,15 @@ func (c *Client) CachedCreatorName(source Source, service, id string) (string, b
 	return "", false
 }
 
+// knownMiss reports whether the archive recently said this creator does not
+// exist.
+func (c *Client) knownMiss(source Source, service, id string) bool {
+	c.creatorMu.Lock()
+	defer c.creatorMu.Unlock()
+	entry, ok := c.creatorNames[creatorNameKey(source, service, id)]
+	return ok && entry.miss && time.Now().Before(entry.expires)
+}
+
 func (c *Client) rememberCreatorName(source Source, service, id, name string, ttl time.Duration) {
 	c.creatorMu.Lock()
 	defer c.creatorMu.Unlock()
@@ -71,7 +81,7 @@ func (c *Client) rememberCreatorName(source Source, service, id, name string, tt
 			}
 		}
 	}
-	c.creatorNames[creatorNameKey(source, service, id)] = creatorNameEntry{name: name, expires: time.Now().Add(ttl)}
+	c.creatorNames[creatorNameKey(source, service, id)] = creatorNameEntry{name: name, miss: ttl == creatorMissTTL, expires: time.Now().Add(ttl)}
 }
 
 // LookupCreatorName asks the archive's profile endpoint for a creator's

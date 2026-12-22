@@ -25,7 +25,7 @@ func (rs booruBrowserRoutes) Creators(w http.ResponseWriter, r *http.Request) {
 	}
 	query := r.URL.Query().Get("q")
 	if err != nil || !booru.ValidateCreatorQuery(query, page) {
-		writeBooruError(w, 400, "invalid-query", "Enter an artist name of 2–128 bytes.")
+		writeBooruError(w, 400, "invalid-query", "Enter an artist name, creator tag or profile link of 2–128 bytes.")
 		return
 	}
 	client, ok := rs.client.(interface {
@@ -65,6 +65,9 @@ func (rs booruBrowserRoutes) Creators(w http.ResponseWriter, r *http.Request) {
 		_ = rs.repository.WithTxn(ctx, func(ctx context.Context) error {
 			observations := []models.IdentityObservation{}
 			for _, creator := range result.Creators {
+				if creator.Name == "" {
+					continue // looked up by tag, but its name is unknown
+				}
 				observations = append(observations, identityObservation(source, "artist", "creator:"+creator.Service+":"+creator.ID, creator.Name, "", 2))
 				if len(observations) == 50 {
 					break
