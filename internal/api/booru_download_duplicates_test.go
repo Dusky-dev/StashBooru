@@ -1,0 +1,139 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stashapp/stash/pkg/mediaconvert"
+	"github.com/stashapp/stash/pkg/models"
+)
+
+func duplicateRecord(id, batch, status, originalMD5, output string, fileID models.FileID, at time.Time) *mediaconvert.Record {
+	before := &models.ImageFile{BaseFile: &models.BaseFile{ID: fileID, Path: strings.SplitN(output, ".converted-", 2)[0] + ".png"}}
+	before.SetFingerprint(models.Fingerprint{Type: "md5", Fingerprint: originalMD5})
+	after := &models.ImageFile{BaseFile: &models.BaseFile{ID: fileID, Path: output}}
+	after.SetFingerprint(models.Fingerprint{Type: "md5", Fingerprint: "out-" + id})
+	return &mediaconvert.Record{ID: id, Batch: batch, Status: status, CreatedAt: at, Before: mediaconvert.Snapshot{Image: before}, After: mediaconvert.Snapshot{Image: after}}
+}
+
+func TestBooruDownloadDuplicateGroups(t *testing.T) {
+	instance := strings.Repeat("a", 64)
+	other := strings.Repeat("b", 64)
+	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	records := []*mediaconvert.Record{
+		// The bug: one post saved and converted twice.
+		duplicateRecord("old", "booru-"+instance+"-a1", "complete", "md5-1", "/lib/post.converted-36ffd146.jxl", 1, day),
+		duplicateRecord("new", "booru-"+instance+"-a1", "complete", "md5-1", "/lib/post.converted-2eb18486.jxl", 2, day.AddDate(0, 0, 20)),
+		// Restore then convert again: the same image twice is one copy.
+		duplicateRecord("again", "booru-"+instance+"-a1", "complete", "md5-1", "/lib/post.converted-99999999.jxl", 1, day.AddDate(0, 0, 25)),
+		// Same file from another post, under another name.
+		duplicateRecord("repost1", "booru-"+instance+"-a2", "complete", "md5-2", "/lib/first.converted-11111111.jxl", 3, day),
+		duplicateRecord("repost2", "booru-"+instance+"-a3", "complete", "md5-2", "/lib/showcase.converted-22222222.jxl", 4, day.AddDate(0, 0, 1)),
+		// Different site, manual conversion, restored record: never grouped.
+		duplicateRecord("site", "booru-"+other+"-a1", "complete", "md5-1", "/lib/x.converted-33333333.jxl", 5, day),
+		duplicateRecord("manual", "manual-batch", "complete", "md5-1", "/lib/y.converted-44444444.jxl", 6, day),
+		duplicateRecord("restored", "booru-"+instance+"-a1", "restored", "md5-1", "/lib/z.converted-55555555.jxl", 7, day),
+	}
+	candidates := booruDuplicateCandidates(records)
+	if len(candidates) != 6 {
+		t.Fatalf("got %d candidates", len(candidates))
+	}
+	imageByFile := map[models.FileID]int{1: 10, 2: 20, 3: 30, 4: 40, 5: 50}
+	resolve := func(_ context.Context, c booruDuplicateCandidate) (int, string, error) {
+		return imageByFile[c.fileID], c.path, nil
+	}
+	groups, err := groupBooruDuplicates(context.Background(), candidates, resolve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(groups) != 2 {
+		t.Fatalf("got %d groups: %+v", len(groups), groups)
+	}
+	byKeep := map[int]booruDuplicateGroup{}
+	for _, g := range groups {
+		byKeep[g.Keep.ImageID] = g
+	}
+	bug := byKeep[10]
+	if len(bug.Remove) != 1 || bug.Remove[0].ImageID != 20 || !bug.Suggested || bug.Keep.ConversionID != "old" {
+		t.Fatalf("re-download pair wrong: %+v", bug)
+	}
+	repost := byKeep[30]
+	if len(repost.Remove) != 1 || repost.Remove[0].ImageID != 40 || repost.Suggested {
+		t.Fatalf("repost pair wrong: %+v", repost)
+	}
+	// An image that is gone (resolver returns 0) leaves no pair.
+	delete(imageByFile, 2)
+	groups, _ = groupBooruDuplicates(context.Background(), candidates, resolve)
+	for _, g := range groups {
+		if g.Keep.ImageID == 10 {
+			t.Fatal("pair kept after its copy was deleted")
+		}
+	}
+}
+
+func TestBooruBatchInstance(t *testing.T) {
+	instance := strings.Repeat("c", 64)
+	for batch, want := range map[string]string{
+		"booru-" + instance + "-a123": instance,
+		"booru-short-a1":              "",
+		"manual":                      "",
+		"booru-" + instance:           "",
+	} {
+		if got := booruBatchInstance(batch); got != want {
+			t.Errorf("%s: %q", batch, got)
+		}
+	}
+	if convertedStem("/lib/a.b.converted-12345678.jxl") != convertedStem("/lib/a.b.converted-87654321.jxl") ||
+		convertedStem("/lib/a.converted-12345678.jxl") == convertedStem("/lib/b.converted-12345678.jxl") {
+		t.Fatal("converted stem")
+	}
+}
+
+func TestBooruDuplicateReceiptsMoveToKeptCopy(t *testing.T) {
+	root := t.TempDir()
+	rs := booruBrowserRoutes{configPath: t.TempDir()}
+	kept := filepath.Join(root, "post.converted-36ffd146.jxl")
+	removed := filepath.Join(root, "post.converted-2eb18486.jxl")
+	if err := os.WriteFile(kept, []byte("kept"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	keptMD5, _ := mediaconvert.MD5(kept)
+	dir := filepath.Join(rs.configPath, "booru-download-history")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, receipt booruDownloadReceipt) {
+		data, _ := json.Marshal(receipt)
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.json", booruDownloadReceipt{AssetHash: "h", OriginalMD5: "md5-1", OutputMD5: "x", Library: &booruLibraryResult{Path: removed, Converted: true}})
+	write("b.json", booruDownloadReceipt{OriginalMD5: "md5-other", Library: &booruLibraryResult{Path: removed}})
+	write("c.json", booruDownloadReceipt{OriginalMD5: "md5-1", Library: &booruLibraryResult{Path: kept}})
+	count, err := rs.repointBooruReceipts(removed, kept, "md5-1")
+	if err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	var got booruDownloadReceipt
+	data, _ := os.ReadFile(filepath.Join(dir, "a.json"))
+	if json.Unmarshal(data, &got) != nil || got.Library.Path != kept || got.OutputMD5 != keptMD5 || got.AssetHash != "h" {
+		t.Fatalf("receipt not moved: %+v", got)
+	}
+	data, _ = os.ReadFile(filepath.Join(dir, "b.json"))
+	if json.Unmarshal(data, &got) != nil || got.Library.Path != removed {
+		t.Fatal("receipt for another original changed")
+	}
+}
+
+func TestMergeMissingStrings(t *testing.T) {
+	got := missingStrings([]string{"a", "b"}, []string{"b", "c", "", "c"})
+	if len(got) != 1 || got[0] != "c" {
+		t.Fatal(got)
+	}
+}

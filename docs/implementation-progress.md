@@ -1,3 +1,25 @@
+## StashBooru 1.69.0: remove re-downloaded duplicates — 2026-12-22
+
+- Follow-up to PR 511 (1.63.4); the owner approved a one-time cleanup that
+  keeps the older copy.
+- internal/api/booru_download_duplicates.go: GET/POST
+  /booru-browser/download-duplicates. Groups complete image conversions whose
+  Batch is `booru-<instance>-<postID>` by (instance, Before md5); each output
+  must still be a single-file, non-zip image with the recorded output MD5
+  (looked up by file ID, so filename-migration renames still count). Keep =
+  earliest conversion. `suggested` = same name apart from `.converted-<id>`.
+- POST remove: re-computes groups, repoints receipts (same OriginalMD5),
+  then in one transaction merges (similarity snapshot/copy in-txn helpers,
+  URLs, galleries, empty rating/title/details/date, organized, max O count)
+  and destroys the copy via ImageService.Destroy with the trash-aware file
+  deleter, then `Store.Supersede` marks its conversion `superseded` and drops
+  its cached original. Locks: filename migration, then conversionMutations.
+- UI: BooruBrowser/BooruDownloadDuplicates.tsx (self-opening, like filename
+  migration); conversion history shows "Duplicate removed".
+- Tests: booru_download_duplicates_test.go, ..._integration_test.go,
+  pkg/mediaconvert/supersede_test.go. Not run end to end against a real
+  converted library.
+
 ## StashBooru 1.63.0: optional half-size EVA02 and Camie models — 2026-12-16
 
 - Baseline: develop after PR 504 (1.62.0). Storage report item 5b (project

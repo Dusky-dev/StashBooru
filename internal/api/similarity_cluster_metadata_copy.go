@@ -120,6 +120,18 @@ func normalizeSimilarityMetadataCopyTargets(sourceID int, raw []int) ([]int, err
 func loadSimilarityMetadataSnapshot(ctx context.Context, repository models.Repository, imageID int) (similarityMetadataSnapshot, error) {
 	var snapshot similarityMetadataSnapshot
 	err := repository.WithReadTxn(ctx, func(ctx context.Context) error {
+		var err error
+		snapshot, err = similarityMetadataSnapshotInTxn(ctx, repository, imageID)
+		return err
+	})
+	return snapshot, err
+}
+
+// similarityMetadataSnapshotInTxn reads an image's links inside the caller's
+// transaction.
+func similarityMetadataSnapshotInTxn(ctx context.Context, repository models.Repository, imageID int) (similarityMetadataSnapshot, error) {
+	var snapshot similarityMetadataSnapshot
+	err := func() error {
 		image, err := repository.Image.Find(ctx, imageID)
 		if err != nil {
 			return err
@@ -162,13 +174,25 @@ func loadSimilarityMetadataSnapshot(ctx context.Context, repository models.Repos
 		}
 		snapshot.copyrightIDs = positiveUniqueIDs(snapshot.copyrightIDs)
 		return nil
-	})
+	}()
 	return snapshot, err
 }
 
 func copySimilarityMetadataToImage(ctx context.Context, repository models.Repository, imageID int, source similarityMetadataSnapshot) (similarityMetadataCopyCounts, error) {
 	var added similarityMetadataCopyCounts
 	err := repository.WithTxn(ctx, func(ctx context.Context) error {
+		var err error
+		added, err = copySimilarityMetadataInTxn(ctx, repository, imageID, source)
+		return err
+	})
+	return added, err
+}
+
+// copySimilarityMetadataInTxn adds missing links inside the caller's
+// transaction.
+func copySimilarityMetadataInTxn(ctx context.Context, repository models.Repository, imageID int, source similarityMetadataSnapshot) (similarityMetadataCopyCounts, error) {
+	var added similarityMetadataCopyCounts
+	err := func() error {
 		image, err := repository.Image.Find(ctx, imageID)
 		if err != nil {
 			return err
@@ -242,7 +266,7 @@ func copySimilarityMetadataToImage(ctx context.Context, repository models.Reposi
 			Tags:       len(missingTags),
 		}
 		return nil
-	})
+	}()
 	return added, err
 }
 

@@ -89,6 +89,7 @@ import { BooruReview, ReviewEvidence, type ReviewState } from "./BooruReview";
 import { TagAutocomplete } from "./TagAutocomplete";
 import { BooruDownload } from "./BooruDownload";
 import { BooruFilenameMigration } from "./BooruFilenameMigration";
+import { BooruDownloadDuplicates } from "./BooruDownloadDuplicates";
 import { BooruArchive } from "./BooruArchive";
 import { readBrowserMemory, saveBrowserMemory } from "./browser";
 import { SourceSettings } from "./SourceSettings";
@@ -2260,6 +2261,7 @@ export default function BooruBrowser() {
   return (
     <div className="booru-browser">
       <BooruFilenameMigration showSettings={showSettings} />
+      <BooruDownloadDuplicates showSettings={showSettings} />
       <header className="booru-heading">
         <div>
           <h2>{message("title", "Booru browser")}</h2>

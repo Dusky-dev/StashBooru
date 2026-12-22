@@ -1343,6 +1343,8 @@ export const MediaConversionDialog: React.FC<{
                           r.status === "committed" ||
                           r.status === "restoring" ? (
                           "Recovery pending"
+                        ) : r.status === "superseded" ? (
+                          "Duplicate removed"
                         ) : (
                           "Source retained"
                         )}

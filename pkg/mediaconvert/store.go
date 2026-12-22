@@ -367,7 +367,7 @@ func (s Store) Record(id string) (*Record, error) {
 	}
 	switch r.Status {
 	case "encoding", "failed", "skipped":
-	case "prepared", "committed", "complete", "restoring", "restored":
+	case "prepared", "committed", "complete", "restoring", "restored", StatusSuperseded:
 		after := r.After.File()
 		if after == nil || after.Base().ID != before.Base().ID || after.Base().Path == before.Base().Path || filepath.Dir(after.Base().Path) != filepath.Dir(before.Base().Path) {
 			return nil, fmt.Errorf("invalid output identity in conversion journal %s", id)
