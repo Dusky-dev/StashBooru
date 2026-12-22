@@ -90,6 +90,7 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const searches = [];
+    let holdSearch;
     await context.route("https://cdn.example.org/**", (route) =>
       route.fulfill({ contentType: "image/svg+xml", body: svg })
     );
@@ -106,6 +107,7 @@ try {
       const endpoint = url.pathname.split("/").pop();
       if (endpoint === "sources") return route.fulfill({ json: sources });
       if (endpoint === "search") {
+        if (holdSearch) await holdSearch;
         searches.push(
           `${url.searchParams.get("source")}:${url.searchParams.get("q")}`
         );
@@ -230,6 +232,25 @@ try {
     await waitForPosts();
     assert.equal(currentTab(), catTab);
     assert.deepEqual(await tabLabels(), ["cat", "dog"]);
+    // Scrolling while results load keeps the user's scroll, not the saved one.
+    let release;
+    holdSearch = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.reload();
+    await page.waitForFunction(() =>
+      document.querySelector('.booru-source[aria-busy="true"]')
+    );
+    await page.mouse.move(200, 300);
+    await page.mouse.wheel(0, 40);
+    holdSearch = undefined;
+    release();
+    await waitForPosts();
+    await page.waitForTimeout(500);
+    assert.ok(
+      (await page.evaluate(() => window.scrollY)) < 300,
+      "user scroll during loading wins"
+    );
     await tabButton("dog").click();
     await waitForPosts();
     await page.getByRole("link", { name: "Leave browser fixture" }).click();

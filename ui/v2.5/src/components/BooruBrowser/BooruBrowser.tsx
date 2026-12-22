@@ -2237,11 +2237,36 @@ function BooruSearchPage({
       saveBrowserMemory(memory.current);
       if (timer === undefined) timer = window.setTimeout(flush, 300);
     };
+    // A scroll the user makes while results load wins over the saved one.
+    const userScroll = (event: Event) => {
+      if (
+        event instanceof KeyboardEvent &&
+        (event.target instanceof HTMLInputElement ||
+          event.target instanceof HTMLTextAreaElement ||
+          event.target instanceof HTMLSelectElement ||
+          ![
+            "ArrowUp",
+            "ArrowDown",
+            "PageUp",
+            "PageDown",
+            "Home",
+            "End",
+            " ",
+          ].includes(event.key))
+      )
+        return;
+      restoreScroll.current = false;
+    };
+    const userEvents = ["wheel", "touchmove", "keydown"] as const;
     window.addEventListener("scroll", rememberScroll, { passive: true });
     window.addEventListener("pagehide", flush);
+    for (const name of userEvents)
+      window.addEventListener(name, userScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", rememberScroll);
       window.removeEventListener("pagehide", flush);
+      for (const name of userEvents)
+        window.removeEventListener(name, userScroll);
       if (timer !== undefined) flush();
     };
   }, []);
@@ -2269,14 +2294,17 @@ function BooruSearchPage({
     });
     if (
       restoreScroll.current &&
-      (!hasSearch || !!active.error || (sources && resultsReady))
+      (!hasSearch ||
+        !!active.error ||
+        !!sourceError ||
+        (sources && resultsReady))
     ) {
       restoreScroll.current = false;
       window.requestAnimationFrame(() =>
         window.scrollTo(0, remembered?.scroll ?? 0)
       );
     }
-  }, [tagPages, active, remembered, hasSearch, sources]);
+  }, [tagPages, active, remembered, hasSearch, sources, sourceError]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Reload intentionally repeats the source-list request after a configuration failure or settings save.
   useEffect(() => {
     const request = new AbortController();
