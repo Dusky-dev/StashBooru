@@ -90,18 +90,18 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const searches = [];
-    await page.route("https://cdn.example.org/**", (route) =>
+    await context.route("https://cdn.example.org/**", (route) =>
       route.fulfill({ contentType: "image/svg+xml", body: svg })
     );
-    await page.route("**/following/**", (route) =>
+    await context.route("**/following/**", (route) =>
       route.fulfill({
         json: { intervalHours: 0, unseen: 0, running: false },
       })
     );
-    await page.route("**/identities/**", (route) =>
+    await context.route("**/identities/**", (route) =>
       route.fulfill({ json: { items: [] } })
     );
-    await page.route("**/booru-browser/**", async (route) => {
+    await context.route("**/booru-browser/**", async (route) => {
       const url = new URL(route.request().url());
       const endpoint = url.pathname.split("/").pop();
       if (endpoint === "sources") return route.fulfill({ json: sources });
@@ -316,10 +316,36 @@ try {
       "gelbooru",
       "blank tab keeps the source"
     );
+    // Closing the shown tab in another window doesn't bring it back here.
+    const blankTab = currentTab();
+    const other = await context.newPage();
+    await other.goto(`${baseURL}/booru`);
+    await other.locator(".booru-search-tab").first().waitFor();
+    assert.equal(new URL(other.url()).searchParams.get("tab"), blankTab);
+    await other.locator(".booru-search-tab-close").first().click();
+    await other.waitForFunction(
+      (id) => new URLSearchParams(location.search).get("tab") !== id,
+      blankTab
+    );
+    const replacement = new URL(other.url()).searchParams.get("tab");
+    await page.waitForFunction(
+      (id) => new URLSearchParams(location.search).get("tab") === id,
+      replacement
+    );
+    await page.waitForTimeout(300);
+    const stored = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("booru-browser-tabs-v1"))
+    );
+    assert.deepEqual(
+      stored.tabs.map((item) => item.id),
+      [replacement],
+      "closed tab stays closed"
+    );
+    await other.close();
     assert.deepEqual(errors, []);
     await context.close();
     console.log(
-      `Booru search tabs ${viewport.width}×${viewport.height}: deep links, new/switch/close, per-tab draft and scroll, reload, Back/Forward${viewport.width > 800 ? ", background tag tabs" : ""} passed.`
+      `Booru search tabs ${viewport.width}×${viewport.height}: deep links, new/switch/close, per-tab draft and scroll, reload, Back/Forward, other-window close${viewport.width > 800 ? ", background tag tabs" : ""} passed.`
     );
   }
 } finally {

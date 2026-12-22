@@ -108,10 +108,26 @@ export function useSearchTabs() {
 
   const urlTab = searchTabParam(location.search);
   const known = !!urlTab && store.tabs.some((tab) => tab.id === urlTab);
+  const seenLocation = useRef<string>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `known` reruns this when another window closes the tab shown here.
   useEffect(() => {
     const { pathname, search, state } = location;
     const now = Date.now();
+    const locationID = `${location.key ?? ""}|${search}`;
+    const sameLocation = seenLocation.current === locationID;
+    seenLocation.current = locationID;
+    if (
+      urlTab &&
+      sameLocation &&
+      !storeRef.current.tabs.some((tab) => tab.id === urlTab)
+    ) {
+      // Another window closed the tab shown here: show one that's left.
+      const value = storeRef.current;
+      const next =
+        value.tabs.find((tab) => tab.id === value.active) ?? value.tabs[0];
+      if (next) history.replace({ pathname, search: next.search, state });
+      return;
+    }
     if (urlTab) {
       // Back/Forward to a closed tab's page brings that tab back.
       const fallback: SearchTab = {
@@ -258,6 +274,11 @@ export function SearchTabStrip({
       { id: `booru_browser.search_tabs.${id}`, defaultMessage },
       values
     );
+  const words = {
+    favorites: text("favorites", "Favorites"),
+    newest: text("newest", "Newest posts"),
+    blank: text("blank", "New search"),
+  };
   const sourceName = (id: string) =>
     sources.find((source) => source.id === id)?.name ?? id;
   return (
@@ -267,7 +288,7 @@ export function SearchTabStrip({
     >
       <ul>
         {tabs.map((tab) => {
-          const { label, title } = searchTabLabel(tab, sourceName);
+          const { label, title } = searchTabLabel(tab, sourceName, words);
           const source = sources.find(
             (item) =>
               item.id ===

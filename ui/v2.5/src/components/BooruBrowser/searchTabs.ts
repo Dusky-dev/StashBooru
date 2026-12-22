@@ -219,9 +219,20 @@ export function closeSearchTab(
 }
 
 /** A short label: the search (or "Newest posts"), its source and page. */
+export interface SearchTabWords {
+  favorites: string;
+  newest: string;
+  blank: string;
+}
+
 export function searchTabLabel(
   tab: Pick<SearchTab, "search">,
-  sourceName: (id: string) => string
+  sourceName: (id: string) => string,
+  words: SearchTabWords = {
+    favorites: "Favorites",
+    newest: "Newest posts",
+    blank: "New search",
+  }
 ): { label: string; title: string } {
   const params = new URLSearchParams(tab.search);
   const source = params.get("source") ?? "danbooru";
@@ -230,12 +241,12 @@ export function searchTabLabel(
   const favorites = params.get("favorites") === "1";
   const page = Number(params.get(`p.${source}`) ?? "1");
   const what = favorites
-    ? "Favorites"
+    ? words.favorites
     : query
       ? query.replace(/_/g, " ")
       : params.has("q")
-        ? "Newest posts"
-        : "New search";
+        ? words.newest
+        : words.blank;
   const short = what.length > 28 ? `${what.slice(0, 27)}…` : what;
   const pageText = page > 1 ? ` · p${page}` : "";
   return {

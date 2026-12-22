@@ -2354,7 +2354,10 @@
       "new": "New search tab",
       "close": "Close tab {title}",
       "close_short": "Close tab",
-      "open_tag": "Open in new search tab"
+      "open_tag": "Open in new search tab",
+      "favorites": "Favorites",
+      "newest": "Newest posts",
+      "blank": "New search"
     },
     "source_engine_twitter": "X (Twitter) API v2 (experimental)",
     "source_engine_nitter": "Nitter server (experimental)",
