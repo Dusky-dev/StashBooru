@@ -1369,7 +1369,10 @@ export const MediaConversionDialog: React.FC<{
                           r.status === "restoring" ? (
                           "Recovery pending"
                         ) : r.status === "superseded" ? (
-                          "Duplicate removed"
+                          intl.formatMessage({
+                            id: "media_converter.duplicate_removed",
+                            defaultMessage: "Duplicate removed",
+                          })
                         ) : (
                           "Source retained"
                         )}

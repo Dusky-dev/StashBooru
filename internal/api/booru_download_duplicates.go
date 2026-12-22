@@ -197,14 +197,7 @@ func convertedStem(path string) string {
 }
 
 func resolveBooruDuplicateImage(ctx context.Context, candidate booruDuplicateCandidate) (int, string, error) {
-	repository := manager.GetInstance().Repository
-	imageID, current := 0, ""
-	err := repository.WithReadTxn(ctx, func(ctx context.Context) error {
-		var err error
-		imageID, current, err = liveBooruDuplicateImage(ctx, repository, candidate.fileID, candidate.path, candidate.outputMD5)
-		return err
-	})
-	return imageID, current, err
+	return liveBooruDuplicateImage(ctx, manager.GetInstance().Repository, candidate.fileID, candidate.path, candidate.outputMD5)
 }
 
 // liveBooruDuplicateImage checks, inside a transaction, that a conversion's
@@ -256,7 +249,13 @@ func (rs booruBrowserRoutes) downloadDuplicatesReport(ctx context.Context) (boor
 	if err != nil {
 		return report, err
 	}
-	groups, err := groupBooruDuplicates(ctx, booruDuplicateCandidates(records), resolveBooruDuplicateImage)
+	var groups []booruDuplicateGroup
+	// One read transaction for every candidate, not one each.
+	err = manager.GetInstance().Repository.WithReadTxn(ctx, func(ctx context.Context) error {
+		var err error
+		groups, err = groupBooruDuplicates(ctx, booruDuplicateCandidates(records), resolveBooruDuplicateImage)
+		return err
+	})
 	if err != nil {
 		return report, err
 	}
@@ -284,7 +283,7 @@ func (rs booruBrowserRoutes) DownloadDuplicates(w http.ResponseWriter, r *http.R
 // repointBooruReceipts moves download receipts from a removed copy to the
 // kept one, so the post stays recognised as downloaded. Only receipts for the
 // same original are touched.
-func (rs booruBrowserRoutes) repointBooruReceipts(removedPath, keptPath, originalMD5 string) (int, error) {
+func (rs booruBrowserRoutes) repointBooruReceipts(removedPath, keptPath string, keptID int, originalMD5 string) (int, error) {
 	dir := filepath.Join(rs.configPath, "booru-download-history")
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -314,6 +313,7 @@ func (rs booruBrowserRoutes) repointBooruReceipts(removedPath, keptPath, origina
 			}
 		}
 		receipt.Library.Path = keptPath
+		receipt.Library.ID = strconv.Itoa(keptID)
 		receipt.Library.Converted = true
 		receipt.OutputMD5 = keptMD5
 		updated, err := json.Marshal(receipt)
@@ -404,7 +404,7 @@ func (rs booruBrowserRoutes) UpdateDownloadDuplicates(w http.ResponseWriter, r *
 			continue
 		}
 		result.KeepImageID = target.group.Keep.ImageID
-		if result.Receipts, err = rs.repointBooruReceipts(target.item.Path, target.group.Keep.Path, target.group.OriginalMD5); err != nil {
+		if result.Receipts, err = rs.repointBooruReceipts(target.item.Path, target.group.Keep.Path, target.group.Keep.ImageID, target.group.OriginalMD5); err != nil {
 			result.Error = "Could not update its download record, so it was not removed: " + err.Error()
 			results = append(results, result)
 			continue
@@ -461,6 +461,18 @@ func removeBooruDuplicateImage(ctx context.Context, group booruDuplicateGroup, i
 		current, err := mediaconvert.MD5(from.Files.List()[0].Base().Path)
 		if err != nil || current != item.outputMD5 {
 			return fmt.Errorf("the copy's file changed since it was converted")
+		}
+		// The same for the image that stays: never delete an intact copy in
+		// favour of one that has changed.
+		if err := to.LoadFiles(ctx, repository.Image); err != nil {
+			return err
+		}
+		if fs := to.Files.List(); len(fs) != 1 || fs[0].Base().ID != group.Keep.fileID {
+			return fmt.Errorf("the kept image has other files")
+		}
+		current, err = mediaconvert.MD5(to.Files.List()[0].Base().Path)
+		if err != nil || current != group.Keep.outputMD5 {
+			return fmt.Errorf("the kept file changed since it was converted")
 		}
 		if added, err = mergeBooruDuplicateInto(ctx, repository, from, to); err != nil {
 			return err
@@ -597,10 +609,14 @@ func missingStrings(existing, source []string) []string {
 
 // verifiedBooruDuplicateGroups drops copies whose file bytes no longer match
 // their conversion output (edited on disk without a rescan), so they are
-// never offered for removal. Only files in groups are hashed.
+// never offered for removal. A group whose kept file changed is dropped
+// whole. Only files in groups are hashed.
 func verifiedBooruDuplicateGroups(groups []booruDuplicateGroup, hash func(string) (string, error)) []booruDuplicateGroup {
 	ret := groups[:0]
 	for _, group := range groups {
+		if current, err := hash(group.Keep.Path); err != nil || current != group.Keep.outputMD5 {
+			continue
+		}
 		kept := group.Remove[:0]
 		for _, item := range group.Remove {
 			if current, err := hash(item.Path); err == nil && current == item.outputMD5 {
