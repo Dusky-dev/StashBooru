@@ -2357,7 +2357,8 @@
       "open_tag": "Open in new search tab",
       "favorites": "Favorites",
       "newest": "Newest posts",
-      "blank": "New search"
+      "blank": "New search",
+      "tag_hint": "Ctrl-click or middle-click a tag to open it in a new search tab."
     },
     "source_engine_twitter": "X (Twitter) API v2 (experimental)",
     "source_engine_nitter": "Nitter server (experimental)",

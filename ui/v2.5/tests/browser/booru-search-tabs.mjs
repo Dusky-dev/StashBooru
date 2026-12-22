@@ -322,6 +322,17 @@ try {
     await other.goto(`${baseURL}/booru`);
     await other.locator(".booru-search-tab").first().waitFor();
     assert.equal(new URL(other.url()).searchParams.get("tab"), blankTab);
+    // A search in the other window showing the same tab is followed here.
+    await other
+      .getByLabel("Search tags (native source syntax)", { exact: true })
+      .fill("wolf");
+    await other
+      .getByRole("button", { name: "Search selected sources" })
+      .click();
+    await page.waitForFunction(
+      () => new URLSearchParams(location.search).get("q") === "wolf"
+    );
+    assert.equal(currentTab(), blankTab);
     await other.locator(".booru-search-tab-close").first().click();
     await other.waitForFunction(
       (id) => new URLSearchParams(location.search).get("tab") !== id,

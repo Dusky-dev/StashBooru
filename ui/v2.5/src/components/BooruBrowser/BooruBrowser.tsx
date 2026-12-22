@@ -3132,8 +3132,11 @@ function PageTags({
         )}
         <p className="small text-muted">
           Counts cover this loaded page only. Tag-click search behavior can be
-          changed in Settings. Ctrl-click or middle-click a tag to open it in a
-          new search tab.
+          changed in Settings.{" "}
+          <FormattedMessage
+            id="booru_browser.search_tabs.tag_hint"
+            defaultMessage="Ctrl-click or middle-click a tag to open it in a new search tab."
+          />
         </p>
         {posts.length === 0 && (
           <p className="small text-muted">No loaded tags from this source.</p>

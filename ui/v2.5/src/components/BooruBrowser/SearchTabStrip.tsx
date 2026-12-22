@@ -97,14 +97,21 @@ export function useSearchTabs() {
     const refresh = (event: StorageEvent) => {
       if (event.key !== searchTabsKey) return;
       const next = readSearchTabs();
-      if (next) {
-        storeRef.current = next;
-        setStore(next);
-      }
+      if (!next) return;
+      storeRef.current = next;
+      setStore(next);
+      // Another window showing the same tab changed its search: follow it,
+      // so a later change here can't overwrite the newer search.
+      const here = history.location;
+      const shown = next.tabs.find(
+        (tab) => tab.id === searchTabParam(here.search)
+      );
+      if (here.pathname === "/booru" && shown && shown.search !== here.search)
+        history.replace({ pathname: "/booru", search: shown.search });
     };
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
-  }, []);
+  }, [history]);
 
   const urlTab = searchTabParam(location.search);
   const known = !!urlTab && store.tabs.some((tab) => tab.id === urlTab);
