@@ -46,7 +46,7 @@ func sharedFormat(name string) string {
 	return ""
 }
 
-// ValidMegaSharedFileURL limits the external decryption helper to a complete,
+// ValidMegaSharedFileURL limits the built-in MEGA downloader to a complete,
 // unencrypted-public file link supplied by the user; folder links are never
 // expanded or downloaded implicitly.
 func ValidMegaSharedFileURL(raw string) bool {
@@ -150,7 +150,7 @@ func SharedLinkPost(raw string) (Post, error) {
 		public.Fragment = ""
 		post.PostURL = public.String()
 		post.Title = "MEGA shared file"
-		post.MediaNotice = "Linked MEGA file; select Download to Stash to decrypt it. The Stash server requires megatools."
+		post.MediaNotice = "Linked MEGA file; select Download to Stash to download and decrypt it."
 	default:
 		return Post{}, fmt.Errorf("supported link hosts are Dropbox and MEGA only")
 	}
