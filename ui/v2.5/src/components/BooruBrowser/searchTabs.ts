@@ -160,11 +160,13 @@ export function updateSearchTabs(
 export function addSearchTab(
   store: SearchTabStore,
   tab: SearchTab,
-  activate = true
+  activate = true,
+  /** The tab this window shows; never evicted for a background tab. */
+  shown: string = store.active
 ): SearchTabStore {
   let tabs = store.tabs.filter((item) => item.id !== tab.id);
   while (tabs.length >= MAX_SEARCH_TABS) {
-    const keep = activate ? undefined : store.active;
+    const keep = activate ? undefined : shown;
     const oldest = tabs
       .filter((item) => item.id !== keep)
       .reduce((a, b) => (b.used < a.used ? b : a));

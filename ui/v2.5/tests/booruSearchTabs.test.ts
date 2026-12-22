@@ -92,6 +92,16 @@ test("Adding past the cap drops the least recently used other tab", () => {
   assert.equal(store.active, "t0");
 });
 
+test("A background tab keeps the tab this window shows", () => {
+  let store = { tabs: [tab("t0", 0), tab("t1", 50)], active: "t1" };
+  for (let i = 2; i < MAX_SEARCH_TABS; i++)
+    store = addSearchTab(store, tab(`t${i}`, 100 + i), false);
+  // Another window made t1 active; this window shows t0, the oldest.
+  store = addSearchTab(store, tab("bg", 999), false, "t0");
+  assert.ok(store.tabs.some((t) => t.id === "t0"));
+  assert.ok(!store.tabs.some((t) => t.id === "t1"));
+});
+
 test("Patching an unknown tab recreates it only with a fallback", () => {
   const store = { tabs: [tab("a")], active: "a" };
   assert.equal(patchSearchTab(store, "x", { scroll: 5 }), store);

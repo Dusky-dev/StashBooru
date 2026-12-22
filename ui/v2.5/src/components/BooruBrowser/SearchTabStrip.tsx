@@ -218,19 +218,24 @@ export function useSearchTabs() {
       )
         return;
       const id = newSearchTabID(storeRef.current.tabs.map((tab) => tab.id));
+      const shown = searchTabParam(history.location.search);
       update((value) =>
-        addSearchTab(
-          value,
-          {
-            ...blankTab(id),
-            search: withSearchTab(search, id),
-            query: new URLSearchParams(search).get("q") ?? "",
-          },
-          false
-        )
+        // Recheck: another window may have opened it since our last refresh.
+        value.tabs.some((tab) => searchIdentity(tab.search) === identity)
+          ? value
+          : addSearchTab(
+              value,
+              {
+                ...blankTab(id),
+                search: withSearchTab(search, id),
+                query: new URLSearchParams(search).get("q") ?? "",
+              },
+              false,
+              shown ?? value.active
+            )
       );
     },
-    [update]
+    [update, history]
   );
   const closeTab = useCallback(
     (id: string) => {
