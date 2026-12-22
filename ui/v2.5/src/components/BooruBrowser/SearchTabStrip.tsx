@@ -109,8 +109,16 @@ export function useSearchTabs() {
       const shown = next.tabs.find(
         (tab) => tab.id === searchTabParam(here.search)
       );
-      if (here.pathname === "/booru" && shown && shown.search !== here.search)
-        history.replace({ pathname: "/booru", search: shown.search });
+      if (
+        (here.pathname === "/booru" || here.pathname === "/booru/settings") &&
+        shown &&
+        shown.search !== here.search
+      )
+        history.replace({
+          pathname: here.pathname,
+          search: shown.search,
+          state: here.state,
+        });
     };
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
