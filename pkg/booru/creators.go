@@ -211,11 +211,6 @@ func (c *Client) LoadCreatorDirectory(ctx context.Context, source Source) error 
 	return err
 }
 
-func (c *Client) creatorIndex(ctx context.Context, source Source) ([]Creator, error) {
-	entry, err := c.creatorDirectory(ctx, source)
-	return entry.items, err
-}
-
 func (c *Client) creatorDirectory(ctx context.Context, source Source) (creatorEntry, error) {
 	key := source.Instance()
 	for {
