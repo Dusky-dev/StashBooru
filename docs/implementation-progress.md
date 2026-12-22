@@ -1,3 +1,13 @@
+## StashBooru 1.63.1: hide post overlays in Booru browser wall view — 2026-12-22
+
+- Owner asked to hide the post overlay in Wall view. `.booru-wall-item .booru-post`
+  overlays (caption, core tags, card actions, review actions, card-check) get
+  opacity 0 + pointer-events none; shown on hover (hover: hover, pointer: fine)
+  or `:has(:focus-visible)`. Kept in the DOM for screen readers and tests.
+- Checkboxes stay visible on `.booru-post.selected` and while a selection is
+  active (`.booru-wall.has-selection`, set in BooruReview.tsx).
+- Test: booru-browser.mjs wall section checks hidden/hover/selection opacity.
+
 ## StashBooru 1.63.0: optional half-size EVA02 and Camie models — 2026-12-16
 
 - Baseline: develop after PR 504 (1.62.0). Storage report item 5b (project

@@ -157,6 +157,48 @@
 
     .booru-card-actions { bottom: 32px; }
     .booru-review-actions { bottom: 0; }
+
+    // The wall shows only the images. The overlays stay in the page (screen
+    // readers and keyboard users still reach them) and appear while a mouse
+    // hovers the tile or keyboard focus is inside it. The inspection panel
+    // has every action, so touch screens open the post instead.
+    .booru-post {
+      .booru-post-caption, .booru-core-tags, .booru-card-actions,
+      .booru-review-actions, .card-check {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease;
+      }
+
+      &:has(:focus-visible) {
+        .booru-post-caption, .booru-core-tags, .booru-card-actions,
+        .booru-review-actions, .card-check {
+          opacity: 1;
+          pointer-events: auto;
+        }
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          .booru-post-caption, .booru-core-tags, .booru-card-actions,
+          .booru-review-actions, .card-check {
+            opacity: 1;
+            pointer-events: auto;
+          }
+        }
+      }
+
+      // Keep checkboxes visible while selecting, so multi-select still works.
+      &.selected .card-check {
+        opacity: 1;
+        pointer-events: auto;
+      }
+    }
+  }
+
+  .booru-wall.has-selection .booru-wall-item .booru-post .card-check {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .booru-grid {
