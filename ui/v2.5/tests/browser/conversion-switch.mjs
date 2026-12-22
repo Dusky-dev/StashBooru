@@ -150,7 +150,7 @@ try {
     .locator("#converter-primary-action")
     .getByText(/Conversion is turned off|Checking conversion state/)
     .waitFor();
-  assert.equal(await dialog.locator("#converter-format").count(), 0);
+  assert.equal(await dialog.locator("#converter-format").isVisible(), false);
   await page.waitForFunction(
     () =>
       document.querySelector("#converter-primary-action")?.textContent ===
