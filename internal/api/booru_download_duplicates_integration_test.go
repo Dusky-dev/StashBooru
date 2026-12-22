@@ -29,11 +29,14 @@ func TestBooruDuplicateMergeAddsOnlyMissingMetadata(t *testing.T) {
 		keepID = keep.ID
 		dup := models.NewImage()
 		dup.Title, dup.Rating, dup.OCounter, dup.Details, dup.Organized = "Other", &copyRating, 3, "From the copy", true
+		dup.Photographer, dup.Code = "Someone", "C-1"
 		dup.URLs = models.NewRelatedStrings([]string{"https://pawchive.pw/patreon/user/1/post/2", "https://example.org/extra"})
 		dup.GalleryIDs = models.NewRelatedIDs([]int{gallery.ID})
 		dup.TagIDs = models.NewRelatedIDs([]int{f.profileTag.ID})
 		require.NoError(t, f.repository.Image.Create(ctx, &models.CreateImageInput{Image: &dup}))
 		copyID = dup.ID
+		require.NoError(t, f.repository.Image.SetCustomFields(ctx, keep.ID, models.CustomFieldsInput{Full: map[string]interface{}{"source": "mine"}}))
+		require.NoError(t, f.repository.Image.SetCustomFields(ctx, dup.ID, models.CustomFieldsInput{Full: map[string]interface{}{"source": "copy", "pixiv": "123"}}))
 		return f.repository.ImageArtist.SetImageArtists(ctx, dup.ID, []int{f.artist.ID})
 	}))
 	var added similarityMetadataCopyCounts
@@ -61,6 +64,12 @@ func TestBooruDuplicateMergeAddsOnlyMissingMetadata(t *testing.T) {
 		require.ElementsMatch(t, []string{"https://pawchive.pw/patreon/user/1/post/2", "https://example.org/extra"}, kept.URLs.List())
 		require.Equal(t, []int{galleryID}, kept.GalleryIDs.List())
 		require.Equal(t, []int{f.profileTag.ID}, kept.TagIDs.List())
+		require.Equal(t, "Someone", kept.Photographer)
+		require.Equal(t, "C-1", kept.Code)
+		fields, err := f.repository.Image.GetCustomFields(ctx, keepID)
+		require.NoError(t, err)
+		require.Equal(t, "mine", fields["source"])
+		require.Equal(t, "123", fields["pixiv"])
 		return nil
 	}))
 }

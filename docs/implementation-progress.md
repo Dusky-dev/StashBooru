@@ -10,7 +10,9 @@
   earliest conversion. `suggested` = same name apart from `.converted-<id>`.
 - POST remove: re-computes groups, repoints receipts (same OriginalMD5),
   then in one transaction merges (similarity snapshot/copy in-txn helpers,
-  URLs, galleries, empty rating/title/details/date, organized, max O count)
+  URLs, galleries, empty rating/title/details/date/studio/photographer/code,
+  missing custom-field keys, organized, max O count; the copy's file is
+  re-hashed against the recorded output MD5 in the report and before delete)
   and destroys the copy via ImageService.Destroy with the trash-aware file
   deleter, then `Store.Supersede` marks its conversion `superseded` and drops
   its cached original. Locks: filename migration, then conversionMutations.

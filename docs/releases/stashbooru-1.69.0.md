@@ -16,8 +16,9 @@ A one-time cleanup for downloads that were saved twice.
   For each pair the older image is kept, since ratings, galleries and edits
   are most likely on it. Tags, characters, artists, copyrights, galleries and
   links that only the newer copy has are added to it, along with its rating,
-  title, details and date where the kept image has none, and the higher O
-  count. The download record moves to the kept image, so the post stays
+  title, details, date, studio, photographer, code and custom fields where
+  the kept image has none, and the higher O count. A copy whose file was
+  changed on disk since it was converted is never offered or removed. The download record moves to the kept image, so the post stays
   marked as downloaded. The newer image and its file are then deleted the
   same way as deleting an image in Stash, so they go to the Trash when it is
   on. Nothing is removed until you confirm.

@@ -37,6 +37,7 @@ type booruDuplicateCopy struct {
 	ConvertedAt  time.Time `json:"convertedAt"`
 	ConversionID string    `json:"conversionID"`
 	fileID       models.FileID
+	outputMD5    string
 }
 
 type booruDuplicateGroup struct {
@@ -159,7 +160,7 @@ func groupBooruDuplicates(ctx context.Context, candidates []booruDuplicateCandid
 		if len(copies) == 0 {
 			order = append(order, k)
 		}
-		byKey[k] = append(copies, booruDuplicateCopy{ImageID: imageID, Path: path, ConvertedAt: candidate.createdAt, ConversionID: candidate.recordID, fileID: candidate.fileID})
+		byKey[k] = append(copies, booruDuplicateCopy{ImageID: imageID, Path: path, ConvertedAt: candidate.createdAt, ConversionID: candidate.recordID, fileID: candidate.fileID, outputMD5: candidate.outputMD5})
 	}
 	groups := []booruDuplicateGroup{}
 	for _, k := range order {
@@ -259,6 +260,7 @@ func (rs booruBrowserRoutes) downloadDuplicatesReport(ctx context.Context) (boor
 	if err != nil {
 		return report, err
 	}
+	groups = verifiedBooruDuplicateGroups(groups, mediaconvert.MD5)
 	if len(groups) > booruDownloadDuplicatesMaxGroups {
 		groups, report.Truncated = groups[:booruDownloadDuplicatesMaxGroups], true
 	}
@@ -454,6 +456,12 @@ func removeBooruDuplicateImage(ctx context.Context, group booruDuplicateGroup, i
 		if fs := from.Files.List(); len(fs) != 1 || fs[0].Base().ID != item.fileID || fs[0].Base().ZipFileID != nil {
 			return fmt.Errorf("the copy has other files")
 		}
+		// The file on disk must still be the conversion's output, byte for
+		// byte, not something edited since without a rescan.
+		current, err := mediaconvert.MD5(from.Files.List()[0].Base().Path)
+		if err != nil || current != item.outputMD5 {
+			return fmt.Errorf("the copy's file changed since it was converted")
+		}
 		if added, err = mergeBooruDuplicateInto(ctx, repository, from, to); err != nil {
 			return err
 		}
@@ -532,6 +540,38 @@ func mergeBooruDuplicateInto(ctx context.Context, repository models.Repository, 
 		partial.OCounter = models.NewOptionalInt(from.OCounter)
 		changed = true
 	}
+	if to.StudioID == nil && from.StudioID != nil {
+		partial.StudioID = models.NewOptionalInt(*from.StudioID)
+		changed = true
+	}
+	if to.Photographer == "" && from.Photographer != "" {
+		partial.Photographer = models.NewOptionalString(from.Photographer)
+		changed = true
+	}
+	if to.Code == "" && from.Code != "" {
+		partial.Code = models.NewOptionalString(from.Code)
+		changed = true
+	}
+	fromFields, err := repository.Image.GetCustomFields(ctx, from.ID)
+	if err != nil {
+		return added, err
+	}
+	if len(fromFields) > 0 {
+		toFields, err := repository.Image.GetCustomFields(ctx, to.ID)
+		if err != nil {
+			return added, err
+		}
+		missing := map[string]interface{}{}
+		for key, value := range fromFields {
+			if _, ok := toFields[key]; !ok {
+				missing[key] = value
+			}
+		}
+		if len(missing) > 0 {
+			partial.CustomFields = models.CustomFieldsInput{Partial: missing}
+			changed = true
+		}
+	}
 	if changed {
 		if _, err := repository.Image.UpdatePartial(ctx, to.ID, partial); err != nil {
 			return added, err
@@ -550,6 +590,26 @@ func missingStrings(existing, source []string) []string {
 		if value != "" && !seen[value] {
 			seen[value] = true
 			ret = append(ret, value)
+		}
+	}
+	return ret
+}
+
+// verifiedBooruDuplicateGroups drops copies whose file bytes no longer match
+// their conversion output (edited on disk without a rescan), so they are
+// never offered for removal. Only files in groups are hashed.
+func verifiedBooruDuplicateGroups(groups []booruDuplicateGroup, hash func(string) (string, error)) []booruDuplicateGroup {
+	ret := groups[:0]
+	for _, group := range groups {
+		kept := group.Remove[:0]
+		for _, item := range group.Remove {
+			if current, err := hash(item.Path); err == nil && current == item.outputMD5 {
+				kept = append(kept, item)
+			}
+		}
+		if len(kept) > 0 {
+			group.Remove = kept
+			ret = append(ret, group)
 		}
 	}
 	return ret

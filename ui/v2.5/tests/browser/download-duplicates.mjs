@@ -104,7 +104,7 @@ try {
     const repost = dialog.getByRole("checkbox", { name: /showcase/ });
     assert.equal(await redownload.isChecked(), true);
     assert.equal(await repost.isChecked(), false);
-    await dialog.getByText("1 pair(s) are the same file").waitFor();
+    await dialog.getByText("1 pair is the same file").waitFor();
     if (shots) {
       // Let the modal finish fading in.
       await page.waitForTimeout(500);
@@ -114,7 +114,7 @@ try {
     }
     // Nothing is sent until the second confirmation.
     await dialog.getByRole("button", { name: "Remove 1 newer copy" }).click();
-    await dialog.getByText("Delete 1 newer copy and their files?").waitFor();
+    await dialog.getByText("Delete 1 newer copy and its file?").waitFor();
     assert.equal(posts.length, 0, "removed before confirming");
     await dialog.getByRole("button", { name: "Delete 1" }).click();
     await dialog.getByText("Removed 1 newer copy.", { exact: false }).waitFor();

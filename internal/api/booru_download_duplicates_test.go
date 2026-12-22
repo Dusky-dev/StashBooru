@@ -140,3 +140,15 @@ func TestMergeMissingStrings(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestBooruDuplicateGroupsSkipChangedFiles(t *testing.T) {
+	groups := []booruDuplicateGroup{
+		{Keep: booruDuplicateCopy{ImageID: 1}, Remove: []booruDuplicateCopy{{ImageID: 2, Path: "/a", outputMD5: "x"}}},
+		{Keep: booruDuplicateCopy{ImageID: 3}, Remove: []booruDuplicateCopy{{ImageID: 4, Path: "/b", outputMD5: "y"}, {ImageID: 5, Path: "/c", outputMD5: "z"}}},
+	}
+	disk := map[string]string{"/a": "edited", "/b": "y", "/c": "z"}
+	got := verifiedBooruDuplicateGroups(groups, func(path string) (string, error) { return disk[path], nil })
+	if len(got) != 1 || got[0].Keep.ImageID != 3 || len(got[0].Remove) != 2 {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -2383,7 +2383,32 @@
     "convert_on": "On",
     "convert_off": "Off — saves the original",
     "archive_toggle": "{format} archive · {count, plural, one {# media file} other {# media files}}",
-    "media_toggle": "{count, plural, one {# media file} other {# media files}}"
+    "media_toggle": "{count, plural, one {# media file} other {# media files}}",
+    "download_duplicates": {
+      "unavailable": "The duplicate check is unavailable.",
+      "keep": "Keep",
+      "remove": "Remove",
+      "converted_at": "Converted {date}",
+      "image_problem": "Image {id}: {problem}",
+      "removed": "Removed {count, plural, one {# newer copy} other {# newer copies}}. Their tags, galleries and links were added to the kept images.",
+      "review_button": "Review re-downloaded duplicates",
+      "title": "Re-downloaded duplicates",
+      "intro": "A change on Pawchive made some posts you had already downloaded look new, so they were saved and converted a second time. These pairs were converted from the same original file.",
+      "explain": "For each pair the older image is kept, because your ratings, galleries and edits are most likely on it. Tags, characters, artists, copyrights, galleries and links that only the newer copy has are added to it first, as are its rating, title, details, date and other fields where the kept image has none. The newer image and its file are then deleted the same way as deleting an image in Stash (to the Trash, if it is on).",
+      "other_posts": "{count, plural, one {# pair is} other {# pairs are}} the same file saved from different posts, which may be on purpose. They are listed but not selected.",
+      "truncated": "Only the first 5,000 pairs are shown. Run the check again after removing these.",
+      "none_left": "No duplicates are left.",
+      "other_post_label": "Saved from another post",
+      "remove_label": "Remove {name}",
+      "show_more": "Show more",
+      "confirm": "Delete {count, plural, one {# newer copy and its file} other {# newer copies and their files}}? The kept images are not changed except for what is added to them.",
+      "later": "Later",
+      "dismiss": "Don't show again",
+      "cancel": "Cancel",
+      "removing": "Removing…",
+      "delete": "Delete {count}",
+      "remove_button": "Remove {count, plural, one {# newer copy} other {# newer copies}}"
+    }
   },
   "identity_sources": {
     "connect_as": "Connect as {kind}",

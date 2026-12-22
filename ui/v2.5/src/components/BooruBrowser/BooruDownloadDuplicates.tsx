@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Form, Modal } from "react-bootstrap";
+import { useIntl } from "react-intl";
 import { Link } from "react-router-dom";
 import { readBooruResponse } from "./browser";
 
@@ -30,6 +31,53 @@ interface Result {
 }
 
 const endpoint = "booru-browser/download-duplicates";
+const messagePrefix = "booru_browser.download_duplicates.";
+const UNAVAILABLE = "The duplicate check is unavailable.";
+
+// English defaults; translations live in locales under the same ids.
+const defaults: Record<string, string> = {
+  unavailable: "The duplicate check is unavailable.",
+  keep: "Keep",
+  remove: "Remove",
+  converted_at: "Converted {date}",
+  image_problem: "Image {id}: {problem}",
+  removed:
+    "Removed {count, plural, one {# newer copy} other {# newer copies}}. Their tags, galleries and links were added to the kept images.",
+  review_button: "Review re-downloaded duplicates",
+  title: "Re-downloaded duplicates",
+  intro:
+    "A change on Pawchive made some posts you had already downloaded look new, so they were saved and converted a second time. These pairs were converted from the same original file.",
+  explain:
+    "For each pair the older image is kept, because your ratings, galleries and edits are most likely on it. Tags, characters, artists, copyrights, galleries and links that only the newer copy has are added to it first, as are its rating, title, details, date and other fields where the kept image has none. The newer image and its file are then deleted the same way as deleting an image in Stash (to the Trash, if it is on).",
+  other_posts:
+    "{count, plural, one {# pair is} other {# pairs are}} the same file saved from different posts, which may be on purpose. They are listed but not selected.",
+  truncated:
+    "Only the first 5,000 pairs are shown. Run the check again after removing these.",
+  none_left: "No duplicates are left.",
+  other_post_label: "Saved from another post",
+  remove_label: "Remove {name}",
+  show_more: "Show more",
+  confirm:
+    "Delete {count, plural, one {# newer copy and its file} other {# newer copies and their files}}? The kept images are not changed except for what is added to them.",
+  later: "Later",
+  dismiss: "Don't show again",
+  cancel: "Cancel",
+  removing: "Removing…",
+  delete: "Delete {count}",
+  remove_button:
+    "Remove {count, plural, one {# newer copy} other {# newer copies}}",
+};
+
+type Values = Record<string, string | number>;
+
+function useText() {
+  const intl = useIntl();
+  return (id: string, values?: Values) =>
+    intl.formatMessage(
+      { id: messagePrefix + id, defaultMessage: defaults[id] },
+      values
+    );
+}
 const laterKey = "booru-download-duplicates-v1-later";
 const batchSize = 50;
 
@@ -54,7 +102,7 @@ async function readReport(): Promise<Report> {
     readBooruResponse<Report>
   );
   if (!data || !Array.isArray(data.groups)) {
-    throw new Error("The duplicate check is unavailable.");
+    throw new Error(UNAVAILABLE);
   }
   return data;
 }
@@ -78,6 +126,7 @@ function fileName(path: string): string {
 }
 
 function CopyLine({ item, kept }: { item: Copy; kept: boolean }) {
+  const t = useText();
   return (
     <div className="d-flex align-items-center gap-2">
       <img
@@ -87,12 +136,14 @@ function CopyLine({ item, kept }: { item: Copy; kept: boolean }) {
         style={{ width: 48, height: 48, objectFit: "cover" }}
       />
       <div className="small text-break">
-        <strong>{kept ? "Keep" : "Remove"}</strong>{" "}
+        <strong>{kept ? t("keep") : t("remove")}</strong>{" "}
         <Link to={`/images/${item.imageID}`} target="_blank">
           {fileName(item.path)}
         </Link>
         <div className="text-muted">
-          Converted {new Date(item.convertedAt).toLocaleString()}
+          {t("converted_at", {
+            date: new Date(item.convertedAt).toLocaleString(),
+          })}
         </div>
       </div>
     </div>
@@ -107,6 +158,7 @@ export function BooruDownloadDuplicates({
 }: {
   showSettings: boolean;
 }) {
+  const t = useText();
   const [report, setReport] = useState<Report>();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -187,11 +239,18 @@ export function BooruDownloadDuplicates({
         );
         for (const result of response.results) {
           if (result.error) {
-            problems.push(`Image ${result.imageID}: ${result.error}`);
+            problems.push(
+              t("image_problem", { id: result.imageID, problem: result.error })
+            );
           } else {
             removed++;
             if (result.warning) {
-              problems.push(`Image ${result.imageID}: ${result.warning}`);
+              problems.push(
+                t("image_problem", {
+                  id: result.imageID,
+                  problem: result.warning,
+                })
+              );
             }
           }
         }
@@ -208,11 +267,7 @@ export function BooruDownloadDuplicates({
     }
     setConfirming(false);
     setBusy(false);
-    setNotice(
-      removed > 0
-        ? `Removed ${removed} newer cop${removed === 1 ? "y" : "ies"}. Their tags, galleries and links were added to the kept images.`
-        : ""
-    );
+    setNotice(removed > 0 ? t("removed", { count: removed }) : "");
     if (problems.length > 0) setError(problems.slice(0, 10).join("\n"));
   };
 
@@ -234,32 +289,19 @@ export function BooruDownloadDuplicates({
           size="sm"
           onClick={() => void review()}
         >
-          Review re-downloaded duplicates
+          {t("review_button")}
         </Button>
       )}
       <Modal show={open} onHide={closeForSession} size="lg" centered>
         <Modal.Header closeButton={!busy}>
-          <Modal.Title>Re-downloaded duplicates</Modal.Title>
+          <Modal.Title>{t("title")}</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          <p>
-            A change on Pawchive made some posts you had already downloaded look
-            new, so they were saved and converted a second time. These pairs
-            were converted from the same original file.
-          </p>
-          <p className="small">
-            For each pair the older image is kept, because your ratings,
-            galleries and edits are most likely on it. Tags, characters,
-            artists, copyrights, galleries and links that only the newer copy
-            has are added to it first, as are its rating, title, details and
-            date where the kept image has none. The newer image and its file are
-            then deleted the same way as deleting an image in Stash (to the
-            Trash, if it is on).
-          </p>
+          <p>{t("intro")}</p>
+          <p className="small">{t("explain")}</p>
           {otherPosts > 0 && (
             <Alert variant="info">
-              {otherPosts} pair(s) are the same file saved from different posts,
-              which may be on purpose. They are listed but not selected.
+              {t("other_posts", { count: otherPosts })}
             </Alert>
           )}
           {error && (
@@ -269,12 +311,9 @@ export function BooruDownloadDuplicates({
           )}
           {notice && <Alert variant="success">{notice}</Alert>}
           {report?.truncated && (
-            <Alert variant="warning">
-              Only the first 5,000 pairs are shown. Run the check again after
-              removing these.
-            </Alert>
+            <Alert variant="warning">{t("truncated")}</Alert>
           )}
-          {groups.length === 0 && <p>No duplicates are left.</p>}
+          {groups.length === 0 && <p>{t("none_left")}</p>}
           <div style={{ maxHeight: 360, overflowY: "auto" }}>
             {groups.slice(0, visibleCount).map((group) => (
               <div
@@ -283,7 +322,7 @@ export function BooruDownloadDuplicates({
               >
                 {!group.suggested && (
                   <div className="small text-muted">
-                    Saved from another post
+                    {t("other_post_label")}
                   </div>
                 )}
                 <CopyLine item={group.keep} kept />
@@ -298,7 +337,9 @@ export function BooruDownloadDuplicates({
                       disabled={busy}
                       checked={selected.includes(item.imageID)}
                       onChange={() => toggle(item.imageID)}
-                      aria-label={`Remove ${fileName(item.path)}`}
+                      aria-label={t("remove_label", {
+                        name: fileName(item.path),
+                      })}
                     />
                     <CopyLine item={item} kept={false} />
                   </div>
@@ -314,14 +355,12 @@ export function BooruDownloadDuplicates({
               disabled={busy}
               onClick={() => setVisibleCount((count) => count + 100)}
             >
-              Show more
+              {t("show_more")}
             </Button>
           )}
           {confirming && (
             <Alert variant="danger" className="mt-3 mb-0">
-              Delete {selected.length} newer cop
-              {selected.length === 1 ? "y" : "ies"} and their files? The kept
-              images are not changed except for what is added to them.
+              {t("confirm", { count: selected.length })}
             </Alert>
           )}
         </Modal.Body>
@@ -331,14 +370,14 @@ export function BooruDownloadDuplicates({
             disabled={busy}
             onClick={closeForSession}
           >
-            Later
+            {t("later")}
           </Button>
           <Button
             variant="outline-secondary"
             disabled={busy}
             onClick={() => void dismiss()}
           >
-            Don't show again
+            {t("dismiss")}
           </Button>
           {confirming ? (
             <>
@@ -347,14 +386,14 @@ export function BooruDownloadDuplicates({
                 disabled={busy}
                 onClick={() => setConfirming(false)}
               >
-                Cancel
+                {t("cancel")}
               </Button>
               <Button
                 variant="danger"
                 disabled={busy || selected.length === 0}
                 onClick={() => void remove()}
               >
-                {busy ? "Removing…" : `Delete ${selected.length}`}
+                {busy ? t("removing") : t("delete", { count: selected.length })}
               </Button>
             </>
           ) : (
@@ -363,8 +402,7 @@ export function BooruDownloadDuplicates({
               disabled={busy || selected.length === 0}
               onClick={() => setConfirming(true)}
             >
-              Remove {selected.length} newer cop
-              {selected.length === 1 ? "y" : "ies"}
+              {t("remove_button", { count: selected.length })}
             </Button>
           )}
         </Modal.Footer>
