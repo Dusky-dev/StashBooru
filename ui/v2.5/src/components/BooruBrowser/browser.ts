@@ -73,6 +73,8 @@ export interface BooruResult {
   categoryStatus?: "loading" | "ready" | "failed";
   blacklistedCount?: number;
   searchNotice?: string;
+  /** Set when an empty search was retried in the site's tag format. */
+  rewrittenQuery?: string;
   posts: BooruPost[];
   page: number;
   limit: number;
@@ -318,6 +320,55 @@ export function saveBrowserMemory(value: BrowserMemory) {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
     /* Browsing still works when storage is unavailable. */
+  }
+}
+
+export interface QueryRewrite {
+  from: string;
+  to: string;
+}
+
+const rewriteKey = "booru-query-rewrites";
+const maxRewrites = 50;
+
+function readQueryRewrites(): Record<string, string> {
+  try {
+    const raw = sessionStorage.getItem(rewriteKey);
+    if (!raw || raw.length > 131072) return {};
+    const value = JSON.parse(raw) as unknown;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(
+      Object.entries(value).filter(
+        ([k, v]) =>
+          typeof v === "string" && v.length <= 1024 && k.length <= 1200
+      )
+    ) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+/** The query an empty search on this source was retried with, if any. */
+export function readQueryRewrite(
+  instance: string,
+  query: string
+): QueryRewrite | undefined {
+  const to = readQueryRewrites()[`${instance}\n${query}`];
+  return to ? { from: query, to } : undefined;
+}
+
+export function saveQueryRewrite(instance: string, rewrite: QueryRewrite) {
+  const all = readQueryRewrites();
+  const id = `${instance}\n${rewrite.from}`;
+  delete all[id];
+  all[id] = rewrite.to;
+  const keys = Object.keys(all);
+  for (const old of keys.slice(0, Math.max(0, keys.length - maxRewrites)))
+    delete all[old];
+  try {
+    sessionStorage.setItem(rewriteKey, JSON.stringify(all));
+  } catch {
+    /* Later pages fall back to the typed query. */
   }
 }
 

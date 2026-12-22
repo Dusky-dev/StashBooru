@@ -3,11 +3,13 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/stashapp/stash/internal/manager"
@@ -107,18 +109,25 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 			writeBooruError(w, 400, "invalid-query", "Invalid sort or rating filter.")
 			return
 		}
+		// providerPosts counts posts the provider returned before any
+		// local filter, so an empty page caused by filters is not retried.
+		providerPosts := 0
+		searchQuery := query.Get("q")
 		fetch := func(ctx context.Context, providerPage, providerLimit int) (booru.Result, error) {
+			var result booru.Result
+			var err error
 			if filtered, ok := rs.client.(interface {
 				SearchFiltered(context.Context, booru.Source, string, int, int, booru.SearchOptions) (booru.Result, error)
 			}); ok {
-				return filtered.SearchFiltered(ctx, source, query.Get("q"), providerPage, providerLimit, options)
-			}
-			if options.Sort != "" || options.Rating != "" {
+				result, err = filtered.SearchFiltered(ctx, source, searchQuery, providerPage, providerLimit, options)
+			} else if options.Sort != "" || options.Rating != "" {
 				return booru.Result{}, &booru.Error{Code: "unsupported-filter", Message: "Filters unavailable for this source."}
+			} else {
+				result, err = rs.client.Search(ctx, source, searchQuery, providerPage, providerLimit)
 			}
-			return rs.client.Search(ctx, source, query.Get("q"), providerPage, providerLimit)
+			providerPosts += len(result.Posts)
+			return result, err
 		}
-		var result booru.Result
 		if fill {
 			filters.hideBlocked = len(blacklistMode) == 0
 			if filters.hideIgnored {
@@ -132,11 +141,49 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			if err == nil {
-				result, err = fillBooruPage(r.Context(), source, page, limit, filters, fetch)
+		}
+		run := func() (booru.Result, error) {
+			if fill {
+				return fillBooruPage(r.Context(), source, page, limit, filters, fetch)
 			}
-		} else {
-			result, err = fetch(r.Context(), page, limit)
+			return fetch(r.Context(), page, limit)
+		}
+		var result booru.Result
+		if err == nil {
+			result, err = run()
+		}
+		// Words typed with spaces or commas ("kaguya shinomiya, black_shirt")
+		// find nothing on tag sites. Retry the first page in the site's tag
+		// format, then with name words reversed; the UI keeps using the
+		// query that worked for later pages.
+		if err == nil && page == 1 && providerPosts == 0 && query.Get("rewrite") != "0" && source.SupportsQueryRewrite() {
+			original := searchQuery
+			var known func(string) bool
+			if index := rs.readyAutoTagCatalog(source); index != nil {
+				known = func(name string) bool { return index.Category(name) != "" }
+			}
+			for _, candidate := range booru.QueryRewrites(original, known) {
+				if r.Context().Err() != nil {
+					break
+				}
+				searchQuery = candidate
+				retried, retryErr := run()
+				if retryErr != nil {
+					// Keep the original empty result; a rate limit or
+					// outage on a guess should not replace it with an error.
+					break
+				}
+				if providerPosts > 0 {
+					result = retried
+					result.RewrittenQuery = candidate
+					notice := fmt.Sprintf("No posts matched “%s”. Showing results for “%s” instead.", strings.Join(strings.Fields(original), " "), candidate)
+					if result.SearchNotice != "" {
+						notice += " " + result.SearchNotice
+					}
+					result.SearchNotice = notice
+					break
+				}
+			}
 		}
 		if err != nil {
 			failure := &booru.Error{Code: "unavailable", Message: "Provider search failed."}

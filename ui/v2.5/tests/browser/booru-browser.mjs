@@ -986,6 +986,12 @@ try {
         return;
       }
       const value = result(source, query, number);
+      if (query === "kaguya shinomiya" && number === 1) {
+        // The server found nothing and retried in tag format.
+        value.rewrittenQuery = "shinomiya_kaguya";
+        value.searchNotice =
+          "No posts matched “kaguya shinomiya”. Showing results for “shinomiya_kaguya” instead.";
+      }
       if (
         query === "blacklist-toggle" &&
         url.searchParams.get("blacklist") !== "show"
@@ -1856,6 +1862,42 @@ try {
     await page.goto(`${baseURL}/booru?source=danbooru&q=cat&p.danbooru=-1`);
     await page.getByRole("alert").filter({ hasText: "Invalid page" }).waitFor();
     assert.equal(requests.length, beforeInvalid, "invalid URL searched");
+    // An empty spaced search retried in tag format keeps the working query
+    // for later pages and offers it for the search box.
+    await page.goto(`${baseURL}/booru?source=danbooru&q=kaguya+shinomiya`);
+    const rewriteNotice = dan.locator(".booru-query-rewrite");
+    await rewriteNotice
+      .filter({ hasText: "Showing results for “shinomiya_kaguya”" })
+      .waitFor();
+    assert.equal(
+      await dan.getByText("No posts matched “kaguya shinomiya”.").count(),
+      1,
+      "rewrite notice must show once"
+    );
+    const beforeRewritePage = requests.length;
+    await dan
+      .locator(".booru-pagination")
+      .last()
+      .getByTitle("Next page")
+      .click();
+    await dan
+      .getByRole("button", { name: "Inspect Danbooru post 201", exact: true })
+      .waitFor();
+    assert.deepEqual(
+      requests
+        .slice(beforeRewritePage)
+        .filter((item) => item.source === "danbooru")
+        .map((item) => [item.query, item.page]),
+      [["shinomiya_kaguya", 2]],
+      "later pages must use the rewritten query"
+    );
+    await rewriteNotice.waitFor();
+    await rewriteNotice
+      .getByRole("button", { name: "Use this search" })
+      .click();
+    await page.waitForFunction(
+      () => document.querySelector("#booru-query")?.value === "shinomiya_kaguya"
+    );
     // Refresh restores the submitted provider page and separate unfinished form.
     await page.goto(
       `${baseURL}/booru?source=danbooru&q=landscape&p.danbooru=2`
