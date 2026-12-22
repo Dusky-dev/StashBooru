@@ -60,6 +60,9 @@ type Post struct {
 	Favorite          bool   `json:"favorite,omitempty"`
 	MediaNotice       string `json:"mediaNotice,omitempty"`
 	LinkedFolderCount int    `json:"linkedFolderCount,omitempty"`
+	// PreviousIDs are IDs this asset had before its source changed how it
+	// names files; download receipts saved under them still count.
+	PreviousIDs []string `json:"-"`
 }
 
 type Result struct {

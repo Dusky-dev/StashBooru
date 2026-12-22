@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form } from "react-bootstrap";
+import { FormattedMessage } from "react-intl";
 import {
   type BooruPost,
   type BooruSource,
@@ -24,6 +25,17 @@ interface SiteName {
 /** Archive sites name artists by account (`creator:service:id`). */
 const creatorSites = (kind: IdentityKind, source?: BooruSource) =>
   kind === "artist" && ["pawchive", "kemono"].includes(source?.engine ?? "");
+
+/**
+ * A creator tag typed as is (creator:patreon:194961034), so it can be linked
+ * even when the archive cannot be reached to confirm it.
+ */
+const creatorTag = (value: string) => {
+  const match = /^creator:([a-z][a-z0-9_-]*):([^:/\\\s?#]+)$/i.exec(
+    value.trim()
+  );
+  return match ? `creator:${match[1].toLowerCase()}:${match[2]}` : undefined;
+};
 
 const longEnough = (value: string) =>
   new TextEncoder().encode(value.trim()).length >= 2;
@@ -86,11 +98,14 @@ export function IdentityFindOnSite({
               }>
             )
             .then((data) =>
-              data.creators.map((creator) => ({
-                target: `creator:${creator.service}:${creator.id}`,
-                label: creator.name,
-                detail: creator.service,
-              }))
+              data.creators.map((creator) => {
+                const target = `creator:${creator.service}:${creator.id}`;
+                return {
+                  target,
+                  label: creator.name || target,
+                  detail: `${creator.service} · ${creator.id}`,
+                };
+              })
             )
         : fetch(
             `booru-browser/autocomplete?${new URLSearchParams({
@@ -219,6 +234,7 @@ export function IdentityFindOnSite({
     ? links.filter((row) => row.instance === source.instance)
     : [];
   const typed = query.trim().replace(/\s+/g, "_");
+  const tagged = creatorTag(query);
   const chosenName = chosen ? identityName(chosen.label, kind) : "";
   return (
     <fieldset className="identity-find mt-3" disabled={busy}>
@@ -258,6 +274,18 @@ export function IdentityFindOnSite({
           />
           <Form.Text className="text-muted">
             Any name works, even one completely different from “{entity.name}”.
+            {creatorSites(kind, source) && (
+              <>
+                {" "}
+                <FormattedMessage
+                  id="identity_sources.find_creator_hint"
+                  values={{
+                    example: <code>creator:patreon:194961034</code>,
+                    site: source.name,
+                  }}
+                />
+              </>
+            )}{" "}
             Pick a match below to see a few of its posts.
           </Form.Text>
         </Form.Group>
@@ -301,9 +329,26 @@ export function IdentityFindOnSite({
               </Button>
             </div>
           )}
-          {names?.length === 0 && creatorSites(kind, source) && (
-            <p className="text-muted">No creator on {source.name} matches.</p>
-          )}
+          {names?.length === 0 &&
+            creatorSites(kind, source) &&
+            (tagged && error ? (
+              <div role="listitem">
+                <Button
+                  variant="link"
+                  size="sm"
+                  onClick={() =>
+                    setChosen({ target: tagged, label: tagged, detail: "" })
+                  }
+                >
+                  <FormattedMessage
+                    id="identity_sources.find_creator_exact"
+                    values={{ tag: tagged }}
+                  />
+                </Button>
+              </div>
+            ) : (
+              <p className="text-muted">No creator on {source.name} matches.</p>
+            ))}
         </div>
       )}
       {source && chosen && (
