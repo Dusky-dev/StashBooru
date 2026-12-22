@@ -94,11 +94,18 @@ import { BooruDownload } from "./BooruDownload";
 import { BooruFilenameMigration } from "./BooruFilenameMigration";
 import { BooruArchive } from "./BooruArchive";
 import {
+  type BrowserMemory,
   readBrowserMemory,
   readQueryRewrite,
   saveBrowserMemory,
   saveQueryRewrite,
 } from "./browser";
+import { type SearchTab, withSearchTab } from "./searchTabs";
+import {
+  SearchTabStrip,
+  type SearchTabPatch,
+  useSearchTabs,
+} from "./SearchTabStrip";
 import { SourceSettings } from "./SourceSettings";
 import { SourceSelector } from "./SourceSelector";
 import { CreatorDirectory, compactCount } from "./CreatorDirectory";
@@ -194,7 +201,7 @@ function PostInspection({
   onNext?: () => void;
   onIgnore: () => void;
   reviewBusy: boolean;
-  onTag: (name: string, mode: "add" | "replace") => void;
+  onTag: (name: string, mode: "add" | "replace" | "tab") => void;
   onBlacklistTag: (name: string) => void;
   blacklistBusy: boolean;
   blacklistError: string;
@@ -1119,6 +1126,17 @@ function PostInspection({
                       </Dropdown.Item>
                       <Dropdown.Item
                         role="menuitem"
+                        onClick={() => {
+                          onTag(tag.name, "tab");
+                        }}
+                      >
+                        <FormattedMessage
+                          id="booru_browser.search_tabs.open_tag"
+                          defaultMessage="Open in new search tab"
+                        />
+                      </Dropdown.Item>
+                      <Dropdown.Item
+                        role="menuitem"
                         disabled={blacklistBusy}
                         onClick={() => onBlacklistTag(tag.name)}
                       >
@@ -1454,7 +1472,7 @@ function SourceResults({
   favorites: boolean;
   displayMode: "grid" | "wall";
   zoom: number;
-  onTag: (name: string, mode?: "add" | "replace") => void;
+  onTag: (name: string, mode?: "add" | "replace" | "tab") => void;
   page: number;
   inspect?: string;
   onPage: (page: number) => void;
@@ -2087,11 +2105,66 @@ function SourceResults({
 }
 
 export default function BooruBrowser() {
+  const tabs = useSearchTabs();
+  const { tab } = tabs;
+  // Wait until the URL names a known tab (deep links get one first).
+  if (!tab) return null;
+  return (
+    <BooruSearchPage
+      key={tab.id}
+      tab={tab}
+      onTabChange={(patch) => tabs.patchTab(tab.id, patch)}
+      onOpenTab={tabs.openTab}
+      renderTabs={(sources) => (
+        <SearchTabStrip
+          tabs={tabs.store.tabs}
+          active={tab.id}
+          sources={sources}
+          onSwitch={tabs.switchTab}
+          onNew={() =>
+            tabs.newTab(
+              new URLSearchParams(tab.search).get("source") ?? undefined
+            )
+          }
+          onClose={tabs.closeTab}
+        />
+      )}
+    />
+  );
+}
+
+// One search tab's page. It is remounted when the tab changes, so the
+// remembered draft, tag sidebar and scroll restore below apply per tab.
+function BooruSearchPage({
+  tab,
+  onTabChange,
+  onOpenTab,
+  renderTabs,
+}: {
+  tab: SearchTab;
+  onTabChange: (patch: SearchTabPatch) => void;
+  onOpenTab: (search: string) => void;
+  renderTabs: (sources: BooruSource[]) => ReactNode;
+}) {
   const intl = useIntl();
   const location = useLocation();
   const history = useHistory();
   const followingEnabled = useFollowingEnabled();
-  const remembered = useMemo(() => readBrowserMemory(), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Read once per mount; the page is keyed by tab.
+  const remembered = useMemo((): BrowserMemory => {
+    const memory = readBrowserMemory();
+    return {
+      ...memory,
+      sources: memory?.sources ?? [],
+      settings: memory?.settings ?? false,
+      search: tab.search,
+      query: tab.query,
+      tagSource: tab.tagSource,
+      scroll: tab.scroll,
+    };
+  }, []);
+  const onTabChangeRef = useRef(onTabChange);
+  onTabChangeRef.current = onTabChange;
   const effectiveSearch = location.search || remembered?.search || "";
   const restoreDraft = !!remembered && effectiveSearch === remembered.search;
   const active = useMemo(
@@ -2227,6 +2300,7 @@ export default function BooruBrowser() {
       searchOnTagClick,
     };
     saveBrowserMemory(memory.current);
+    onTabChangeRef.current({ query, tagSource });
   }, [
     effectiveSearch,
     query,
@@ -2241,16 +2315,67 @@ export default function BooruBrowser() {
     sourceOrder,
     searchOnTagClick,
   ]);
+  const restoreScroll = useRef(restoreDraft);
   useEffect(() => {
+    let timer: number | undefined;
+    const flush = () => {
+      window.clearTimeout(timer);
+      timer = undefined;
+      onTabChangeRef.current({ scroll: memory.current.scroll });
+    };
     const rememberScroll = () => {
       if (document.body.classList.contains("modal-open")) return;
+      // Ignore scrolls caused by the new tab's layout until its saved offset
+      // has been restored.
+      if (restoreScroll.current) return;
       memory.current.scroll = window.scrollY;
       saveBrowserMemory(memory.current);
+      if (timer === undefined) timer = window.setTimeout(flush, 300);
     };
+    // A scroll the user makes while results load wins over the saved one.
+    const userScroll = (event: Event) => {
+      // Scrollbar drags and track clicks land on the root element.
+      if (
+        event.type === "pointerdown" &&
+        event.target !== document.documentElement
+      )
+        return;
+      if (
+        event instanceof KeyboardEvent &&
+        (event.target instanceof HTMLInputElement ||
+          event.target instanceof HTMLTextAreaElement ||
+          event.target instanceof HTMLSelectElement ||
+          ![
+            "ArrowUp",
+            "ArrowDown",
+            "PageUp",
+            "PageDown",
+            "Home",
+            "End",
+            " ",
+          ].includes(event.key))
+      )
+        return;
+      restoreScroll.current = false;
+    };
+    const userEvents = [
+      "wheel",
+      "touchmove",
+      "keydown",
+      "pointerdown",
+    ] as const;
     window.addEventListener("scroll", rememberScroll, { passive: true });
-    return () => window.removeEventListener("scroll", rememberScroll);
+    window.addEventListener("pagehide", flush);
+    for (const name of userEvents)
+      window.addEventListener(name, userScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", rememberScroll);
+      window.removeEventListener("pagehide", flush);
+      for (const name of userEvents)
+        window.removeEventListener(name, userScroll);
+      if (timer !== undefined) flush();
+    };
   }, []);
-  const restoreScroll = useRef(restoreDraft);
   useEffect(() => {
     // An explicit q= is a submitted search even when its query is blank.
     // Require the matching source results to finish loading before scrolling;
@@ -2279,14 +2404,17 @@ export default function BooruBrowser() {
     });
     if (
       restoreScroll.current &&
-      (!hasSearch || !!active.error || (sources && resultsReady))
+      (!hasSearch ||
+        !!active.error ||
+        !!sourceError ||
+        (sources && resultsReady))
     ) {
       restoreScroll.current = false;
       window.requestAnimationFrame(() =>
         window.scrollTo(0, remembered?.scroll ?? 0)
       );
     }
-  }, [tagPages, active, remembered, hasSearch, sources]);
+  }, [tagPages, active, remembered, hasSearch, sources, sourceError]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Reload intentionally repeats the source-list request after a configuration failure or settings save.
   useEffect(() => {
     const request = new AbortController();
@@ -2347,7 +2475,28 @@ export default function BooruBrowser() {
         "xweb",
       ].includes(sources?.find((source) => source.id === id)?.engine ?? "")
     );
-  function searchTag(name: string, mode: "add" | "replace" = "replace") {
+  function searchTag(
+    name: string,
+    mode: "add" | "replace" | "tab" = "replace"
+  ) {
+    if (mode === "tab") {
+      if (new TextEncoder().encode(name).length > 1024) {
+        setBookmarkError("Search would exceed 1024 bytes.");
+        return;
+      }
+      onOpenTab(
+        browserSearchURL({
+          ...active,
+          tab: undefined,
+          sources: selected,
+          query: name,
+          pages: {},
+          inspect: undefined,
+          favorites: undefined,
+        })
+      );
+      return;
+    }
     const value =
       mode === "replace"
         ? name
@@ -2451,6 +2600,7 @@ export default function BooruBrowser() {
           />
         </section>
       )}
+      {sources && !showSettings && renderTabs(sources)}
       {sources && (
         <Form
           className="booru-search-card"
@@ -2725,13 +2875,16 @@ export default function BooruBrowser() {
               busy={bookmarkBusy}
               search={browserSearchURL({
                 ...active,
+                tab: undefined,
                 query: active.favorites ? "" : query.trim(),
                 sources: selected,
                 pages: {},
                 inspect: undefined,
               })}
               onSave={(action) => void saveBookmark(action)}
-              onSelect={(search) => history.push({ search })}
+              onSelect={(search) =>
+                history.push({ search: withSearchTab(search, active.tab) })
+              }
             />
             <BooruIconMenu
               label="Sort by"
@@ -3157,7 +3310,7 @@ function PageTags({
     | "showBlacklisted"
     | "minFavorites"
   >;
-  onTag: (name: string, mode?: "add" | "replace") => void;
+  onTag: (name: string, mode?: "add" | "replace" | "tab") => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const source = sources.find((item) => item.id === selected) ?? sources[0];
@@ -3240,7 +3393,11 @@ function PageTags({
         )}
         <p className="small text-muted">
           Counts cover this loaded page only. Tag-click search behavior can be
-          changed in Settings.
+          changed in Settings.{" "}
+          <FormattedMessage
+            id="booru_browser.search_tabs.tag_hint"
+            defaultMessage="Ctrl-click or middle-click a tag to open it in a new search tab."
+          />
         </p>
         {posts.length === 0 && (
           <p className="small text-muted">No loaded tags from this source.</p>
@@ -3264,7 +3421,20 @@ function PageTags({
                         variant="link"
                         size="sm"
                         title={`Use tag ${tag.name}`}
-                        onClick={() => onTag(tag.name)}
+                        onClick={(event) =>
+                          onTag(
+                            tag.name,
+                            event.ctrlKey || event.metaKey ? "tab" : undefined
+                          )
+                        }
+                        onMouseDown={(event) => {
+                          if (event.button === 1) event.preventDefault();
+                        }}
+                        onAuxClick={(event) => {
+                          if (event.button !== 1) return;
+                          event.preventDefault();
+                          onTag(tag.name, "tab");
+                        }}
                       >
                         {tag.name.replace(/_/g, " ")}
                       </Button>
