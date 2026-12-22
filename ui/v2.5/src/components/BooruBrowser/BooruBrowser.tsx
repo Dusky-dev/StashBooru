@@ -75,7 +75,10 @@ import {
   type BrowserSearch,
   MAX_BOORU_PAGE,
   postMediaKind,
+  effectiveMinFavorites,
   isAIGeneratedPost,
+  isArchiveEngine,
+  MIN_FAVORITES_CHOICES,
   browserResultSignature,
   browserSearchURL,
   readBooruResponse,
@@ -93,6 +96,7 @@ import { BooruArchive } from "./BooruArchive";
 import { readBrowserMemory, saveBrowserMemory } from "./browser";
 import { SourceSettings } from "./SourceSettings";
 import { SourceSelector } from "./SourceSelector";
+import { CreatorDirectory, compactCount } from "./CreatorDirectory";
 import { CreatorSearch } from "./CreatorSearch";
 import { appendSearchTag } from "./completion";
 import TextUtils from "src/utils/text";
@@ -1316,12 +1320,21 @@ function PostMeta({ post }: { post: BooruPost }) {
   const intl = useIntl();
   const date = postDateLabel(post, intl.locale);
   const title = post.title?.trim();
-  if (!title && !date) return null;
+  const favorites = post.creatorFavorites;
+  if (!title && !date && favorites === undefined) return null;
   return (
     <span className="booru-post-meta">
       {title && (
         <span className="booru-post-title" title={title}>
           {title}
+        </span>
+      )}
+      {favorites !== undefined && (
+        <span
+          className="booru-post-creator-favorites"
+          title={`The artist has ${favorites.toLocaleString()} favorites`}
+        >
+          ♥ {compactCount(favorites)}
         </span>
       )}
       {date && (
@@ -1422,6 +1435,7 @@ function SourceResults({
     | "favorites"
     | "hideAI"
     | "showBlacklisted"
+    | "minFavorites"
   >;
   thumbnails: boolean;
   hidePawchiveWithoutPreview: boolean;
@@ -1448,6 +1462,13 @@ function SourceResults({
     urls: Set<string>;
   }>();
   const isPawchive = source.engine === "pawchive";
+  // The artist-favorites slop filter applies to Pawchive/Kemono searches,
+  // never to account favorites or a chosen creator's own posts (the server
+  // skips creator: searches too).
+  const archiveMinFavorites = effectiveMinFavorites(source.engine, {
+    minFavorites: filters.minFavorites,
+    favorites,
+  });
   const hideMissingPreview = isPawchive && hidePawchiveWithoutPreview;
   const pawchiveThumbnail = useCallback(
     (post: BooruPost) =>
@@ -1518,7 +1539,8 @@ function SourceResults({
     filters.pageSize,
     favorites,
     filters.hideAI,
-    filters.showBlacklisted
+    filters.showBlacklisted,
+    archiveMinFavorites
   );
   const [review, setReview] = useState<ReviewState[]>([]);
   const [retry, setRetry] = useState(0);
@@ -1600,6 +1622,7 @@ function SourceResults({
       fill: "1",
       ...(filters.media ? { media: filters.media } : {}),
       ...(filters.hideAI ? { ai: "hide" } : {}),
+      ...(archiveMinFavorites ? { minfav: String(archiveMinFavorites) } : {}),
       ...(!showIgnored ? { ignored: "hide" } : {}),
       ...(filters.sort ? { sort: filters.sort } : {}),
       ...(filters.rating ? { rating: filters.rating } : {}),
@@ -1635,6 +1658,7 @@ function SourceResults({
     filters.pageSize,
     filters.media,
     filters.hideAI,
+    archiveMinFavorites,
     showIgnored,
     filters.showBlacklisted,
     suspended,
@@ -1794,7 +1818,18 @@ function SourceResults({
             <p className="small text-muted">
               Showing {matchingPosts.length} posts after the selected filters.
               Hidden posts are replaced from subsequent provider pages when
-              available; AI-generated detection uses explicit tags only.
+              available; AI-generated detection uses explicit tags
+              {["pawchive", "kemono"].includes(source.engine)
+                ? " and AI labels in the post title or text"
+                : " only"}
+              .
+            </p>
+          )}
+          {!!archiveMinFavorites && !query.trim().startsWith("creator:") && (
+            <p className="small text-muted" role="status">
+              Hiding posts by artists with fewer than{" "}
+              {archiveMinFavorites.toLocaleString()} favorites on {source.name}.
+              Artists not in the artist list are kept.
             </p>
           )}
           <BooruReview
@@ -2171,7 +2206,11 @@ export default function BooruBrowser() {
             active.pageSize,
             active.favorites,
             active.hideAI,
-            active.showBlacklisted
+            active.showBlacklisted,
+            effectiveMinFavorites(
+              sources?.find((source) => source.id === id)?.engine,
+              active
+            )
           )
       );
     });
@@ -2210,6 +2249,28 @@ export default function BooruBrowser() {
     return () => request.abort();
   }, [loadAttempt]);
   const selectedSource = sources?.find((source) => source.id === selected[0]);
+  const showArtists =
+    active.view === "artists" &&
+    !!selectedSource &&
+    isArchiveEngine(selectedSource.engine);
+  const chooseCreator = (value: string) => {
+    if (!selectedSource) return;
+    setQuery(value);
+    history.push({
+      pathname: "/booru",
+      search: browserSearchURL({
+        ...active,
+        sources: [selectedSource.id],
+        query: value,
+        pages: {},
+        inspect: undefined,
+        favorites: undefined,
+        rating: undefined,
+        sort: undefined,
+        view: undefined,
+      }),
+    });
+  };
   const unsupportedRating =
     !!active.favorites ||
     selected.some((id) =>
@@ -2762,29 +2823,75 @@ export default function BooruBrowser() {
               {message("loading_sources", "Loading sources…")}
             </p>
           )}
-          {selectedSource &&
-            ["pawchive", "kemono"].includes(selectedSource.engine) && (
+          {selectedSource && isArchiveEngine(selectedSource.engine) && (
+            <>
               <CreatorSearch
                 key={selectedSource.instance}
                 source={selectedSource}
-                onChoose={(value) => {
-                  setQuery(value);
-                  history.push({
-                    pathname: "/booru",
-                    search: browserSearchURL({
-                      ...active,
-                      sources: [selectedSource.id],
-                      query: value,
-                      pages: {},
-                      inspect: undefined,
-                      favorites: undefined,
-                      rating: undefined,
-                      sort: undefined,
-                    }),
-                  });
-                }}
+                onChoose={chooseCreator}
               />
-            )}
+              <div className="booru-archive-tools">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-pressed={active.view === "artists"}
+                  onClick={() =>
+                    history.push({
+                      pathname: "/booru",
+                      search: browserSearchURL({
+                        ...active,
+                        sources: [selectedSource.id],
+                        view: active.view === "artists" ? undefined : "artists",
+                        inspect: undefined,
+                      }),
+                    })
+                  }
+                >
+                  Browse all {selectedSource.name} artists
+                </Button>
+                <Form.Group controlId="booru-min-favorites">
+                  <Form.Label>Slop filter</Form.Label>
+                  <Form.Control
+                    as="select"
+                    className="input-control"
+                    value={String(active.minFavorites ?? "")}
+                    onChange={(event) => {
+                      const value = Number(event.currentTarget.value);
+                      history.push({
+                        search: browserSearchURL({
+                          ...active,
+                          minFavorites: value > 0 ? value : undefined,
+                          pages: {},
+                          inspect: undefined,
+                        }),
+                      });
+                    }}
+                  >
+                    <option value="">Show every artist</option>
+                    {[
+                      ...new Set([
+                        ...MIN_FAVORITES_CHOICES,
+                        ...(active.minFavorites ? [active.minFavorites] : []),
+                      ]),
+                    ]
+                      .sort((a, b) => a - b)
+                      .map((value) => (
+                        <option key={value} value={value}>
+                          Hide artists under {value.toLocaleString()} favorites
+                        </option>
+                      ))}
+                  </Form.Control>
+                  <Form.Text className="text-muted">
+                    Hides posts by artists few {selectedSource.name} users
+                    favorited, which is where most low-effort and AI posts come
+                    from. Hide AI-generated posts (robot button) also hides
+                    posts labelled as AI in their text. An artist you open is
+                    never filtered.
+                  </Form.Text>
+                </Form.Group>
+              </div>
+            </>
+          )}
           <details className="booru-help">
             <summary>Search help</summary>
             <p>
@@ -2827,7 +2934,23 @@ export default function BooruBrowser() {
             verification.
           </p>
         </aside>
-        <section className="booru-results" aria-label="Remote posts">
+        {showArtists && selectedSource && (
+          <CreatorDirectory
+            key={selectedSource.instance}
+            source={selectedSource}
+            onChoose={chooseCreator}
+            onClose={() =>
+              history.push({
+                search: browserSearchURL({ ...active, view: undefined }),
+              })
+            }
+          />
+        )}
+        <section
+          className="booru-results"
+          aria-label="Remote posts"
+          hidden={showArtists}
+        >
           {(!hasSearch || !sources) && !sourceError && (
             <div className="booru-empty">
               <h3>Discover posts</h3>
@@ -2856,7 +2979,7 @@ export default function BooruBrowser() {
               return (
                 source && (
                   <SourceResults
-                    key={`${id}:${active.favorites}:${active.query}:${active.pages[id]}:${loadAttempt}:${active.sort}:${active.rating}:${active.pageSize}:${active.showBlacklisted}`}
+                    key={`${id}:${active.favorites}:${active.query}:${active.pages[id]}:${loadAttempt}:${active.sort}:${active.rating}:${active.pageSize}:${active.showBlacklisted}:${active.minFavorites}`}
                     source={source}
                     markSeenOnView={markSeenOnView}
                     suspended={showSettings}
@@ -2936,6 +3059,7 @@ function PageTags({
     | "favorites"
     | "hideAI"
     | "showBlacklisted"
+    | "minFavorites"
   >;
   onTag: (name: string, mode?: "add" | "replace") => void;
 }) {
@@ -2954,7 +3078,8 @@ function PageTags({
         filters.pageSize,
         filters.favorites,
         filters.hideAI,
-        filters.showBlacklisted
+        filters.showBlacklisted,
+        effectiveMinFavorites(source?.engine, filters)
       )
       ? loaded.posts
       : [];

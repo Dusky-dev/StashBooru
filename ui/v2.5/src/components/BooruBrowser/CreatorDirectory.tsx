@@ -1,0 +1,322 @@
+import { useEffect, useState } from "react";
+import { Alert, Button, Form, Spinner } from "react-bootstrap";
+import { type BooruSource, readBooruResponse } from "./browser";
+
+export interface DirectoryCreator {
+  id: string;
+  name: string;
+  service: string;
+  favorited: number;
+  /** Unix seconds; absent when the archive does not say. */
+  updated?: number;
+  indexed?: number;
+}
+interface DirectoryPage {
+  creators: DirectoryCreator[];
+  services?: string[];
+  page: number;
+  hasMore: boolean;
+}
+
+export type CreatorSort = "favorites" | "updated" | "name" | "relevance";
+
+const serviceNames: Record<string, string> = {
+  patreon: "Patreon",
+  fanbox: "Pixiv Fanbox",
+  fantia: "Fantia",
+  subscribestar: "SubscribeStar",
+  gumroad: "Gumroad",
+  boosty: "Boosty",
+  afdian: "Afdian",
+  dlsite: "DLsite",
+  discord: "Discord",
+  onlyfans: "OnlyFans",
+  fansly: "Fansly",
+  candfans: "CandFans",
+};
+
+export function serviceName(service: string) {
+  return serviceNames[service] ?? service;
+}
+
+export function compactCount(value: number) {
+  if (value < 1000) return String(value);
+  if (value < 10000) return `${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  if (value < 1000000) return `${Math.round(value / 1000)}k`;
+  return `${(value / 1000000).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
+function updatedText(seconds?: number) {
+  if (!seconds) return "";
+  const days = Math.floor((Date.now() / 1000 - seconds) / 86400);
+  if (days < 1) return "updated today";
+  if (days < 60) return `updated ${days}d ago`;
+  if (days < 730) return `updated ${Math.floor(days / 30)}mo ago`;
+  return `updated ${Math.floor(days / 365)}y ago`;
+}
+
+function CreatorIcon({
+  source,
+  creator,
+}: {
+  source: BooruSource;
+  creator: DirectoryCreator;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed)
+    return (
+      <span className="booru-artist-icon booru-artist-icon-empty" aria-hidden>
+        {creator.name.trim().charAt(0).toUpperCase() || "?"}
+      </span>
+    );
+  const params = new URLSearchParams({
+    instance: source.instance,
+    target: `creator:${creator.service}:${creator.id}`,
+  });
+  return (
+    <img
+      className="booru-artist-icon"
+      src={`booru-browser/creator-icon?${params}`}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+/**
+ * Artists page for Pawchive and Kemono: the archive's whole artist list,
+ * most favorited first, with a name filter, a service filter and paging.
+ * Choosing an artist browses their posts.
+ */
+export function CreatorDirectory({
+  source,
+  onChoose,
+  onClose,
+}: {
+  source: BooruSource;
+  onChoose: (query: string, label: string) => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [service, setService] = useState("");
+  const [sort, setSort] = useState<CreatorSort>("favorites");
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<DirectoryPage>();
+  const [services, setServices] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const trimmed = query.trim();
+  const tooShort =
+    trimmed !== "" && new TextEncoder().encode(trimmed).length < 2;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Retry explicitly reloads the same page.
+  useEffect(() => {
+    const controller = new AbortController();
+    setError("");
+    if (tooShort) {
+      setLoading(false);
+      return () => controller.abort();
+    }
+    setLoading(true);
+    const timer = window.setTimeout(
+      () => {
+        const params = new URLSearchParams({
+          source: source.id,
+          instance: source.instance,
+          q: trimmed,
+          sort: sort === "relevance" && !trimmed ? "favorites" : sort,
+          page: String(page),
+          ...(service ? { service } : {}),
+        });
+        void fetch(`booru-browser/creators?${params}`, {
+          signal: controller.signal,
+        })
+          .then(readBooruResponse<DirectoryPage>)
+          .then((value) => {
+            if (controller.signal.aborted) return;
+            setResult(value);
+            if (value.services?.length) setServices(value.services);
+          })
+          .catch((cause: Error) => {
+            if (!controller.signal.aborted) setError(cause.message);
+          })
+          .finally(() => {
+            if (!controller.signal.aborted) setLoading(false);
+          });
+      },
+      trimmed ? 350 : 0
+    );
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [
+    source.id,
+    source.instance,
+    trimmed,
+    tooShort,
+    service,
+    sort,
+    page,
+    attempt,
+  ]);
+
+  const pager = (
+    <div className="booru-artists-pager">
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={page === 1 || loading}
+        onClick={() => setPage((p) => p - 1)}
+      >
+        Previous artists
+      </Button>
+      <span className="small text-muted">Page {page}</span>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={!result?.hasMore || loading}
+        onClick={() => setPage((p) => p + 1)}
+      >
+        More artists
+      </Button>
+    </div>
+  );
+
+  return (
+    <section className="booru-artists" aria-label={`${source.name} artists`}>
+      <div className="booru-artists-header">
+        <h3>{source.name} artists</h3>
+        <Button size="sm" variant="secondary" onClick={onClose}>
+          Close artist list
+        </Button>
+      </div>
+      <Form
+        className="booru-artists-controls"
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <Form.Group controlId="booru-artists-query">
+          <Form.Label>Name</Form.Label>
+          <Form.Control
+            className="text-input"
+            placeholder="Filter artists…"
+            maxLength={128}
+            value={query}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              // A new name search ranks best matches first; clearing it goes
+              // back to most favorited.
+              if (!query.trim() && value.trim() && sort === "favorites")
+                setSort("relevance");
+              if (!value.trim() && sort === "relevance") setSort("favorites");
+              setQuery(value);
+              setPage(1);
+            }}
+          />
+        </Form.Group>
+        <Form.Group controlId="booru-artists-service">
+          <Form.Label>Service</Form.Label>
+          <Form.Control
+            as="select"
+            className="input-control"
+            value={service}
+            onChange={(event) => {
+              setService(event.currentTarget.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All services</option>
+            {services.map((value) => (
+              <option key={value} value={value}>
+                {serviceName(value)}
+              </option>
+            ))}
+          </Form.Control>
+        </Form.Group>
+        <Form.Group controlId="booru-artists-sort">
+          <Form.Label>Sort artists by</Form.Label>
+          <Form.Control
+            as="select"
+            className="input-control"
+            value={sort}
+            onChange={(event) => {
+              setSort(event.currentTarget.value as CreatorSort);
+              setPage(1);
+            }}
+          >
+            {trimmed && <option value="relevance">Best match</option>}
+            <option value="favorites">Most favorited</option>
+            <option value="updated">Recently updated</option>
+            <option value="name">Name</option>
+          </Form.Control>
+        </Form.Group>
+      </Form>
+      {tooShort && (
+        <p className="small text-muted">Type at least two characters.</p>
+      )}
+      {loading && (
+        <p role="status">
+          <Spinner size="sm" animation="border" />{" "}
+          {result
+            ? "Loading artists…"
+            : "Loading the artist list (the first load can take a few seconds)…"}
+        </p>
+      )}
+      {error && (
+        <Alert variant="warning">
+          {error}{" "}
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setAttempt((v) => v + 1)}
+          >
+            Retry
+          </Button>
+        </Alert>
+      )}
+      {result && !tooShort && (
+        <>
+          {!result.creators.length && !loading && <p>No artists matched.</p>}
+          <ul className="booru-artists-grid">
+            {result.creators.map((creator) => (
+              <li key={`${creator.service}:${creator.id}`}>
+                <button
+                  type="button"
+                  className="booru-artist-card"
+                  title={`Browse posts by ${creator.name}`}
+                  onClick={() =>
+                    onChoose(
+                      `creator:${creator.service}:${creator.id}`,
+                      creator.name
+                    )
+                  }
+                >
+                  <CreatorIcon source={source} creator={creator} />
+                  <span className="booru-artist-text">
+                    <span className="booru-artist-name">{creator.name}</span>
+                    <span className="booru-artist-meta">
+                      <span className="booru-artist-service">
+                        {serviceName(creator.service)}
+                      </span>
+                      <span
+                        className="booru-artist-favorites"
+                        title={`${creator.favorited.toLocaleString()} favorites`}
+                      >
+                        ♥ {compactCount(creator.favorited)}
+                      </span>
+                      {creator.updated ? (
+                        <span>{updatedText(creator.updated)}</span>
+                      ) : null}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {(page > 1 || result.hasMore) && pager}
+        </>
+      )}
+    </section>
+  );
+}

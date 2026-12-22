@@ -23,19 +23,32 @@ func (rs booruBrowserRoutes) Creators(w http.ResponseWriter, r *http.Request) {
 	if raw := r.URL.Query().Get("page"); raw != "" {
 		page, err = strconv.Atoi(raw)
 	}
-	query := r.URL.Query().Get("q")
-	if err != nil || !booru.ValidateCreatorQuery(query, page) {
+	q := r.URL.Query()
+	options := booru.CreatorListOptions{Query: q.Get("q"), Service: q.Get("service"), Sort: q.Get("sort"), Page: page}
+	// Without sort or service, keep the original name-search contract: a
+	// 2–128 byte name, alphabetical. The Artists page passes sort to browse
+	// every artist.
+	browse := q.Has("sort") || q.Has("service")
+	if !browse && options.Sort == "" {
+		options.Sort = "name"
+	}
+	if err != nil || len(q["q"]) > 1 || len(q["sort"]) > 1 || len(q["service"]) > 1 || !booru.ValidateCreatorList(options) || (!browse && !booru.ValidateCreatorQuery(options.Query, page)) {
 		writeBooruError(w, 400, "invalid-query", "Enter an artist name of 2–128 bytes.")
 		return
 	}
-	client, ok := rs.client.(interface {
+	var result booru.CreatorResult
+	if client, ok := rs.client.(interface {
+		ListCreators(context.Context, booru.Source, booru.CreatorListOptions) (booru.CreatorResult, error)
+	}); ok {
+		result, err = client.ListCreators(r.Context(), source, options)
+	} else if client, ok := rs.client.(interface {
 		SearchCreators(context.Context, booru.Source, string, int) (booru.CreatorResult, error)
-	})
-	if !ok {
+	}); ok && !browse {
+		result, err = client.SearchCreators(r.Context(), source, options.Query, page)
+	} else {
 		writeBooruError(w, 400, "unsupported-query", "Artist directory search is unavailable.")
 		return
 	}
-	result, err := client.SearchCreators(r.Context(), source, query, page)
 	if err != nil {
 		var failure *booru.Error
 		if !errors.As(err, &failure) {

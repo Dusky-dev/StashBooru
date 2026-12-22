@@ -60,6 +60,13 @@ type Post struct {
 	Favorite          bool   `json:"favorite,omitempty"`
 	MediaNotice       string `json:"mediaNotice,omitempty"`
 	LinkedFolderCount int    `json:"linkedFolderCount,omitempty"`
+	// CreatorFavorites is the archive creator's favorite count (Pawchive,
+	// Kemono), when the artist directory is loaded. nil means unknown.
+	CreatorFavorites *int `json:"creatorFavorites,omitempty"`
+	// AIDisclosed marks an archive post whose title or text says it was
+	// AI-generated. Archive posts carry no tags, so the Hide AI filter
+	// uses this instead of an ai_generated tag.
+	AIDisclosed bool `json:"aiDisclosed,omitempty"`
 }
 
 type Result struct {

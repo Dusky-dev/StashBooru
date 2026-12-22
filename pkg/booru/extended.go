@@ -212,6 +212,9 @@ func (c *Client) searchExtended(ctx context.Context, s Source, query string, pag
 				}
 				return result, extendedParseError()
 			}
+			if s.Engine != "pixiv" {
+				c.withCreatorFavorites(s, &post)
+			}
 			result.Posts = append(result.Posts, post)
 		}
 		result.HasMore = len(rows) == block || offset+len(rows) > end
@@ -356,6 +359,7 @@ func parseArchivePost(s Source, raw object) (Post, error) {
 	}
 	identity := service + "\x00" + user + "\x00" + id
 	p := Post{ID: stableAssetID("a", identity), RemoteID: id, SourceID: s.ID, PostURL: strings.TrimRight(s.URL, "/") + "/" + url.PathEscape(service) + "/user/" + url.PathEscape(user) + "/post/" + url.PathEscape(id), Title: text(raw["title"]), Author: service + "/" + user, AuthorID: user, CreatedAt: text(raw["published"]), Tags: []Tag{{Name: "creator:" + service + ":" + user, Label: service + "/" + user, Category: "artist"}}, Position: 1}
+	p.AIDisclosed = ArchiveAIDisclosed(text(raw["title"]) + "\n" + text(raw["substring"]) + "\n" + text(raw["content"]))
 	files := []object{}
 	if file := child(raw["file"]); text(file["path"]) != "" {
 		files = append(files, file)

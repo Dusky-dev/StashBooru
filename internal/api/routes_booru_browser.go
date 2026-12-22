@@ -133,6 +133,9 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if err == nil {
+				err = rs.archiveFavoritesFilter(r.Context(), source, query.Get("q"), &filters)
+			}
+			if err == nil {
 				result, err = fillBooruPage(r.Context(), source, page, limit, filters, fetch)
 			}
 		} else {
