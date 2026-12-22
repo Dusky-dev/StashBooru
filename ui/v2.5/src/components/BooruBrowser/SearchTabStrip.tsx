@@ -154,15 +154,16 @@ export function useSearchTabs() {
     }
     if (hasSearchParams(search)) {
       const identity = searchIdentity(search);
-      const existing = storeRef.current.tabs.find(
-        (tab) => searchIdentity(tab.search) === identity
-      );
-      const id =
-        existing?.id ??
-        newSearchTabID(storeRef.current.tabs.map((tab) => tab.id));
-      const tabbed = withSearchTab(search, id);
-      update((value) =>
-        existing
+      let tabbed = "";
+      // Look up the freshest store, in case another window just opened it.
+      update((value) => {
+        const existing = value.tabs.find(
+          (tab) => searchIdentity(tab.search) === identity
+        );
+        const id =
+          existing?.id ?? newSearchTabID(value.tabs.map((tab) => tab.id));
+        tabbed = withSearchTab(search, id);
+        return existing
           ? {
               ...patchSearchTab(value, id, { search: tabbed, used: now }),
               active: id,
@@ -171,8 +172,8 @@ export function useSearchTabs() {
               ...blankTab(id),
               search: tabbed,
               query: new URLSearchParams(search).get("q") ?? "",
-            })
-      );
+            });
+      });
       history.replace({ pathname, search: tabbed, state });
       return;
     }
