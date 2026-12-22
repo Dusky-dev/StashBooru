@@ -1,3 +1,4 @@
+import { useConversionEnabled } from "src/components/Shared/conversionSwitch";
 import { useEffect, useState } from "react";
 import { Alert, Button, Form } from "react-bootstrap";
 import { FolderPicker } from "../BooruBrowser/FolderPicker";
@@ -20,6 +21,7 @@ const defaults: MediaUploadSettings = {
 
 export function SettingsMediaUpload() {
   const [settings, setSettings] = useState<MediaUploadSettings>(defaults);
+  const conversionOn = useConversionEnabled();
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -130,19 +132,21 @@ export function SettingsMediaUpload() {
                 setSettings((old) => ({ ...old, quickTagDefaults: checked }));
               }}
             />
-            <Form.Check
-              id="library-quick-upload-conversion-defaults"
-              type="switch"
-              label="Use conversion defaults"
-              checked={settings.quickConvertDefaults}
-              onChange={(event) => {
-                const checked = event.currentTarget.checked;
-                setSettings((old) => ({
-                  ...old,
-                  quickConvertDefaults: checked,
-                }));
-              }}
-            />
+            {conversionOn && (
+              <Form.Check
+                id="library-quick-upload-conversion-defaults"
+                type="switch"
+                label="Use conversion defaults"
+                checked={settings.quickConvertDefaults}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  setSettings((old) => ({
+                    ...old,
+                    quickConvertDefaults: checked,
+                  }));
+                }}
+              />
+            )}
             <small className="d-block text-muted">
               When enabled, tagging uses saved Image Tagging (Camie) or
               unambiguous Video filename metadata; conversion uses saved Media

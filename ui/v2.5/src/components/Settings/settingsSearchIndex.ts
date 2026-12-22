@@ -200,7 +200,8 @@ export const settingsSearchIndex: SettingsSearchEntry[] = [
     tab: "processing",
     label: "Media converter and format rules",
     anchor: "media-converter",
-    keywords: "encode mp4 jxl av1 codec defaults quality enabled",
+    keywords:
+      "encode mp4 jxl av1 codec defaults quality enabled enable disable turn off conversion",
   },
   {
     tab: "experimental",

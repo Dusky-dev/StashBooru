@@ -44,6 +44,13 @@ const previewVideo = Buffer.from(
   "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJjEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggJN7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYjrxSoRqelINZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgibCBQLqBQJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9ZjwItjxYjrxSoRqelINWfIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAB9DtnVAqOeBAKPDgQAAgJADAJ0BKkAAQAAARwiFhYiFhIgCAgJ1qgP4AgboQVwx0hMAVVgA/v9NEv/8WFfxYV/FhX/xYV/8/M7txfzmAKOWgQDIANEBAAEQEAAYABhYL/QACI6AAKOWgQGQANEBAAEQEAAYABhYL/QACI6AAKOWgQJYANEBAAEQEAAYABhYL/QACI6AAKOWgQMgANEBAAEQEAAYABhYL/QACI6AABxTu2uRu4+zgQC3iveBAfGCAZ/wgQM=",
   "base64"
 );
+async function expectEventually(check, label, timeout = 5000) {
+  const deadline = Date.now() + timeout;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`Timed out: ${label}`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
 const sources = ["danbooru", "gelbooru", "philomena", "pawchive", "kemono"].map(
   (id) => ({
     id,
@@ -343,6 +350,7 @@ try {
     });
     const bookmarks = { favorites: [], searches: [] };
     const requests = [];
+    const creatorListRequests = [];
     const autocompleteRequests = [];
     const reviewWrites = [];
     const lateCompletions = [];
@@ -498,6 +506,40 @@ try {
             },
           });
         }
+        return;
+      }
+      if (url.pathname.endsWith("/creator-icon")) {
+        await route.fulfill({ status: 404, json: { error: "No picture" } });
+        return;
+      }
+      if (url.pathname.endsWith("/creators") && url.searchParams.has("sort")) {
+        creatorListRequests.push(Object.fromEntries(url.searchParams));
+        const service = url.searchParams.get("service");
+        const all = [
+          {
+            id: "111",
+            name: "Top Artist",
+            service: "patreon",
+            favorited: 4634,
+            updated: Math.floor(Date.now() / 1000) - 3 * 86400,
+          },
+          {
+            id: "420",
+            name: "Fanbox Artist",
+            service: "fanbox",
+            favorited: 12,
+          },
+        ];
+        await route.fulfill({
+          json: {
+            creators: all.filter(
+              (creator) => !service || creator.service === service
+            ),
+            services: ["fanbox", "patreon"],
+            page: Number(url.searchParams.get("page")),
+            hasMore: !service && url.searchParams.get("page") === "1",
+          },
+        });
         return;
       }
       if (url.pathname.endsWith("/creators")) {
@@ -974,6 +1016,7 @@ try {
         ignored: url.searchParams.get("ignored"),
         media: url.searchParams.get("media"),
         ai: url.searchParams.get("ai"),
+        minfav: url.searchParams.get("minfav"),
       });
       if (query === "slow") {
         delayed.push({ route, source, query, number });
@@ -992,6 +1035,12 @@ try {
         return;
       }
       const value = result(source, query, number);
+      if (query === "kaguya shinomiya" && number === 1) {
+        // The server found nothing and retried in tag format.
+        value.rewrittenQuery = "shinomiya_kaguya";
+        value.searchNotice =
+          "No posts matched “kaguya shinomiya”. Showing results for “shinomiya_kaguya” instead.";
+      }
       if (
         query === "blacklist-toggle" &&
         url.searchParams.get("blacklist") !== "show"
@@ -1862,6 +1911,55 @@ try {
     await page.goto(`${baseURL}/booru?source=danbooru&q=cat&p.danbooru=-1`);
     await page.getByRole("alert").filter({ hasText: "Invalid page" }).waitFor();
     assert.equal(requests.length, beforeInvalid, "invalid URL searched");
+    // An empty spaced search retried in tag format keeps the working query
+    // for later pages and offers it for the search box.
+    await page.goto(`${baseURL}/booru?source=danbooru&q=kaguya+shinomiya`);
+    const rewriteNotice = dan.locator(".booru-query-rewrite");
+    await rewriteNotice
+      .filter({ hasText: "Showing results for “shinomiya_kaguya”" })
+      .waitFor();
+    assert.equal(
+      await dan.getByText("No posts matched “kaguya shinomiya”.").count(),
+      1,
+      "rewrite notice must show once"
+    );
+    const beforeRewritePage = requests.length;
+    await dan
+      .locator(".booru-pagination")
+      .last()
+      .getByTitle("Next page")
+      .click();
+    await dan
+      .getByRole("button", { name: "Inspect Danbooru post 201", exact: true })
+      .waitFor();
+    assert.deepEqual(
+      requests
+        .slice(beforeRewritePage)
+        .filter((item) => item.source === "danbooru")
+        .map((item) => [item.query, item.page]),
+      [["shinomiya_kaguya", 2]],
+      "later pages must use the rewritten query"
+    );
+    await rewriteNotice.waitFor();
+    await rewriteNotice
+      .getByRole("button", { name: "Use this search" })
+      .click();
+    await page.waitForFunction(
+      () => document.querySelector("#booru-query")?.value === "shinomiya_kaguya"
+    );
+    // A new page-1 search asks for the typed query again, in case it now
+    // has results of its own.
+    const beforeFreshSearch = requests.length;
+    await page.goto(`${baseURL}/booru?source=danbooru&q=kaguya+shinomiya`);
+    await rewriteNotice.waitFor();
+    assert.deepEqual(
+      requests
+        .slice(beforeFreshSearch)
+        .filter((item) => item.source === "danbooru")
+        .map((item) => [item.query, item.page]),
+      [["kaguya shinomiya", 1]],
+      "page 1 must search the typed query again"
+    );
     // Refresh restores the submitted provider page and separate unfinished form.
     await page.goto(
       `${baseURL}/booru?source=danbooru&q=landscape&p.danbooru=2`
@@ -2270,6 +2368,71 @@ try {
     assert.ok(
       checkBounds.y - wallBounds.y < 30,
       "wall checkbox left the top corner"
+    );
+    // The wall hides each post's overlays until the mouse is over the tile.
+    const wallOverlayOpacity = (item) =>
+      item.evaluate((element) =>
+        [
+          ".booru-post-caption",
+          ".booru-core-tags",
+          ".booru-card-actions",
+          ".booru-review-actions",
+          ".card-check",
+        ].map((selector) =>
+          Number(getComputedStyle(element.querySelector(selector)).opacity)
+        )
+      );
+    const firstWallItem = dan.locator(".booru-wall-item").first();
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() =>
+      [
+        ...document.querySelectorAll(".booru-wall-item .booru-post-caption"),
+      ].every((caption) => getComputedStyle(caption).opacity === "0")
+    );
+    assert.deepEqual(
+      await wallOverlayOpacity(firstWallItem),
+      [0, 0, 0, 0, 0],
+      "wall view showed a post overlay without hovering"
+    );
+    await firstWallItem.hover({ position: { x: 5, y: 40 } });
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(
+          document.querySelector(".booru-wall-item .booru-post-caption")
+        ).opacity === "1"
+    );
+    assert.deepEqual(
+      await wallOverlayOpacity(firstWallItem),
+      [1, 1, 1, 1, 1],
+      "hovering a wall post did not show its overlay"
+    );
+    // While selecting, every checkbox stays visible so more posts can be picked.
+    await wallCheck.check();
+    await page.mouse.move(0, 0);
+    const secondCheck = dan
+      .locator(".booru-wall-item")
+      .nth(1)
+      .locator(".card-check");
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(
+          document.querySelectorAll(".booru-wall-item .card-check")[1]
+        ).opacity === "1"
+    );
+    await secondCheck.check();
+    assert.equal(
+      await page
+        .locator(".booru-selection-actions .selected-count")
+        .innerText(),
+      "2 selected"
+    );
+    await page.getByRole("button", { name: "Clear selection" }).click();
+    // The selection bar closes and the wall moves up under the mouse.
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".booru-wall-item .card-check")].every(
+        (check) => getComputedStyle(check).opacity === "0"
+      )
     );
     if (process.env.STASH_BROWSER_SCREENSHOTS)
       await page.screenshot({
@@ -3968,6 +4131,102 @@ try {
     await page.goto(flashPage);
     await card(704).scrollIntoViewIfNeeded();
     assert.equal(await card(702).count(), 0, "preference survives a reload");
+
+    // Pawchive slop filter: hide posts by artists with few favorites.
+    await page.goto(`${baseURL}/booru?source=pawchive&q=*`);
+    const slop = page.getByLabel("Slop filter", { exact: true });
+    await slop.selectOption("250");
+    await page.waitForURL(/minfav=250/);
+    await page
+      .getByText(/Hiding posts by artists with fewer than 250 favorites/)
+      .waitFor();
+    await expectEventually(
+      () => requests.at(-1)?.minfav === "250" && requests.at(-1)?.fill === "1",
+      "minfav sent with a filled search"
+    );
+    await page.reload();
+    assert.equal(await slop.inputValue(), "250", "slop filter is in the URL");
+
+    // Artists page: browse every artist, most favorited first.
+    await page
+      .getByRole("button", { name: "Browse all Pawchive artists", exact: true })
+      .click();
+    await page.waitForURL(/view=artists/);
+    await page.getByRole("heading", { name: "Pawchive artists" }).waitFor();
+    const topArtist = page.getByRole("button", {
+      name: /Top Artist/,
+    });
+    await topArtist.waitFor();
+    await topArtist.getByText("♥ 4.6k", { exact: true }).waitFor();
+    await topArtist.getByText("updated 3d ago", { exact: true }).waitFor();
+    assert.equal(await page.locator(".booru-results").isHidden(), true);
+    const postRequestsInArtists = requests.length;
+    assert.deepEqual(
+      {
+        sort: creatorListRequests.at(-1).sort,
+        q: creatorListRequests.at(-1).q,
+        page: creatorListRequests.at(-1).page,
+      },
+      { sort: "favorites", q: "", page: "1" }
+    );
+    await page
+      .getByRole("button", { name: "More artists", exact: true })
+      .click();
+    await expectEventually(
+      () => creatorListRequests.at(-1)?.page === "2",
+      "artist paging"
+    );
+    await page
+      .getByLabel("Service", { exact: true })
+      .selectOption({ label: "Pixiv Fanbox" });
+    await expectEventually(
+      () =>
+        creatorListRequests.at(-1)?.service === "fanbox" &&
+        creatorListRequests.at(-1)?.page === "1",
+      "service filter resets paging"
+    );
+    await page.getByRole("button", { name: /Fanbox Artist/ }).waitFor();
+    assert.equal(await topArtist.count(), 0);
+    await page
+      .getByLabel("Sort artists by", { exact: true })
+      .selectOption("updated");
+    await expectEventually(
+      () => creatorListRequests.at(-1)?.sort === "updated",
+      "artist sort"
+    );
+    assert.equal(
+      requests.length,
+      postRequestsInArtists,
+      "hidden posts are not loaded while the artist list is open"
+    );
+    await page.getByRole("button", { name: /Fanbox Artist/ }).click();
+    await page.waitForURL(/q=creator%3Afanbox%3A420/);
+    assert.doesNotMatch(page.url(), /view=artists/);
+    await page.locator(".booru-results").waitFor();
+    assert.equal(
+      await page.getByText(/Hiding posts by artists with fewer/).count(),
+      0,
+      "a chosen artist is never slop-filtered"
+    );
+    await slop.selectOption("");
+    await expectEventually(() => !/minfav=/.test(page.url()), "filter off");
+    // A main search from the artist list shows that search's posts.
+    await page
+      .getByRole("button", { name: "Browse all Pawchive artists", exact: true })
+      .click();
+    await page.getByRole("heading", { name: "Pawchive artists" }).waitFor();
+    const artistSearch = page.getByLabel("Search tags (native source syntax)", {
+      exact: true,
+    });
+    await artistSearch.fill("dated");
+    await artistSearch.press("Enter");
+    await page.waitForURL(/q=dated/);
+    assert.doesNotMatch(page.url(), /view=artists/);
+    await page.locator(".booru-results").waitFor();
+    assert.equal(
+      await page.getByRole("heading", { name: "Pawchive artists" }).count(),
+      0
+    );
     assert.deepEqual(errors, []);
     await page.close();
     console.log(

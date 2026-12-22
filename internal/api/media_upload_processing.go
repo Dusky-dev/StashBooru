@@ -54,7 +54,9 @@ func applyMediaUploadDefaults(ctx context.Context, result *booruLibraryResult, t
 			notices = append(notices, "Applied saved Video Tagging defaults.")
 		}
 	}
-	if conversion {
+	if conversion && !conversionEnabled() {
+		notices = append(notices, conversionDisabledNotice)
+	} else if conversion {
 		notice, err := convertUploadedMediaWithDefaults(ctx, result)
 		switch {
 		case err != nil:

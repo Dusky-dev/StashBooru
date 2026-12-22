@@ -60,12 +60,25 @@ type Post struct {
 	Favorite          bool   `json:"favorite,omitempty"`
 	MediaNotice       string `json:"mediaNotice,omitempty"`
 	LinkedFolderCount int    `json:"linkedFolderCount,omitempty"`
+	// CreatorFavorites is the archive creator's favorite count (Pawchive,
+	// Kemono), when the artist directory is loaded. nil means unknown.
+	CreatorFavorites *int `json:"creatorFavorites,omitempty"`
+	// AIDisclosed marks an archive post whose title or text says it was
+	// AI-generated. Archive posts carry no tags, so the Hide AI filter
+	// uses this instead of an ai_generated tag.
+	AIDisclosed bool `json:"aiDisclosed,omitempty"`
+	// PreviousIDs are IDs this asset had before its source changed how it
+	// names files; download receipts saved under them still count.
+	PreviousIDs []string `json:"-"`
 }
 
 type Result struct {
-	SourceID         string    `json:"sourceID"`
-	CategoryStatus   string    `json:"categoryStatus,omitempty"`
-	SearchNotice     string    `json:"searchNotice,omitempty"`
+	SourceID       string `json:"sourceID"`
+	CategoryStatus string `json:"categoryStatus,omitempty"`
+	SearchNotice   string `json:"searchNotice,omitempty"`
+	// RewrittenQuery is set when an empty search was retried in the
+	// site's tag format and this result is for that query instead.
+	RewrittenQuery   string    `json:"rewrittenQuery,omitempty"`
 	BlacklistedCount int       `json:"blacklistedCount,omitempty"`
 	Posts            []Post    `json:"posts"`
 	Page             int       `json:"page"`

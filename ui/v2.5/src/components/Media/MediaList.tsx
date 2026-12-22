@@ -1,3 +1,4 @@
+import { useConversionEnabled } from "src/components/Shared/conversionSwitch";
 import { metadataReviewOperation } from "../Tagging/MetadataReviewDialog";
 import { OrganizedOnly } from "src/hooks/Config";
 import { VisualStackDialog } from "../VisualStacks/VisualStackDialog";
@@ -88,6 +89,7 @@ const FilteredMediaListComponent = ({
   view = View.Media,
 }: IFilteredMediaList) => {
   const intl = useIntl();
+  const conversionOn = useConversionEnabled();
   const upscalingEnabled = useUpscalingEnabled();
   const history = useHistory();
   const location = useLocation();
@@ -268,7 +270,9 @@ const FilteredMediaListComponent = ({
           onSelectNone
         ),
         {
-          text: "Convert selected media…",
+          text: conversionOn
+            ? "Convert selected media…"
+            : "Revert converted media…",
           onClick: () =>
             showModal(
               <MediaConversionDialog

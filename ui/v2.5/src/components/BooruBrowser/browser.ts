@@ -44,6 +44,10 @@ export interface BooruPost {
   favorite?: boolean;
   mediaNotice?: string;
   linkedFolderCount?: number;
+  /** Pawchive/Kemono creator's favorite count, when the artist list is loaded. */
+  creatorFavorites?: number;
+  /** Archive post whose title or text says it is AI-generated. */
+  aiDisclosed?: boolean;
 }
 
 // Hide a placeholder post when Pawchive has no hosted media but contains
@@ -73,6 +77,8 @@ export interface BooruResult {
   categoryStatus?: "loading" | "ready" | "failed";
   blacklistedCount?: number;
   searchNotice?: string;
+  /** Set when an empty search was retried in the site's tag format. */
+  rewrittenQuery?: string;
   posts: BooruPost[];
   page: number;
   limit: number;
@@ -82,6 +88,8 @@ export interface BooruResult {
 }
 
 export interface BrowserSearch {
+  /** The search tab this URL belongs to (see searchTabs.ts). */
+  tab?: string;
   sources: string[];
   query: string;
   pages: Record<string, number>;
@@ -100,7 +108,32 @@ export interface BrowserSearch {
   media?: "images" | "videos";
   hideAI?: boolean;
   showBlacklisted?: boolean;
+  /** Pawchive/Kemono: hide posts by artists with fewer favorites. */
+  minFavorites?: number;
+  /** Pawchive/Kemono: show the artist list instead of posts. */
+  view?: "artists";
   error?: string;
+}
+
+/** Choices for the Pawchive/Kemono slop filter (artist favorites). */
+export const MIN_FAVORITES_CHOICES = [10, 50, 100, 250, 500, 1000, 2500];
+export const MAX_MIN_FAVORITES = 1000000;
+
+export function isArchiveEngine(engine?: string) {
+  return engine === "pawchive" || engine === "kemono";
+}
+
+/**
+ * The artist-favorites threshold that applies to a source's results: only
+ * Pawchive/Kemono searches, never the account's own favorites.
+ */
+export function effectiveMinFavorites(
+  engine: string | undefined,
+  search: Pick<BrowserSearch, "minFavorites" | "favorites">
+) {
+  return isArchiveEngine(engine) && !search.favorites
+    ? search.minFavorites
+    : undefined;
 }
 
 export const MAX_BOORU_PAGE = 750;
@@ -114,6 +147,9 @@ export function readBrowserSearch(search: string): BrowserSearch {
   if (sources.length === 0) sources.push("danbooru");
   const query = params.get("q") ?? "";
   const result: BrowserSearch = { sources, query, pages: {} };
+  const tab = params.get("tab");
+  // Same rule as isSearchTabID in searchTabs.ts.
+  if (tab && /^[a-z0-9]{1,12}$/.test(tab)) result.tab = tab;
   if (
     requestedSources.length > 8 ||
     requestedSources.some((source) => !validSource.test(source)) ||
@@ -160,6 +196,15 @@ export function readBrowserSearch(search: string): BrowserSearch {
   if (params.get("blacklist") === "show") result.showBlacklisted = true;
   else if (params.has("blacklist")) result.error = "Invalid blacklist filter.";
   if (params.get("favorites") === "1") result.favorites = true;
+  if (params.has("minfav")) {
+    const raw = params.get("minfav") ?? "";
+    const value = Number(raw);
+    if (!/^[1-9]\d*$/.test(raw) || value > MAX_MIN_FAVORITES)
+      result.error = "Invalid artist favorites filter.";
+    else result.minFavorites = value;
+  }
+  if (params.get("view") === "artists") result.view = "artists";
+  else if (params.has("view")) result.error = "Invalid browser view.";
   const inspect = params.get("inspect")?.split(":");
   if (
     inspect?.length === 2 &&
@@ -173,6 +218,7 @@ export function readBrowserSearch(search: string): BrowserSearch {
 
 export function browserSearchURL(value: BrowserSearch): string {
   const params = new URLSearchParams();
+  if (value.tab) params.set("tab", value.tab);
   for (const source of value.sources) {
     params.append("source", source);
     if ((value.pages[source] ?? 1) > 1) {
@@ -184,6 +230,8 @@ export function browserSearchURL(value: BrowserSearch): string {
   if (value.showIgnored) params.set("ignored", "1");
   if (value.hideAI) params.set("ai", "hide");
   if (value.showBlacklisted) params.set("blacklist", "show");
+  if (value.minFavorites) params.set("minfav", String(value.minFavorites));
+  if (value.view) params.set("view", value.view);
   for (const key of ["sort", "rating", "media"] as const)
     if (value[key]) params.set(key, value[key]);
   params.set("q", value.query);
@@ -321,6 +369,77 @@ export function saveBrowserMemory(value: BrowserMemory) {
   }
 }
 
+export interface QueryRewrite {
+  from: string;
+  to: string;
+}
+
+const rewriteKey = "booru-query-rewrites";
+const maxRewrites = 50;
+
+// Mirrors sessionStorage so later pages still find the rewrite when the
+// storage write fails (full or unavailable).
+const rewriteMemory = new Map<string, string>();
+
+function readQueryRewrites(): Record<string, string> {
+  try {
+    const raw = sessionStorage.getItem(rewriteKey);
+    if (!raw || raw.length > 131072) return {};
+    const value = JSON.parse(raw) as unknown;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(
+      Object.entries(value).filter(
+        ([k, v]) =>
+          typeof v === "string" && v.length <= 1024 && k.length <= 1200
+      )
+    ) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+/** The query an empty search on this source was retried with, if any. */
+export function readQueryRewrite(
+  instance: string,
+  query: string
+): QueryRewrite | undefined {
+  const id = `${instance}\n${query}`;
+  // An empty string in memory means "no rewrite", even if a stale entry is
+  // still in storage because clearing it failed.
+  const to = rewriteMemory.has(id)
+    ? rewriteMemory.get(id)
+    : readQueryRewrites()[id];
+  return to ? { from: query, to } : undefined;
+}
+
+/** Records the page-1 outcome of query: its rewrite, or none. */
+export function saveQueryRewrite(
+  instance: string,
+  query: string,
+  to: string | undefined
+) {
+  const id = `${instance}\n${query}`;
+  rewriteMemory.delete(id);
+  rewriteMemory.set(id, to ?? "");
+  for (const old of [...rewriteMemory.keys()].slice(
+    0,
+    Math.max(0, rewriteMemory.size - maxRewrites)
+  ))
+    rewriteMemory.delete(old);
+  const all = readQueryRewrites();
+  if (!to && !(id in all)) return;
+  delete all[id];
+  if (to) all[id] = to;
+  const keys = Object.keys(all);
+  for (const old of keys.slice(0, Math.max(0, keys.length - maxRewrites)))
+    delete all[old];
+  try {
+    sessionStorage.setItem(rewriteKey, JSON.stringify(all));
+  } catch {
+    /* The in-memory copy still serves later pages in this tab. */
+  }
+}
+
 export function postMediaKind(
   post: BooruPost
 ): "images" | "videos" | "unknown" {
@@ -349,6 +468,7 @@ export function postMediaKind(
 // Match only explicit provider tags. AI-assisted and AI-generated backgrounds
 // are distinct tags and do not assert that the whole post is AI-generated.
 export function isAIGeneratedPost(post: BooruPost): boolean {
+  if (post.aiDisclosed) return true;
   return post.tags.some(
     (tag) => tag.name.toLowerCase().replace(/[-\s]/g, "_") === "ai_generated"
   );
@@ -363,7 +483,8 @@ export function browserResultSignature(
   pageSize?: number,
   favorites?: boolean,
   hideAI?: boolean,
-  showBlacklisted?: boolean
+  showBlacklisted?: boolean,
+  minFavorites?: number
 ) {
   return JSON.stringify([
     query,
@@ -375,6 +496,7 @@ export function browserResultSignature(
     !!favorites,
     !!hideAI,
     !!showBlacklisted,
+    minFavorites ?? 0,
   ]);
 }
 

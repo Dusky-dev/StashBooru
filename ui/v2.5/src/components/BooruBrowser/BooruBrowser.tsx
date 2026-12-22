@@ -75,7 +75,10 @@ import {
   type BrowserSearch,
   MAX_BOORU_PAGE,
   postMediaKind,
+  effectiveMinFavorites,
   isAIGeneratedPost,
+  isArchiveEngine,
+  MIN_FAVORITES_CHOICES,
   browserResultSignature,
   browserSearchURL,
   readBooruResponse,
@@ -91,9 +94,22 @@ import { BooruDownload } from "./BooruDownload";
 import { BooruFilenameMigration } from "./BooruFilenameMigration";
 import { BooruDownloadDuplicates } from "./BooruDownloadDuplicates";
 import { BooruArchive } from "./BooruArchive";
-import { readBrowserMemory, saveBrowserMemory } from "./browser";
+import {
+  type BrowserMemory,
+  readBrowserMemory,
+  readQueryRewrite,
+  saveBrowserMemory,
+  saveQueryRewrite,
+} from "./browser";
+import { type SearchTab, withSearchTab } from "./searchTabs";
+import {
+  SearchTabStrip,
+  type SearchTabPatch,
+  useSearchTabs,
+} from "./SearchTabStrip";
 import { SourceSettings } from "./SourceSettings";
 import { SourceSelector } from "./SourceSelector";
+import { CreatorDirectory, compactCount } from "./CreatorDirectory";
 import { CreatorSearch } from "./CreatorSearch";
 import { appendSearchTag } from "./completion";
 import TextUtils from "src/utils/text";
@@ -186,7 +202,7 @@ function PostInspection({
   onNext?: () => void;
   onIgnore: () => void;
   reviewBusy: boolean;
-  onTag: (name: string, mode: "add" | "replace") => void;
+  onTag: (name: string, mode: "add" | "replace" | "tab") => void;
   onBlacklistTag: (name: string) => void;
   blacklistBusy: boolean;
   blacklistError: string;
@@ -1111,6 +1127,17 @@ function PostInspection({
                       </Dropdown.Item>
                       <Dropdown.Item
                         role="menuitem"
+                        onClick={() => {
+                          onTag(tag.name, "tab");
+                        }}
+                      >
+                        <FormattedMessage
+                          id="booru_browser.search_tabs.open_tag"
+                          defaultMessage="Open in new search tab"
+                        />
+                      </Dropdown.Item>
+                      <Dropdown.Item
+                        role="menuitem"
                         disabled={blacklistBusy}
                         onClick={() => onBlacklistTag(tag.name)}
                       >
@@ -1317,12 +1344,27 @@ function PostMeta({ post }: { post: BooruPost }) {
   const intl = useIntl();
   const date = postDateLabel(post, intl.locale);
   const title = post.title?.trim();
-  if (!title && !date) return null;
+  const favorites = post.creatorFavorites;
+  if (!title && !date && favorites === undefined) return null;
   return (
     <span className="booru-post-meta">
       {title && (
         <span className="booru-post-title" title={title}>
           {title}
+        </span>
+      )}
+      {favorites !== undefined && (
+        <span
+          className="booru-post-creator-favorites"
+          title={intl.formatMessage(
+            {
+              id: "booru_browser.artist_favorites_title",
+              defaultMessage: "The artist has {count} favorites",
+            },
+            { count: favorites.toLocaleString() }
+          )}
+        >
+          ♥ {compactCount(favorites)}
         </span>
       )}
       {date && (
@@ -1423,6 +1465,7 @@ function SourceResults({
     | "favorites"
     | "hideAI"
     | "showBlacklisted"
+    | "minFavorites"
   >;
   thumbnails: boolean;
   hidePawchiveWithoutPreview: boolean;
@@ -1430,7 +1473,7 @@ function SourceResults({
   favorites: boolean;
   displayMode: "grid" | "wall";
   zoom: number;
-  onTag: (name: string, mode?: "add" | "replace") => void;
+  onTag: (name: string, mode?: "add" | "replace" | "tab") => void;
   page: number;
   inspect?: string;
   onPage: (page: number) => void;
@@ -1449,6 +1492,13 @@ function SourceResults({
     urls: Set<string>;
   }>();
   const isPawchive = source.engine === "pawchive";
+  // The artist-favorites slop filter applies to Pawchive/Kemono searches,
+  // never to account favorites or a chosen creator's own posts (the server
+  // skips creator: searches too).
+  const archiveMinFavorites = effectiveMinFavorites(source.engine, {
+    minFavorites: filters.minFavorites,
+    favorites,
+  });
   const hideMissingPreview = isPawchive && hidePawchiveWithoutPreview;
   const pawchiveThumbnail = useCallback(
     (post: BooruPost) =>
@@ -1519,7 +1569,8 @@ function SourceResults({
     filters.pageSize,
     favorites,
     filters.hideAI,
-    filters.showBlacklisted
+    filters.showBlacklisted,
+    archiveMinFavorites
   );
   const [review, setReview] = useState<ReviewState[]>([]);
   const [retry, setRetry] = useState(0);
@@ -1582,10 +1633,23 @@ function SourceResults({
       setBlacklistBusy(false);
     }
   }
+  // An empty search typed with spaces or commas is retried by the server in
+  // the site's tag format ("kaguya shinomiya" -> "shinomiya_kaguya"). Keep
+  // the query that worked so later pages ask for it directly.
+  // Page 1 always asks for the typed query again, so a search that now has
+  // results is not hidden behind an old rewrite.
+  const [rewrite, setRewrite] = useState(() =>
+    page > 1 ? readQueryRewrite(source.instance, query) : undefined
+  );
+  const activeRewrite = rewrite?.from === query ? rewrite : undefined;
   const controller = useRef<AbortController>();
   useEffect(() => {
     if (suspended) return;
     const request = new AbortController();
+    // Each page mounts its own results, so the query that worked is kept
+    // for this tab's session rather than in component state.
+    const rewritten =
+      page > 1 ? readQueryRewrite(source.instance, query)?.to : undefined;
     controller.current = request;
     // Keep review controls mounted during a refill, preserving the Undo action.
     if (retry === 0) setResult(undefined);
@@ -1595,12 +1659,13 @@ function SourceResults({
     const params = new URLSearchParams({
       source: source.id,
       instance: source.instance,
-      q: query,
+      q: rewritten ?? query,
       page: String(page),
       limit: String(filters.pageSize ?? 24),
       fill: "1",
       ...(filters.media ? { media: filters.media } : {}),
       ...(filters.hideAI ? { ai: "hide" } : {}),
+      ...(archiveMinFavorites ? { minfav: String(archiveMinFavorites) } : {}),
       ...(!showIgnored ? { ignored: "hide" } : {}),
       ...(filters.sort ? { sort: filters.sort } : {}),
       ...(filters.rating ? { rating: filters.rating } : {}),
@@ -1613,6 +1678,13 @@ function SourceResults({
       .then(readBooruResponse<BooruResult>)
       .then((value) => {
         if (!request.signal.aborted) {
+          if (page === 1) {
+            const next = value.rewrittenQuery
+              ? { from: query, to: value.rewrittenQuery }
+              : undefined;
+            saveQueryRewrite(source.instance, query, next?.to);
+            setRewrite(next);
+          }
           setResult(value);
         }
       })
@@ -1636,6 +1708,7 @@ function SourceResults({
     filters.pageSize,
     filters.media,
     filters.hideAI,
+    archiveMinFavorites,
     showIgnored,
     filters.showBlacklisted,
     suspended,
@@ -1751,8 +1824,28 @@ function SourceResults({
       )}
       {result && (
         <>
-          <IdentityAlsoOn source={source} query={query} />
-          {result.searchNotice && (
+          <IdentityAlsoOn source={source} query={activeRewrite?.to ?? query} />
+          {activeRewrite && (
+            <Alert variant="info" className="booru-query-rewrite">
+              <FormattedMessage
+                id="booru_browser.query_rewritten"
+                defaultMessage="No posts matched “{from}”. Showing results for “{to}” instead."
+                values={{ from: activeRewrite.from, to: activeRewrite.to }}
+              />{" "}
+              <Button
+                variant="link"
+                size="sm"
+                className="p-0 align-baseline"
+                onClick={() => onTag(activeRewrite.to, "replace")}
+              >
+                <FormattedMessage
+                  id="booru_browser.query_rewritten_use"
+                  defaultMessage="Use this search"
+                />
+              </Button>
+            </Alert>
+          )}
+          {result.searchNotice && !result.rewrittenQuery && (
             <Alert variant="info">{result.searchNotice}</Alert>
           )}
           {result.categoryStatus === "loading" && (
@@ -1793,9 +1886,31 @@ function SourceResults({
           )}
           {(filters.media || filters.hideAI) && (
             <p className="small text-muted">
-              Showing {matchingPosts.length} posts after the selected filters.
-              Hidden posts are replaced from subsequent provider pages when
-              available; AI-generated detection uses explicit tags only.
+              {["pawchive", "kemono"].includes(source.engine) ? (
+                <FormattedMessage
+                  id="booru_browser.filters_note_archive"
+                  defaultMessage="Showing {count} posts after the selected filters. Hidden posts are replaced from subsequent provider pages when available; AI-generated detection uses explicit tags and AI labels in the post title or text."
+                  values={{ count: matchingPosts.length }}
+                />
+              ) : (
+                <FormattedMessage
+                  id="booru_browser.filters_note"
+                  defaultMessage="Showing {count} posts after the selected filters. Hidden posts are replaced from subsequent provider pages when available; AI-generated detection uses explicit tags only."
+                  values={{ count: matchingPosts.length }}
+                />
+              )}
+            </p>
+          )}
+          {!!archiveMinFavorites && !query.trim().startsWith("creator:") && (
+            <p className="small text-muted" role="status">
+              <FormattedMessage
+                id="booru_browser.slop_filter_status"
+                defaultMessage="Hiding posts by artists with fewer than {count} favorites on {source}. Artists not in the artist list are kept."
+                values={{
+                  count: archiveMinFavorites.toLocaleString(),
+                  source: source.name,
+                }}
+              />
             </p>
           )}
           <BooruReview
@@ -1991,10 +2106,66 @@ function SourceResults({
 }
 
 export default function BooruBrowser() {
+  const tabs = useSearchTabs();
+  const { tab } = tabs;
+  // Wait until the URL names a known tab (deep links get one first).
+  if (!tab) return null;
+  return (
+    <BooruSearchPage
+      key={tab.id}
+      tab={tab}
+      onTabChange={(patch) => tabs.patchTab(tab.id, patch)}
+      onOpenTab={tabs.openTab}
+      renderTabs={(sources) => (
+        <SearchTabStrip
+          tabs={tabs.store.tabs}
+          active={tab.id}
+          sources={sources}
+          onSwitch={tabs.switchTab}
+          onNew={() =>
+            tabs.newTab(
+              new URLSearchParams(tab.search).get("source") ?? undefined
+            )
+          }
+          onClose={tabs.closeTab}
+        />
+      )}
+    />
+  );
+}
+
+// One search tab's page. It is remounted when the tab changes, so the
+// remembered draft, tag sidebar and scroll restore below apply per tab.
+function BooruSearchPage({
+  tab,
+  onTabChange,
+  onOpenTab,
+  renderTabs,
+}: {
+  tab: SearchTab;
+  onTabChange: (patch: SearchTabPatch) => void;
+  onOpenTab: (search: string) => void;
+  renderTabs: (sources: BooruSource[]) => ReactNode;
+}) {
+  const intl = useIntl();
   const location = useLocation();
   const history = useHistory();
   const followingEnabled = useFollowingEnabled();
-  const remembered = useMemo(() => readBrowserMemory(), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Read once per mount; the page is keyed by tab.
+  const remembered = useMemo((): BrowserMemory => {
+    const memory = readBrowserMemory();
+    return {
+      ...memory,
+      sources: memory?.sources ?? [],
+      settings: memory?.settings ?? false,
+      search: tab.search,
+      query: tab.query,
+      tagSource: tab.tagSource,
+      scroll: tab.scroll,
+    };
+  }, []);
+  const onTabChangeRef = useRef(onTabChange);
+  onTabChangeRef.current = onTabChange;
   const effectiveSearch = location.search || remembered?.search || "";
   const restoreDraft = !!remembered && effectiveSearch === remembered.search;
   const active = useMemo(
@@ -2130,6 +2301,7 @@ export default function BooruBrowser() {
       searchOnTagClick,
     };
     saveBrowserMemory(memory.current);
+    onTabChangeRef.current({ query, tagSource });
   }, [
     effectiveSearch,
     query,
@@ -2144,16 +2316,67 @@ export default function BooruBrowser() {
     sourceOrder,
     searchOnTagClick,
   ]);
+  const restoreScroll = useRef(restoreDraft);
   useEffect(() => {
+    let timer: number | undefined;
+    const flush = () => {
+      window.clearTimeout(timer);
+      timer = undefined;
+      onTabChangeRef.current({ scroll: memory.current.scroll });
+    };
     const rememberScroll = () => {
       if (document.body.classList.contains("modal-open")) return;
+      // Ignore scrolls caused by the new tab's layout until its saved offset
+      // has been restored.
+      if (restoreScroll.current) return;
       memory.current.scroll = window.scrollY;
       saveBrowserMemory(memory.current);
+      if (timer === undefined) timer = window.setTimeout(flush, 300);
     };
+    // A scroll the user makes while results load wins over the saved one.
+    const userScroll = (event: Event) => {
+      // Scrollbar drags and track clicks land on the root element.
+      if (
+        event.type === "pointerdown" &&
+        event.target !== document.documentElement
+      )
+        return;
+      if (
+        event instanceof KeyboardEvent &&
+        (event.target instanceof HTMLInputElement ||
+          event.target instanceof HTMLTextAreaElement ||
+          event.target instanceof HTMLSelectElement ||
+          ![
+            "ArrowUp",
+            "ArrowDown",
+            "PageUp",
+            "PageDown",
+            "Home",
+            "End",
+            " ",
+          ].includes(event.key))
+      )
+        return;
+      restoreScroll.current = false;
+    };
+    const userEvents = [
+      "wheel",
+      "touchmove",
+      "keydown",
+      "pointerdown",
+    ] as const;
     window.addEventListener("scroll", rememberScroll, { passive: true });
-    return () => window.removeEventListener("scroll", rememberScroll);
+    window.addEventListener("pagehide", flush);
+    for (const name of userEvents)
+      window.addEventListener(name, userScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", rememberScroll);
+      window.removeEventListener("pagehide", flush);
+      for (const name of userEvents)
+        window.removeEventListener(name, userScroll);
+      if (timer !== undefined) flush();
+    };
   }, []);
-  const restoreScroll = useRef(restoreDraft);
   useEffect(() => {
     // An explicit q= is a submitted search even when its query is blank.
     // Require the matching source results to finish loading before scrolling;
@@ -2172,20 +2395,27 @@ export default function BooruBrowser() {
             active.pageSize,
             active.favorites,
             active.hideAI,
-            active.showBlacklisted
+            active.showBlacklisted,
+            effectiveMinFavorites(
+              sources?.find((source) => source.id === id)?.engine,
+              active
+            )
           )
       );
     });
     if (
       restoreScroll.current &&
-      (!hasSearch || !!active.error || (sources && resultsReady))
+      (!hasSearch ||
+        !!active.error ||
+        !!sourceError ||
+        (sources && resultsReady))
     ) {
       restoreScroll.current = false;
       window.requestAnimationFrame(() =>
         window.scrollTo(0, remembered?.scroll ?? 0)
       );
     }
-  }, [tagPages, active, remembered, hasSearch, sources]);
+  }, [tagPages, active, remembered, hasSearch, sources, sourceError]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Reload intentionally repeats the source-list request after a configuration failure or settings save.
   useEffect(() => {
     const request = new AbortController();
@@ -2211,6 +2441,28 @@ export default function BooruBrowser() {
     return () => request.abort();
   }, [loadAttempt]);
   const selectedSource = sources?.find((source) => source.id === selected[0]);
+  const showArtists =
+    active.view === "artists" &&
+    !!selectedSource &&
+    isArchiveEngine(selectedSource.engine);
+  const chooseCreator = (value: string) => {
+    if (!selectedSource) return;
+    setQuery(value);
+    history.push({
+      pathname: "/booru",
+      search: browserSearchURL({
+        ...active,
+        sources: [selectedSource.id],
+        query: value,
+        pages: {},
+        inspect: undefined,
+        favorites: undefined,
+        rating: undefined,
+        sort: undefined,
+        view: undefined,
+      }),
+    });
+  };
   const unsupportedRating =
     !!active.favorites ||
     selected.some((id) =>
@@ -2224,7 +2476,28 @@ export default function BooruBrowser() {
         "xweb",
       ].includes(sources?.find((source) => source.id === id)?.engine ?? "")
     );
-  function searchTag(name: string, mode: "add" | "replace" = "replace") {
+  function searchTag(
+    name: string,
+    mode: "add" | "replace" | "tab" = "replace"
+  ) {
+    if (mode === "tab") {
+      if (new TextEncoder().encode(name).length > 1024) {
+        setBookmarkError("Search would exceed 1024 bytes.");
+        return;
+      }
+      onOpenTab(
+        browserSearchURL({
+          ...active,
+          tab: undefined,
+          sources: selected,
+          query: name,
+          pages: {},
+          inspect: undefined,
+          favorites: undefined,
+        })
+      );
+      return;
+    }
     const value =
       mode === "replace"
         ? name
@@ -2241,6 +2514,7 @@ export default function BooruBrowser() {
           ...active,
           sources: selected,
           query: value,
+          view: undefined,
           pages: {},
           inspect: undefined,
           favorites: undefined,
@@ -2328,6 +2602,7 @@ export default function BooruBrowser() {
           />
         </section>
       )}
+      {sources && !showSettings && renderTabs(sources)}
       {sources && (
         <Form
           className="booru-search-card"
@@ -2341,6 +2616,7 @@ export default function BooruBrowser() {
                 favorites: undefined,
                 sources: selected,
                 query: query.trim(),
+                view: undefined,
                 pages: {},
                 inspect: undefined,
                 showIgnored: active.showIgnored,
@@ -2574,6 +2850,7 @@ export default function BooruBrowser() {
                         sources: selected,
                         favorites: true,
                         query: "",
+                        view: undefined,
                         rating: undefined,
                         sort: undefined,
                         pages: {},
@@ -2600,13 +2877,16 @@ export default function BooruBrowser() {
               busy={bookmarkBusy}
               search={browserSearchURL({
                 ...active,
+                tab: undefined,
                 query: active.favorites ? "" : query.trim(),
                 sources: selected,
                 pages: {},
                 inspect: undefined,
               })}
               onSave={(action) => void saveBookmark(action)}
-              onSelect={(search) => history.push({ search })}
+              onSelect={(search) =>
+                history.push({ search: withSearchTab(search, active.tab) })
+              }
             />
             <BooruIconMenu
               label="Sort by"
@@ -2764,29 +3044,101 @@ export default function BooruBrowser() {
               {message("loading_sources", "Loading sources…")}
             </p>
           )}
-          {selectedSource &&
-            ["pawchive", "kemono"].includes(selectedSource.engine) && (
+          {selectedSource && isArchiveEngine(selectedSource.engine) && (
+            <>
               <CreatorSearch
                 key={selectedSource.instance}
                 source={selectedSource}
-                onChoose={(value) => {
-                  setQuery(value);
-                  history.push({
-                    pathname: "/booru",
-                    search: browserSearchURL({
-                      ...active,
-                      sources: [selectedSource.id],
-                      query: value,
-                      pages: {},
-                      inspect: undefined,
-                      favorites: undefined,
-                      rating: undefined,
-                      sort: undefined,
-                    }),
-                  });
-                }}
+                onChoose={chooseCreator}
               />
-            )}
+              <div className="booru-archive-tools">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-pressed={active.view === "artists"}
+                  onClick={() =>
+                    history.push({
+                      pathname: "/booru",
+                      search: browserSearchURL({
+                        ...active,
+                        sources: [selectedSource.id],
+                        view: active.view === "artists" ? undefined : "artists",
+                        inspect: undefined,
+                      }),
+                    })
+                  }
+                >
+                  <FormattedMessage
+                    id="booru_browser.artists_browse_all"
+                    defaultMessage="Browse all {source} artists"
+                    values={{ source: selectedSource.name }}
+                  />
+                </Button>
+                <Form.Group controlId="booru-min-favorites">
+                  <Form.Label>
+                    <FormattedMessage
+                      id="booru_browser.slop_filter"
+                      defaultMessage="Slop filter"
+                    />
+                  </Form.Label>
+                  <Form.Control
+                    as="select"
+                    className="input-control"
+                    // Account favorites are never slop-filtered, so don't
+                    // show a threshold that isn't applied.
+                    disabled={!!active.favorites}
+                    value={
+                      active.favorites ? "" : String(active.minFavorites ?? "")
+                    }
+                    onChange={(event) => {
+                      const value = Number(event.currentTarget.value);
+                      history.push({
+                        search: browserSearchURL({
+                          ...active,
+                          minFavorites: value > 0 ? value : undefined,
+                          pages: {},
+                          inspect: undefined,
+                        }),
+                      });
+                    }}
+                  >
+                    <option value="">
+                      {intl.formatMessage({
+                        id: "booru_browser.slop_filter_off",
+                        defaultMessage: "Show every artist",
+                      })}
+                    </option>
+                    {[
+                      ...new Set([
+                        ...MIN_FAVORITES_CHOICES,
+                        ...(active.minFavorites ? [active.minFavorites] : []),
+                      ]),
+                    ]
+                      .sort((a, b) => a - b)
+                      .map((value) => (
+                        <option key={value} value={value}>
+                          {intl.formatMessage(
+                            {
+                              id: "booru_browser.slop_filter_option",
+                              defaultMessage:
+                                "Hide artists under {count} favorites",
+                            },
+                            { count: value.toLocaleString() }
+                          )}
+                        </option>
+                      ))}
+                  </Form.Control>
+                  <Form.Text className="text-muted">
+                    <FormattedMessage
+                      id="booru_browser.slop_filter_help"
+                      defaultMessage="Hides posts by artists few {source} users favorited, which is where most low-effort and AI posts come from. Hide AI-generated posts (robot button) also hides posts labelled as AI in their text. An artist you open is never filtered."
+                      values={{ source: selectedSource.name }}
+                    />
+                  </Form.Text>
+                </Form.Group>
+              </div>
+            </>
+          )}
           <details className="booru-help">
             <summary>Search help</summary>
             <p>
@@ -2829,7 +3181,23 @@ export default function BooruBrowser() {
             verification.
           </p>
         </aside>
-        <section className="booru-results" aria-label="Remote posts">
+        {showArtists && selectedSource && (
+          <CreatorDirectory
+            key={selectedSource.instance}
+            source={selectedSource}
+            onChoose={chooseCreator}
+            onClose={() =>
+              history.push({
+                search: browserSearchURL({ ...active, view: undefined }),
+              })
+            }
+          />
+        )}
+        <section
+          className="booru-results"
+          aria-label="Remote posts"
+          hidden={showArtists}
+        >
           {(!hasSearch || !sources) && !sourceError && (
             <div className="booru-empty">
               <h3>Discover posts</h3>
@@ -2850,6 +3218,10 @@ export default function BooruBrowser() {
             </Alert>
           )}
           {hasSearch &&
+            // The artist list replaces the posts; don't load hidden posts
+            // (it would also compete with the artist list on the archive's
+            // rate limit). Closing the list loads them, with ♥ counts.
+            !showArtists &&
             !active.error &&
             !unknown &&
             sources &&
@@ -2858,7 +3230,7 @@ export default function BooruBrowser() {
               return (
                 source && (
                   <SourceResults
-                    key={`${id}:${active.favorites}:${active.query}:${active.pages[id]}:${loadAttempt}:${active.sort}:${active.rating}:${active.pageSize}:${active.showBlacklisted}`}
+                    key={`${id}:${active.favorites}:${active.query}:${active.pages[id]}:${loadAttempt}:${active.sort}:${active.rating}:${active.pageSize}:${active.showBlacklisted}:${active.minFavorites}`}
                     source={source}
                     markSeenOnView={markSeenOnView}
                     suspended={showSettings}
@@ -2938,8 +3310,9 @@ function PageTags({
     | "favorites"
     | "hideAI"
     | "showBlacklisted"
+    | "minFavorites"
   >;
-  onTag: (name: string, mode?: "add" | "replace") => void;
+  onTag: (name: string, mode?: "add" | "replace" | "tab") => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const source = sources.find((item) => item.id === selected) ?? sources[0];
@@ -2956,7 +3329,8 @@ function PageTags({
         filters.pageSize,
         filters.favorites,
         filters.hideAI,
-        filters.showBlacklisted
+        filters.showBlacklisted,
+        effectiveMinFavorites(source?.engine, filters)
       )
       ? loaded.posts
       : [];
@@ -3021,7 +3395,11 @@ function PageTags({
         )}
         <p className="small text-muted">
           Counts cover this loaded page only. Tag-click search behavior can be
-          changed in Settings.
+          changed in Settings.{" "}
+          <FormattedMessage
+            id="booru_browser.search_tabs.tag_hint"
+            defaultMessage="Ctrl-click or middle-click a tag to open it in a new search tab."
+          />
         </p>
         {posts.length === 0 && (
           <p className="small text-muted">No loaded tags from this source.</p>
@@ -3045,7 +3423,20 @@ function PageTags({
                         variant="link"
                         size="sm"
                         title={`Use tag ${tag.name}`}
-                        onClick={() => onTag(tag.name)}
+                        onClick={(event) =>
+                          onTag(
+                            tag.name,
+                            event.ctrlKey || event.metaKey ? "tab" : undefined
+                          )
+                        }
+                        onMouseDown={(event) => {
+                          if (event.button === 1) event.preventDefault();
+                        }}
+                        onAuxClick={(event) => {
+                          if (event.button !== 1) return;
+                          event.preventDefault();
+                          onTag(tag.name, "tab");
+                        }}
                       >
                         {tag.name.replace(/_/g, " ")}
                       </Button>
