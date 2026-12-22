@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/stashapp/stash/pkg/booru"
@@ -18,13 +19,27 @@ type booruPageFilters struct {
 	hideBlocked    bool
 	hideIgnored    bool
 	excludeIgnored func(context.Context, []booru.Post) ([]booru.Post, error)
+	// minFavorites hides archive (Pawchive, Kemono) posts whose creator has
+	// fewer directory favorites. Creators missing from the directory stay.
+	minFavorites     int
+	creatorFavorites func(booru.Post) (int, bool)
 }
+
+const booruMaxMinFavorites = 1000000
 
 func (f booruPageFilters) keep(post booru.Post) bool {
 	if f.media != "" && booruPostMedia(post) != f.media {
 		return false
 	}
+	if f.minFavorites > 0 && f.creatorFavorites != nil {
+		if favorites, ok := f.creatorFavorites(post); ok && favorites < f.minFavorites {
+			return false
+		}
+	}
 	if f.hideAI {
+		if post.AIDisclosed {
+			return false
+		}
 		for _, tag := range post.Tags {
 			if strings.ToLower(strings.NewReplacer("-", "_", " ", "_").Replace(tag.Name)) == "ai_generated" {
 				return false
@@ -52,7 +67,7 @@ func fillBooruPage(ctx context.Context, source booru.Source, page, limit int, fi
 	}
 	firstIndex := (page - 1) * limit
 	upstreamPage, eligible := 1, 0
-	if (!filters.hideBlocked || len(source.BlacklistTags) == 0) && filters.media == "" && !filters.hideAI && !filters.hideIgnored {
+	if (!filters.hideBlocked || len(source.BlacklistTags) == 0) && filters.media == "" && !filters.hideAI && !filters.hideIgnored && filters.minFavorites == 0 {
 		upstreamPage = firstIndex/booru.MaxLimit + 1
 		eligible = (upstreamPage - 1) * booru.MaxLimit
 	}
@@ -80,6 +95,13 @@ func fillBooruPage(ctx context.Context, source booru.Source, page, limit int, fi
 			batch.Posts, err = filters.excludeIgnored(ctx, batch.Posts)
 			if err != nil {
 				return booru.Result{}, err
+			}
+		}
+		if filters.creatorFavorites != nil {
+			for i := range batch.Posts {
+				if favorites, ok := filters.creatorFavorites(batch.Posts[i]); ok {
+					batch.Posts[i].CreatorFavorites = &favorites
+				}
 			}
 		}
 		for i, post := range batch.Posts {
@@ -169,7 +191,7 @@ func (rs booruBrowserRoutes) booruUnignored(ctx context.Context, source booru.So
 // legacy API consumers continue to use the 1–50 upstream page size.
 func booruPageRequestFilters(q url.Values) (bool, booruPageFilters, bool) {
 	fill := q.Get("fill") == "1"
-	if (q.Has("fill") && (!fill || len(q["fill"]) != 1)) || len(q["media"]) > 1 || len(q["ai"]) > 1 || len(q["ignored"]) > 1 || len(q["limit"]) > 1 || len(q["page"]) > 1 {
+	if (q.Has("fill") && (!fill || len(q["fill"]) != 1)) || len(q["media"]) > 1 || len(q["ai"]) > 1 || len(q["ignored"]) > 1 || len(q["minfav"]) > 1 || len(q["limit"]) > 1 || len(q["page"]) > 1 {
 		return false, booruPageFilters{}, false
 	}
 	f := booruPageFilters{media: q.Get("media"), hideAI: q.Get("ai") == "hide", hideIgnored: q.Get("ignored") == "hide"}
@@ -179,8 +201,43 @@ func booruPageRequestFilters(q url.Values) (bool, booruPageFilters, bool) {
 	if (q.Has("ai") && !f.hideAI) || (q.Has("ignored") && !f.hideIgnored) {
 		return false, f, false
 	}
-	if !fill && (f.media != "" || f.hideAI || f.hideIgnored) {
+	if raw := q.Get("minfav"); q.Has("minfav") {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > booruMaxMinFavorites || strconv.Itoa(n) != raw {
+			return false, f, false
+		}
+		f.minFavorites = n
+	}
+	if !fill && (f.media != "" || f.hideAI || f.hideIgnored || f.minFavorites > 0) {
 		return false, f, false
 	}
 	return fill, f, true
+}
+
+// archiveFavoritesFilter turns on the minimum-favorites filter for archive
+// searches. It loads the artist directory first (shared and cached for an
+// hour) and is off for creator: searches, where the artist was chosen.
+func (rs booruBrowserRoutes) archiveFavoritesFilter(ctx context.Context, source booru.Source, query string, filters *booruPageFilters) error {
+	if filters.minFavorites == 0 {
+		return nil
+	}
+	directory, ok := rs.client.(interface {
+		LoadCreatorDirectory(context.Context, booru.Source) error
+		CachedCreatorFavorites(booru.Source, string, string) (int, bool)
+	})
+	if !ok || !booru.ArchiveCreatorEngine(source.Engine) || strings.HasPrefix(strings.TrimSpace(query), "creator:") {
+		filters.minFavorites = 0
+		return nil
+	}
+	if err := directory.LoadCreatorDirectory(ctx, source); err != nil {
+		return err
+	}
+	filters.creatorFavorites = func(post booru.Post) (int, bool) {
+		service, id, found := strings.Cut(post.Author, "/")
+		if !found || id == "" || id != post.AuthorID {
+			return 0, false
+		}
+		return directory.CachedCreatorFavorites(source, service, id)
+	}
+	return nil
 }

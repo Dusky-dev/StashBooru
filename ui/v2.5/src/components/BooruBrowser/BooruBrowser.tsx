@@ -75,7 +75,10 @@ import {
   type BrowserSearch,
   MAX_BOORU_PAGE,
   postMediaKind,
+  effectiveMinFavorites,
   isAIGeneratedPost,
+  isArchiveEngine,
+  MIN_FAVORITES_CHOICES,
   browserResultSignature,
   browserSearchURL,
   readBooruResponse,
@@ -105,6 +108,7 @@ import {
 } from "./SearchTabStrip";
 import { SourceSettings } from "./SourceSettings";
 import { SourceSelector } from "./SourceSelector";
+import { CreatorDirectory, compactCount } from "./CreatorDirectory";
 import { CreatorSearch } from "./CreatorSearch";
 import { appendSearchTag } from "./completion";
 import TextUtils from "src/utils/text";
@@ -1339,12 +1343,27 @@ function PostMeta({ post }: { post: BooruPost }) {
   const intl = useIntl();
   const date = postDateLabel(post, intl.locale);
   const title = post.title?.trim();
-  if (!title && !date) return null;
+  const favorites = post.creatorFavorites;
+  if (!title && !date && favorites === undefined) return null;
   return (
     <span className="booru-post-meta">
       {title && (
         <span className="booru-post-title" title={title}>
           {title}
+        </span>
+      )}
+      {favorites !== undefined && (
+        <span
+          className="booru-post-creator-favorites"
+          title={intl.formatMessage(
+            {
+              id: "booru_browser.artist_favorites_title",
+              defaultMessage: "The artist has {count} favorites",
+            },
+            { count: favorites.toLocaleString() }
+          )}
+        >
+          ♥ {compactCount(favorites)}
         </span>
       )}
       {date && (
@@ -1445,6 +1464,7 @@ function SourceResults({
     | "favorites"
     | "hideAI"
     | "showBlacklisted"
+    | "minFavorites"
   >;
   thumbnails: boolean;
   hidePawchiveWithoutPreview: boolean;
@@ -1471,6 +1491,13 @@ function SourceResults({
     urls: Set<string>;
   }>();
   const isPawchive = source.engine === "pawchive";
+  // The artist-favorites slop filter applies to Pawchive/Kemono searches,
+  // never to account favorites or a chosen creator's own posts (the server
+  // skips creator: searches too).
+  const archiveMinFavorites = effectiveMinFavorites(source.engine, {
+    minFavorites: filters.minFavorites,
+    favorites,
+  });
   const hideMissingPreview = isPawchive && hidePawchiveWithoutPreview;
   const pawchiveThumbnail = useCallback(
     (post: BooruPost) =>
@@ -1541,7 +1568,8 @@ function SourceResults({
     filters.pageSize,
     favorites,
     filters.hideAI,
-    filters.showBlacklisted
+    filters.showBlacklisted,
+    archiveMinFavorites
   );
   const [review, setReview] = useState<ReviewState[]>([]);
   const [retry, setRetry] = useState(0);
@@ -1636,6 +1664,7 @@ function SourceResults({
       fill: "1",
       ...(filters.media ? { media: filters.media } : {}),
       ...(filters.hideAI ? { ai: "hide" } : {}),
+      ...(archiveMinFavorites ? { minfav: String(archiveMinFavorites) } : {}),
       ...(!showIgnored ? { ignored: "hide" } : {}),
       ...(filters.sort ? { sort: filters.sort } : {}),
       ...(filters.rating ? { rating: filters.rating } : {}),
@@ -1678,6 +1707,7 @@ function SourceResults({
     filters.pageSize,
     filters.media,
     filters.hideAI,
+    archiveMinFavorites,
     showIgnored,
     filters.showBlacklisted,
     suspended,
@@ -1855,9 +1885,31 @@ function SourceResults({
           )}
           {(filters.media || filters.hideAI) && (
             <p className="small text-muted">
-              Showing {matchingPosts.length} posts after the selected filters.
-              Hidden posts are replaced from subsequent provider pages when
-              available; AI-generated detection uses explicit tags only.
+              {["pawchive", "kemono"].includes(source.engine) ? (
+                <FormattedMessage
+                  id="booru_browser.filters_note_archive"
+                  defaultMessage="Showing {count} posts after the selected filters. Hidden posts are replaced from subsequent provider pages when available; AI-generated detection uses explicit tags and AI labels in the post title or text."
+                  values={{ count: matchingPosts.length }}
+                />
+              ) : (
+                <FormattedMessage
+                  id="booru_browser.filters_note"
+                  defaultMessage="Showing {count} posts after the selected filters. Hidden posts are replaced from subsequent provider pages when available; AI-generated detection uses explicit tags only."
+                  values={{ count: matchingPosts.length }}
+                />
+              )}
+            </p>
+          )}
+          {!!archiveMinFavorites && !query.trim().startsWith("creator:") && (
+            <p className="small text-muted" role="status">
+              <FormattedMessage
+                id="booru_browser.slop_filter_status"
+                defaultMessage="Hiding posts by artists with fewer than {count} favorites on {source}. Artists not in the artist list are kept."
+                values={{
+                  count: archiveMinFavorites.toLocaleString(),
+                  source: source.name,
+                }}
+              />
             </p>
           )}
           <BooruReview
@@ -2094,6 +2146,7 @@ function BooruSearchPage({
   onOpenTab: (search: string) => void;
   renderTabs: (sources: BooruSource[]) => ReactNode;
 }) {
+  const intl = useIntl();
   const location = useLocation();
   const history = useHistory();
   const followingEnabled = useFollowingEnabled();
@@ -2341,7 +2394,11 @@ function BooruSearchPage({
             active.pageSize,
             active.favorites,
             active.hideAI,
-            active.showBlacklisted
+            active.showBlacklisted,
+            effectiveMinFavorites(
+              sources?.find((source) => source.id === id)?.engine,
+              active
+            )
           )
       );
     });
@@ -2383,6 +2440,28 @@ function BooruSearchPage({
     return () => request.abort();
   }, [loadAttempt]);
   const selectedSource = sources?.find((source) => source.id === selected[0]);
+  const showArtists =
+    active.view === "artists" &&
+    !!selectedSource &&
+    isArchiveEngine(selectedSource.engine);
+  const chooseCreator = (value: string) => {
+    if (!selectedSource) return;
+    setQuery(value);
+    history.push({
+      pathname: "/booru",
+      search: browserSearchURL({
+        ...active,
+        sources: [selectedSource.id],
+        query: value,
+        pages: {},
+        inspect: undefined,
+        favorites: undefined,
+        rating: undefined,
+        sort: undefined,
+        view: undefined,
+      }),
+    });
+  };
   const unsupportedRating =
     !!active.favorites ||
     selected.some((id) =>
@@ -2434,6 +2513,7 @@ function BooruSearchPage({
           ...active,
           sources: selected,
           query: value,
+          view: undefined,
           pages: {},
           inspect: undefined,
           favorites: undefined,
@@ -2534,6 +2614,7 @@ function BooruSearchPage({
                 favorites: undefined,
                 sources: selected,
                 query: query.trim(),
+                view: undefined,
                 pages: {},
                 inspect: undefined,
                 showIgnored: active.showIgnored,
@@ -2767,6 +2848,7 @@ function BooruSearchPage({
                         sources: selected,
                         favorites: true,
                         query: "",
+                        view: undefined,
                         rating: undefined,
                         sort: undefined,
                         pages: {},
@@ -2960,29 +3042,101 @@ function BooruSearchPage({
               {message("loading_sources", "Loading sources…")}
             </p>
           )}
-          {selectedSource &&
-            ["pawchive", "kemono"].includes(selectedSource.engine) && (
+          {selectedSource && isArchiveEngine(selectedSource.engine) && (
+            <>
               <CreatorSearch
                 key={selectedSource.instance}
                 source={selectedSource}
-                onChoose={(value) => {
-                  setQuery(value);
-                  history.push({
-                    pathname: "/booru",
-                    search: browserSearchURL({
-                      ...active,
-                      sources: [selectedSource.id],
-                      query: value,
-                      pages: {},
-                      inspect: undefined,
-                      favorites: undefined,
-                      rating: undefined,
-                      sort: undefined,
-                    }),
-                  });
-                }}
+                onChoose={chooseCreator}
               />
-            )}
+              <div className="booru-archive-tools">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-pressed={active.view === "artists"}
+                  onClick={() =>
+                    history.push({
+                      pathname: "/booru",
+                      search: browserSearchURL({
+                        ...active,
+                        sources: [selectedSource.id],
+                        view: active.view === "artists" ? undefined : "artists",
+                        inspect: undefined,
+                      }),
+                    })
+                  }
+                >
+                  <FormattedMessage
+                    id="booru_browser.artists_browse_all"
+                    defaultMessage="Browse all {source} artists"
+                    values={{ source: selectedSource.name }}
+                  />
+                </Button>
+                <Form.Group controlId="booru-min-favorites">
+                  <Form.Label>
+                    <FormattedMessage
+                      id="booru_browser.slop_filter"
+                      defaultMessage="Slop filter"
+                    />
+                  </Form.Label>
+                  <Form.Control
+                    as="select"
+                    className="input-control"
+                    // Account favorites are never slop-filtered, so don't
+                    // show a threshold that isn't applied.
+                    disabled={!!active.favorites}
+                    value={
+                      active.favorites ? "" : String(active.minFavorites ?? "")
+                    }
+                    onChange={(event) => {
+                      const value = Number(event.currentTarget.value);
+                      history.push({
+                        search: browserSearchURL({
+                          ...active,
+                          minFavorites: value > 0 ? value : undefined,
+                          pages: {},
+                          inspect: undefined,
+                        }),
+                      });
+                    }}
+                  >
+                    <option value="">
+                      {intl.formatMessage({
+                        id: "booru_browser.slop_filter_off",
+                        defaultMessage: "Show every artist",
+                      })}
+                    </option>
+                    {[
+                      ...new Set([
+                        ...MIN_FAVORITES_CHOICES,
+                        ...(active.minFavorites ? [active.minFavorites] : []),
+                      ]),
+                    ]
+                      .sort((a, b) => a - b)
+                      .map((value) => (
+                        <option key={value} value={value}>
+                          {intl.formatMessage(
+                            {
+                              id: "booru_browser.slop_filter_option",
+                              defaultMessage:
+                                "Hide artists under {count} favorites",
+                            },
+                            { count: value.toLocaleString() }
+                          )}
+                        </option>
+                      ))}
+                  </Form.Control>
+                  <Form.Text className="text-muted">
+                    <FormattedMessage
+                      id="booru_browser.slop_filter_help"
+                      defaultMessage="Hides posts by artists few {source} users favorited, which is where most low-effort and AI posts come from. Hide AI-generated posts (robot button) also hides posts labelled as AI in their text. An artist you open is never filtered."
+                      values={{ source: selectedSource.name }}
+                    />
+                  </Form.Text>
+                </Form.Group>
+              </div>
+            </>
+          )}
           <details className="booru-help">
             <summary>Search help</summary>
             <p>
@@ -3025,7 +3179,23 @@ function BooruSearchPage({
             verification.
           </p>
         </aside>
-        <section className="booru-results" aria-label="Remote posts">
+        {showArtists && selectedSource && (
+          <CreatorDirectory
+            key={selectedSource.instance}
+            source={selectedSource}
+            onChoose={chooseCreator}
+            onClose={() =>
+              history.push({
+                search: browserSearchURL({ ...active, view: undefined }),
+              })
+            }
+          />
+        )}
+        <section
+          className="booru-results"
+          aria-label="Remote posts"
+          hidden={showArtists}
+        >
           {(!hasSearch || !sources) && !sourceError && (
             <div className="booru-empty">
               <h3>Discover posts</h3>
@@ -3046,6 +3216,10 @@ function BooruSearchPage({
             </Alert>
           )}
           {hasSearch &&
+            // The artist list replaces the posts; don't load hidden posts
+            // (it would also compete with the artist list on the archive's
+            // rate limit). Closing the list loads them, with ♥ counts.
+            !showArtists &&
             !active.error &&
             !unknown &&
             sources &&
@@ -3054,7 +3228,7 @@ function BooruSearchPage({
               return (
                 source && (
                   <SourceResults
-                    key={`${id}:${active.favorites}:${active.query}:${active.pages[id]}:${loadAttempt}:${active.sort}:${active.rating}:${active.pageSize}:${active.showBlacklisted}`}
+                    key={`${id}:${active.favorites}:${active.query}:${active.pages[id]}:${loadAttempt}:${active.sort}:${active.rating}:${active.pageSize}:${active.showBlacklisted}:${active.minFavorites}`}
                     source={source}
                     markSeenOnView={markSeenOnView}
                     suspended={showSettings}
@@ -3134,6 +3308,7 @@ function PageTags({
     | "favorites"
     | "hideAI"
     | "showBlacklisted"
+    | "minFavorites"
   >;
   onTag: (name: string, mode?: "add" | "replace" | "tab") => void;
 }) {
@@ -3152,7 +3327,8 @@ function PageTags({
         filters.pageSize,
         filters.favorites,
         filters.hideAI,
-        filters.showBlacklisted
+        filters.showBlacklisted,
+        effectiveMinFavorites(source?.engine, filters)
       )
       ? loaded.posts
       : [];

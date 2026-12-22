@@ -43,6 +43,9 @@ func (rs booruBrowserRoutes) AccountFavorites(w http.ResponseWriter, r *http.Req
 		return
 	}
 	var result booru.Result
+	// The account's own favorites were chosen on purpose; never hide them by
+	// creator popularity.
+	filters.minFavorites = 0
 	if fill {
 		filters.hideBlocked = len(blacklistMode) == 0
 		if filters.hideIgnored {

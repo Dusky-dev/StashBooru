@@ -1,3 +1,27 @@
+## StashBooru 1.68.0: Pawchive artists page and slop filter — 2026-12-22
+
+- Baseline: develop after PR 506 (1.63.0 notes). Owner asked for a Pawchive
+  artists page and "slop filtering, maybe sorting by the artist's number of
+  favorites". Pawchive's /api/v1/creators (about 101k rows, 16 MB) carries
+  `favorited`, `updated` and `indexed`; posts carry no popularity count, so
+  artist favorites are the only quality signal.
+- pkg/booru/creators.go: Creator gains Favorited/Updated/Indexed. The cached
+  directory (TTL now 1 hour) keeps favorites and updated orderings, a
+  favorites map and the service list. ListCreators(CreatorListOptions)
+  allows an empty query, service filter and sort favorites/updated/name/
+  relevance; SearchCreators keeps its alphabetical name-search contract.
+  GET /booru-browser/creators takes `sort` and `service`.
+- pkg/booru/archive_slop.go: ArchiveAIDisclosed (conservative label regex
+  with a disclaimer pass) sets Post.AIDisclosed; Hide AI (server fill and
+  UI isAIGeneratedPost) honours it. Posts get CreatorFavorites from an
+  already loaded directory only (never fetched for a plain search).
+- internal/api/booru_page_fill.go: `minfav` (filled mode only) loads the
+  directory, annotates and drops posts below the threshold; creators missing
+  from the directory are kept; off for creator: searches, non-archive
+  sources and account favorites.
+- UI: CreatorDirectory.tsx (view=artists), sidebar "Slop filter" (minfav in
+  the URL), ♥ count in PostMeta. Test: booru-browser.mjs section after the
+  hide-without-preview checks.
 ## StashBooru 1.67.0: persistent search tabs in the Booru browser — 2026-12-22
 
 - Baseline: develop cf76206 (1.63.0). Owner asked for multiple search pages
