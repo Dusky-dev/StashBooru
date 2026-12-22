@@ -1,3 +1,18 @@
+## StashBooru 1.64.0: conversion queue inside the Media converter — 2026-12-22
+
+- Owner ask: "show the job queue for conversions in the media converter tab
+  (not a link to the job queue like current implementation)".
+- ui/v2.5/src/components/Shared/ConversionQueue.tsx: ProcessingQueue filters
+  the global JobQueueProvider state (useOptionalJobNotices) by job
+  description. Conversion jobs are "Media converter: <action>"
+  (routes_media_conversion*.go); upscaling jobs are "Upscale images (create
+  copies)" and "Image upscaling restore: <action>". Renaming those server
+  descriptions breaks the filter: update isConversionJob/isUpscalingJob.
+- JobTable takes filter, label, highlightJobID, emptyMessage, compact. With a
+  filter, "Dismiss all failures" only dismisses the filtered jobs.
+- JobQueueLink removed (it had no other users).
+- Test: tests/browser/conversion-queue.mjs (fixture conversion-queue.tsx,
+  in the Job feedback workflow).
 ## StashBooru 1.63.4: Pawchive re-downloads after its path change — 2026-12-22
 
 - Cause: Pawchive file paths gained a shard digit (`/2f4/be/<sha256>.ext`,
