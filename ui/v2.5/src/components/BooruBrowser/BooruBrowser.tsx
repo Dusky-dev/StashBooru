@@ -93,7 +93,9 @@ import { BooruArchive } from "./BooruArchive";
 import {
   type BrowserMemory,
   readBrowserMemory,
+  readQueryRewrite,
   saveBrowserMemory,
+  saveQueryRewrite,
 } from "./browser";
 import { type SearchTab, withSearchTab } from "./searchTabs";
 import {
@@ -1602,10 +1604,23 @@ function SourceResults({
       setBlacklistBusy(false);
     }
   }
+  // An empty search typed with spaces or commas is retried by the server in
+  // the site's tag format ("kaguya shinomiya" -> "shinomiya_kaguya"). Keep
+  // the query that worked so later pages ask for it directly.
+  // Page 1 always asks for the typed query again, so a search that now has
+  // results is not hidden behind an old rewrite.
+  const [rewrite, setRewrite] = useState(() =>
+    page > 1 ? readQueryRewrite(source.instance, query) : undefined
+  );
+  const activeRewrite = rewrite?.from === query ? rewrite : undefined;
   const controller = useRef<AbortController>();
   useEffect(() => {
     if (suspended) return;
     const request = new AbortController();
+    // Each page mounts its own results, so the query that worked is kept
+    // for this tab's session rather than in component state.
+    const rewritten =
+      page > 1 ? readQueryRewrite(source.instance, query)?.to : undefined;
     controller.current = request;
     // Keep review controls mounted during a refill, preserving the Undo action.
     if (retry === 0) setResult(undefined);
@@ -1615,7 +1630,7 @@ function SourceResults({
     const params = new URLSearchParams({
       source: source.id,
       instance: source.instance,
-      q: query,
+      q: rewritten ?? query,
       page: String(page),
       limit: String(filters.pageSize ?? 24),
       fill: "1",
@@ -1633,6 +1648,13 @@ function SourceResults({
       .then(readBooruResponse<BooruResult>)
       .then((value) => {
         if (!request.signal.aborted) {
+          if (page === 1) {
+            const next = value.rewrittenQuery
+              ? { from: query, to: value.rewrittenQuery }
+              : undefined;
+            saveQueryRewrite(source.instance, query, next?.to);
+            setRewrite(next);
+          }
           setResult(value);
         }
       })
@@ -1771,8 +1793,28 @@ function SourceResults({
       )}
       {result && (
         <>
-          <IdentityAlsoOn source={source} query={query} />
-          {result.searchNotice && (
+          <IdentityAlsoOn source={source} query={activeRewrite?.to ?? query} />
+          {activeRewrite && (
+            <Alert variant="info" className="booru-query-rewrite">
+              <FormattedMessage
+                id="booru_browser.query_rewritten"
+                defaultMessage="No posts matched “{from}”. Showing results for “{to}” instead."
+                values={{ from: activeRewrite.from, to: activeRewrite.to }}
+              />{" "}
+              <Button
+                variant="link"
+                size="sm"
+                className="p-0 align-baseline"
+                onClick={() => onTag(activeRewrite.to, "replace")}
+              >
+                <FormattedMessage
+                  id="booru_browser.query_rewritten_use"
+                  defaultMessage="Use this search"
+                />
+              </Button>
+            </Alert>
+          )}
+          {result.searchNotice && !result.rewrittenQuery && (
             <Alert variant="info">{result.searchNotice}</Alert>
           )}
           {result.categoryStatus === "loading" && (

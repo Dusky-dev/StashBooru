@@ -1,3 +1,4 @@
+import { useConversionEnabled } from "src/components/Shared/conversionSwitch";
 import { DetailStackFilmstrip } from "src/components/VisualStacks/StackFilmstrip";
 import { Button, Tab, Nav, Dropdown } from "react-bootstrap";
 import React, {
@@ -82,6 +83,7 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
   const location = useLocation();
   const Toast = useToast();
   const intl = useIntl();
+  const conversionOn = useConversionEnabled();
   const { configuration } = useConfigurationContext();
 
   const [incrementO] = useImageIncrementO(image.id);
@@ -287,7 +289,7 @@ const ImagePage: React.FC<IProps> = ({ image, onMetadataApplied }) => {
             className="bg-secondary text-white"
             onClick={() => setIsConverterOpen(true)}
           >
-            Convert media…
+            {conversionOn ? "Convert media…" : "Revert converted media…"}
           </Dropdown.Item>
           <Dropdown.Item
             key="delete-image"

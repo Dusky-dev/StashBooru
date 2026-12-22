@@ -1,3 +1,4 @@
+import { useConversionEnabled } from "src/components/Shared/conversionSwitch";
 import { type Ref, useEffect, useRef, useState } from "react";
 import { Alert, Button } from "react-bootstrap";
 import { FormattedMessage } from "react-intl";
@@ -70,7 +71,10 @@ export function BooruDownload({
   const [state, setState] = useState<DownloadState | undefined>(() =>
     rememberedJob(identity)
   );
-  const [convert, setConvert] = useState(false);
+  const [savedConvert, setConvert] = useState(false);
+  // While conversion is turned off the saved choice is kept but not used.
+  const conversionOn = useConversionEnabled();
+  const convert = conversionOn && savedConvert;
   const [directory, setDirectory] = useState("");
   const [maxFileSizeMiB, setMaxFileSizeMiB] = useState(256);
   const [picker, setPicker] = useState(false);
@@ -251,7 +255,7 @@ export function BooruDownload({
       )}
       {/* On its own line, labelled, away from the download buttons so it
           is not switched off by a near miss. */}
-      {!compact && !flash && (
+      {!compact && !flash && conversionOn && (
         <div className="booru-convert-row mb-2">
           <Button
             size="sm"
@@ -266,7 +270,7 @@ export function BooruDownload({
                 : "The original is saved. Click to convert with Media converter defaults."
             }
             disabled={busy || running || !ready}
-            onClick={() => setConvert(!convert)}
+            onClick={() => setConvert(!savedConvert)}
           >
             <Icon icon={convert ? faToggleOn : faToggleOff} />{" "}
             <FormattedMessage

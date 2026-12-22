@@ -140,13 +140,26 @@ try {
     // Finding an artist on another site: the archive's creator directory,
     // tag autocomplete elsewhere, and a few posts to check.
     const searches = [];
-    await page.route("**/booru-browser/creators?*", (route) =>
-      reply(route, {
+    await page.route("**/booru-browser/creators?*", (route) => {
+      // A creator tag the archive cannot confirm right now.
+      if (
+        new URL(route.request().url()).searchParams.get("q") ===
+        "creator:patreon:555"
+      )
+        return route.fulfill({
+          status: 502,
+          contentType: "application/json",
+          body: JSON.stringify({
+            code: "unavailable",
+            message: "Artist directory could not be loaded.",
+          }),
+        });
+      return reply(route, {
         creators: [{ id: "49481727", name: "Waligner", service: "patreon" }],
         page: 1,
         hasMore: false,
-      })
-    );
+      });
+    });
     await page.route("**/booru-browser/autocomplete?*", (route) =>
       reply(route, {
         suggestions: [
@@ -655,6 +668,17 @@ try {
     await connections
       .getByLabel("Site", { exact: true })
       .selectOption("pawchive");
+    // A creator tag finds the account too, and can be used as typed when
+    // the archive cannot be reached to confirm it.
+    await connections
+      .getByText("creator:patreon:194961034", { exact: true })
+      .waitFor();
+    await connections
+      .getByLabel("Their name on Pawchive")
+      .fill("creator:patreon:555");
+    await connections
+      .getByRole("button", { name: "Use “creator:patreon:555” exactly" })
+      .waitFor();
     await connections.getByLabel("Their name on Pawchive").fill("Waligner");
     await connections
       .getByRole("button", { name: "Waligner", exact: true })

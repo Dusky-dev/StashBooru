@@ -21,6 +21,9 @@ on:
       - 'ui/v2.5/tests/browser/fixtures/processing-job-resume*'
       - 'ui/v2.5/tests/browser/job-feedback.mjs'
       - 'ui/v2.5/tests/browser/jobs-stacks.mjs'
+      - 'ui/v2.5/tests/browser/conversion-queue.mjs'
+      - 'ui/v2.5/tests/browser/fixtures/conversion-queue*'
+      - 'ui/v2.5/src/components/Shared/ConversionQueue.tsx'
       - 'ui/v2.5/tests/browser/conversion-review.mjs'
       - 'ui/v2.5/tests/browser/fixtures/job-feedback*'
       - 'ui/v2.5/tests/browser/fixtures/jobs-stacks*'
@@ -76,6 +79,7 @@ jobs:
           node tests/browser/job-feedback.mjs
           node tests/browser/conversion-review.mjs
           node tests/browser/jobs-stacks.mjs
+          node tests/browser/conversion-queue.mjs
           node tests/browser/on-this-day.mjs
           node tests/browser/more-like-this.mjs
           node tests/browser/stacking.mjs

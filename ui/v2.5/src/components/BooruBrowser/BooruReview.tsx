@@ -469,7 +469,11 @@ export function BooruReview({
         </p>
       )}
       <div
-        className={displayMode === "wall" ? "booru-wall" : "booru-grid"}
+        className={
+          displayMode === "wall"
+            ? `booru-wall${targets.length > 0 ? " has-selection" : ""}`
+            : "booru-grid"
+        }
         style={
           displayMode === "grid"
             ? ({
