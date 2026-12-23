@@ -157,14 +157,24 @@ func cloneBooruPosts(posts []booru.Post) []booru.Post {
 	return out
 }
 
-// booruPostsSize estimates memory use: fixed struct sizes plus long strings.
+// booruPostsSize estimates memory use: fixed struct sizes plus every string.
 func booruPostsSize(posts []booru.Post) int {
 	size := 64
 	for _, post := range posts {
-		size += 640 + len(post.PostURL) + len(post.PreviewURL) + len(post.SampleURL) + len(post.OriginalURL) +
-			len(post.Title) + len(post.Filename) + len(post.MediaNotice)
+		size += 640
+		for _, value := range []string{
+			post.ID, post.SourceID, post.PostURL, post.PreviewURL, post.SampleURL, post.OriginalURL,
+			post.DirectPreviewURL, post.DirectSampleURL, post.MediaKey, post.MD5, post.Rating, post.Format,
+			post.RemoteID, post.Title, post.Author, post.AuthorID, post.Filename, post.CreatedAt, post.ChangedAt,
+			post.MediaNotice,
+		} {
+			size += len(value)
+		}
+		for _, id := range post.PreviousIDs {
+			size += 16 + len(id)
+		}
 		for _, tag := range post.Tags {
-			size += 80 + len(tag.Name) + len(tag.Label) + len(tag.CanonicalName)
+			size += 80 + len(tag.Name) + len(tag.Category) + len(tag.Label) + len(tag.CanonicalName) + len(tag.IdentityID)
 		}
 		if len(post.Attachments) > 0 {
 			size += booruPostsSize(post.Attachments)

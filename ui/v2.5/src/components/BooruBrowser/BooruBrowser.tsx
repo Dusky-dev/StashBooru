@@ -1386,6 +1386,10 @@ function PostMeta({ post }: { post: BooruPost }) {
   );
 }
 
+// Previews the browser could not show. The browser may have stored the bad
+// response, so the next try uses a new address.
+const failedPreviews = new Set<string>();
+
 function RemoteImage({
   src,
   alt,
@@ -1399,6 +1403,11 @@ function RemoteImage({
   fallbackSrc?: string;
   onFailure?: () => void;
 }) {
+  const [address] = useState(() =>
+    failedPreviews.delete(src)
+      ? { src, url: `${src}&retry=${Date.now()}` }
+      : undefined
+  );
   const [direct, setDirect] = useState(false);
   const [failed, setFailed] = useState(false);
   const [reason, setReason] = useState("");
@@ -1421,12 +1430,13 @@ function RemoteImage({
     </span>
   ) : (
     <img
-      src={direct ? fallbackSrc : src}
+      src={direct ? fallbackSrc : address?.src === src ? address.url : src}
       alt={alt}
       className={className}
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => {
+        if (!direct) failedPreviews.add(src);
         if (!direct && fallbackSrc) {
           setDirect(true);
         } else {
