@@ -448,6 +448,8 @@ every tag as general or guessing Artist/Character/Copyright identity.
 
 ## Built-in sources and engine support
 
+All engines except the token and X login ones also accept site cookies.
+
 | Engine | Presets | Credentials supported by this browser |
 | --- | --- | --- |
 | Danbooru | Danbooru, Safebooru (Danbooru) | Optional login + API key using HTTP Basic. |
@@ -465,7 +467,7 @@ every tag as general or guessing Artist/Character/Copyright identity.
 
 These are API adapters and presets, not a claim of complete Grabber site/login
 parity. Szurubooru, Sankaku, HTML scraping, executable source plugins and
-browser-session login are not implemented. Compatible instances of
+password login are not implemented. Compatible instances of
 the engines above can be added in **Settings**. More engines
 need their own documented adapter and the same acceptance checks.
 
@@ -490,6 +492,18 @@ using this server.
   the key and account fields. Saved keys never return to the browser. When the URL
   or engine changes, re-enter or explicitly remove the existing key so it cannot
   silently move to another host.
+- **Site cookies** are available for every engine except Pixiv, the X API and
+  X login cookies. Paste a `Cookie` header or a `cookies.txt` export (only
+  current cookies for the site are kept; 8 KiB at most). They are saved as
+  `cookies` in `booru-browser.json` and sent over HTTPS to the source host and
+  its subdomains only (`rule34.xxx` for the Rule34 aliases), never to
+  `mediaHosts` on another domain. On `file.pawchive.pw` a session saved as the
+  API key replaces a `session` site cookie. Leaving the box blank keeps the
+  saved cookies, **Remove saved cookies on save** deletes them, and changing
+  the URL or engine requires one or the other. They are never returned. An
+  expired session can look like signed-out results instead of an error, and
+  `cf_clearance` usually does not work. Versions before 1.70.0 reject a file
+  that contains `cookies`.
 - **Tag blacklist for this booru** accepts space-separated tags such as
   `tag1 tag2 tag3` (up to 256 entries, each at most 256 UTF-8 bytes).
   Use underscores for multiword tags (`long_hair`). Saved legacy tag names

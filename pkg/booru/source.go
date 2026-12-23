@@ -33,7 +33,9 @@ type Source struct {
 	Login         string   `json:"login,omitempty"`
 	APIKey        string   `json:"apiKey,omitempty"`
 	UserID        string   `json:"userID,omitempty"`
-	Disabled      bool     `json:"disabled,omitempty"`
+	// Cookies is a "name=value; name=value" header for the site itself.
+	Cookies  string `json:"cookies,omitempty"`
+	Disabled bool   `json:"disabled,omitempty"`
 }
 
 type PublicSource struct {
@@ -131,6 +133,14 @@ func (s Source) Validate() error {
 	for _, credential := range []string{s.APIKey, s.Login, s.UserID} {
 		if len(credential) > 4096 || strings.ContainsAny(credential, "\r\n\x00") {
 			return fmt.Errorf("credentials must be at most 4096 bytes without control characters")
+		}
+	}
+	if s.Cookies != "" {
+		if !CookiesSupported(s.Engine) {
+			return fmt.Errorf("this engine does not use site cookies")
+		}
+		if err := validateCookies(s.Cookies); err != nil {
+			return err
 		}
 	}
 	if (s.Engine == "gelbooru" && s.Login != "") || (s.Engine != "gelbooru" && s.UserID != "") || (s.Engine == "philomena" && s.Login != "") {

@@ -23,7 +23,8 @@ type pawchiveSearchCacheEntry struct {
 func (c *Client) pawchiveCachedSearch(ctx context.Context, source Source, params url.Values) ([]byte, error) {
 	// Include the source URL and instance, so custom Pawchive mirrors do
 	// not share their result sets even when queries and offsets match.
-	key := source.Instance() + "|" + source.URL + "|" + params.Encode()
+	// A signed-in session may also see different posts than an anonymous one.
+	key := source.Instance() + "|" + source.URL + "|" + source.Cookies + "|" + params.Encode()
 	for {
 		if ctx.Err() != nil {
 			return nil, requestError(ctx)

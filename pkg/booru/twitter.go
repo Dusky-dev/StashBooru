@@ -107,7 +107,7 @@ func (t *twitterCursors) swapFieldsName(failed string) string {
 }
 
 func twitterCursorKey(s Source, endpoint, query string, limit, page int) string {
-	sum := sha256.Sum256([]byte(s.Instance() + "\n" + endpoint + "\n" + query + "\n" + strconv.Itoa(limit) + "\n" + strconv.Itoa(page)))
+	sum := sha256.Sum256([]byte(s.Instance() + "\n" + s.Cookies + "\n" + endpoint + "\n" + query + "\n" + strconv.Itoa(limit) + "\n" + strconv.Itoa(page)))
 	return hex.EncodeToString(sum[:])
 }
 

@@ -314,7 +314,7 @@ func (rs booruBrowserRoutes) syncFollowPage(parent context.Context, id string, v
 	latest, err := rs.sources()
 	unchanged := false
 	for _, candidate := range latest {
-		if candidate.ID == source.ID && candidate.Instance() == source.Instance() && candidate.APIKey == source.APIKey && candidate.Login == source.Login && candidate.UserID == source.UserID {
+		if candidate.ID == source.ID && candidate.Instance() == source.Instance() && candidate.SameCredentials(source) {
 			unchanged = true
 		}
 	}

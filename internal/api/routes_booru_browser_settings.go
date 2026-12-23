@@ -14,25 +14,27 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/stashapp/stash/pkg/booru"
 )
 
 var booruSettingsMu sync.Mutex
 
-// Explicit fields ensure API keys never leave the server.
+// Explicit fields ensure API keys and cookies never leave the server.
 type booruSourceSetting struct {
-	ID               string   `json:"id"`
-	Name             string   `json:"name"`
-	Engine           string   `json:"engine"`
-	URL              string   `json:"url"`
-	MediaHosts       []string `json:"mediaHosts"`
-	BlacklistTags    []string `json:"blacklistTags"`
-	Login            string   `json:"login"`
-	UserID           string   `json:"userID"`
-	Disabled         bool     `json:"disabled"`
-	Preset           bool     `json:"preset"`
-	APIKeyConfigured bool     `json:"apiKeyConfigured"`
+	ID                string   `json:"id"`
+	Name              string   `json:"name"`
+	Engine            string   `json:"engine"`
+	URL               string   `json:"url"`
+	MediaHosts        []string `json:"mediaHosts"`
+	BlacklistTags     []string `json:"blacklistTags"`
+	Login             string   `json:"login"`
+	UserID            string   `json:"userID"`
+	Disabled          bool     `json:"disabled"`
+	Preset            bool     `json:"preset"`
+	APIKeyConfigured  bool     `json:"apiKeyConfigured"`
+	CookiesConfigured bool     `json:"cookiesConfigured"`
 }
 
 type booruSettingsResponse struct {
@@ -41,12 +43,13 @@ type booruSettingsResponse struct {
 }
 
 type booruSettingsUpdate struct {
-	Revision    string       `json:"revision"`
-	Action      string       `json:"action"`
-	Source      booru.Source `json:"source"`
-	Instance    string       `json:"instance,omitempty"`
-	Tag         string       `json:"tag,omitempty"`
-	ClearAPIKey bool         `json:"clearAPIKey"`
+	Revision     string       `json:"revision"`
+	Action       string       `json:"action"`
+	Source       booru.Source `json:"source"`
+	Instance     string       `json:"instance,omitempty"`
+	Tag          string       `json:"tag,omitempty"`
+	ClearAPIKey  bool         `json:"clearAPIKey"`
+	ClearCookies bool         `json:"clearCookies"`
 }
 
 func (rs booruBrowserRoutes) readSettings() ([]byte, []booru.Source, error) {
@@ -98,7 +101,7 @@ func booruSettingsView(data []byte, configured []booru.Source) booruSettingsResp
 		if tags == nil {
 			tags = []string{}
 		}
-		response.Sources = append(response.Sources, booruSourceSetting{ID: source.ID, Name: source.Name, Engine: source.Engine, URL: source.URL, MediaHosts: hosts, BlacklistTags: tags, Login: source.Login, UserID: source.UserID, Disabled: source.Disabled, Preset: preset, APIKeyConfigured: source.APIKey != ""})
+		response.Sources = append(response.Sources, booruSourceSetting{ID: source.ID, Name: source.Name, Engine: source.Engine, URL: source.URL, MediaHosts: hosts, BlacklistTags: tags, Login: source.Login, UserID: source.UserID, Disabled: source.Disabled, Preset: preset, APIKeyConfigured: source.APIKey != "", CookiesConfigured: source.Cookies != ""})
 	}
 	return response
 }
@@ -199,6 +202,26 @@ func (rs booruBrowserRoutes) UpdateSettings(w http.ResponseWriter, r *http.Reque
 			source.APIKey = ""
 			source.Login = ""
 			source.UserID = ""
+		}
+		if update.ClearCookies {
+			source.Cookies = ""
+		} else if strings.TrimSpace(source.Cookies) != "" {
+			source.Cookies, err = source.NormalizeCookies(source.Cookies, time.Now())
+			if err != nil {
+				writeBooruError(w, 400, "cookies", err.Error())
+				return
+			}
+		} else {
+			source.Cookies = ""
+			for _, old := range configured {
+				if old.ID == source.ID && old.Cookies != "" {
+					if old.Engine != source.Engine || strings.TrimRight(old.URL, "/") != strings.TrimRight(source.URL, "/") {
+						writeBooruError(w, 400, "cookies", "Re-enter or remove the saved cookies when changing the URL or engine.")
+						return
+					}
+					source.Cookies = old.Cookies
+				}
+			}
 		}
 		// Validate disabled definitions too, so enabling one cannot hide invalid settings.
 		if err := source.Validate(); err != nil {
