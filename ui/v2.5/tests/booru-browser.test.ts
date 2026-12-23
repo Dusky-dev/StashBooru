@@ -207,7 +207,9 @@ test("Query rewrites ignore stale storage and catch up after a failed write", as
   const { readQueryRewrite, saveQueryRewrite } = await import(
     "../src/components/BooruBrowser/browser.ts"
   );
-  let stored: string | null = null;
+  let stored: string | null = JSON.stringify({
+    "site\nearlier": "from_before_reload",
+  });
   let full = false;
   const previous = Object.getOwnPropertyDescriptor(
     globalThis,
@@ -227,7 +229,12 @@ test("Query rewrites ignore stale storage and catch up after a failed write", as
     saveQueryRewrite("site", "old query", "old_query");
     full = true;
     saveQueryRewrite("site", "old query", undefined);
-    // Push the cleared entry out of memory; storage still has the old one.
+    assert.equal(
+      readQueryRewrite("site", "earlier")?.to,
+      "from_before_reload",
+      "a failed write hid an unrelated stored rewrite"
+    );
+    // Later searches; storage still has the cleared entry.
     for (let i = 0; i < 60; i++)
       saveQueryRewrite("site", `q ${i}`, i > 50 ? `q_${i}` : undefined);
     assert.equal(readQueryRewrite("site", "old query"), undefined);

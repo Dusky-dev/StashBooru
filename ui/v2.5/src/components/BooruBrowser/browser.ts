@@ -377,11 +377,14 @@ export interface QueryRewrite {
 const rewriteKey = "booru-query-rewrites";
 const maxRewrites = 50;
 
-// Mirrors sessionStorage so later pages still find the rewrite when the
-// storage write fails (full or unavailable).
-const rewriteMemory = new Map<string, string>();
-// Set while the last write failed: storage is then out of date and not read.
-let rewriteStorageStale = false;
+// Loaded from sessionStorage once, then the only copy that is read: a failed
+// storage write (full or unavailable) can't bring back an old outcome.
+let rewriteMemory: Map<string, string> | undefined;
+
+function queryRewrites() {
+  rewriteMemory ??= new Map(Object.entries(readQueryRewrites()));
+  return rewriteMemory;
+}
 
 function readQueryRewrites(): Record<string, string> {
   try {
@@ -406,13 +409,7 @@ export function readQueryRewrite(
   query: string
 ): QueryRewrite | undefined {
   const id = `${instance}\n${query}`;
-  // An empty string in memory means "no rewrite", even if a stale entry is
-  // still in storage because clearing it failed.
-  const to = rewriteMemory.has(id)
-    ? rewriteMemory.get(id)
-    : rewriteStorageStale
-      ? undefined
-      : readQueryRewrites()[id];
+  const to = queryRewrites().get(id);
   return to ? { from: query, to } : undefined;
 }
 
@@ -423,32 +420,23 @@ export function saveQueryRewrite(
   to: string | undefined
 ) {
   const id = `${instance}\n${query}`;
-  rewriteMemory.delete(id);
-  rewriteMemory.set(id, to ?? "");
-  // Writes everything remembered here, so one success also brings storage up
-  // to date with outcomes whose own write failed.
-  const all: Record<string, string> = rewriteStorageStale
-    ? {}
-    : readQueryRewrites();
-  for (const [key, value] of rewriteMemory) {
-    delete all[key];
-    if (value) all[key] = value;
-  }
-  const keys = Object.keys(all);
-  for (const old of keys.slice(0, Math.max(0, keys.length - maxRewrites)))
-    delete all[old];
+  const rewrites = queryRewrites();
+  const known = rewrites.delete(id);
+  if (!to && !known) return;
+  if (to) rewrites.set(id, to);
+  for (const old of [...rewrites.keys()].slice(
+    0,
+    Math.max(0, rewrites.size - maxRewrites)
+  ))
+    rewrites.delete(old);
   try {
-    sessionStorage.setItem(rewriteKey, JSON.stringify(all));
-    rewriteStorageStale = false;
+    sessionStorage.setItem(
+      rewriteKey,
+      JSON.stringify(Object.fromEntries(rewrites))
+    );
   } catch {
     /* The in-memory copy still serves later pages in this tab. */
-    rewriteStorageStale = true;
   }
-  for (const old of [...rewriteMemory.keys()].slice(
-    0,
-    Math.max(0, rewriteMemory.size - maxRewrites)
-  ))
-    rewriteMemory.delete(old);
 }
 
 export function postMediaKind(

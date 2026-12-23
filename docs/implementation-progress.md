@@ -4,7 +4,7 @@
   Codex findings skipped on PRs 507–519; unanswered ones on older PRs were
   checked too, and most had been fixed since.
 - PR 509: JobTable/JobFeedback text through react-intl (`job_table.*`).
-  512: rewrite cache ignores storage after a failed write. 508: the browser
+  512: rewrites load from storage once and are then read from memory only. 508: the browser
   test asserts the creator-tag result. 516: duplicate report is skipped when
   dismissed (`?review=1` from Settings) and asked once per session. 517:
   `touch-used` on the wall. 518: receipts move after both hashes are verified
