@@ -11,10 +11,11 @@ Download the complete `stash-remote-worker.zip` from the
 The [development worker ZIP](https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-remote-worker.zip)
 is published with successful development builds. Choose the archive matching
 your StashBooru version. Extract all contents together: the server,
-`visual_embedding_worker.py`, `camie_tagger_worker.py`,
-`media_conversion_worker.py`, `media_upscale_worker.py`,
-`video_overlap_worker.py`, `image_restoration_worker.py`, and
-`remote_worker_check.py`. The archive contains a startup README,
+`visual_embedding_worker.py`, `camie_tagger_worker.py`, `foidfinder_worker.py`,
+`model_asset_download.py`, `media_conversion_worker.py`,
+`media_upscale_worker.py`, `video_overlap_worker.py`,
+`image_restoration_worker.py`, `remote_worker_check.py` and the legacy
+`visual_embedding_server.py` launcher. The archive contains a startup README,
 `requirements.txt` and a SHA-256 integrity manifest. Some modules are
 imported on startup even if their optional model is unused; copying only
 the old embeddings server is insufficient.
@@ -51,7 +52,14 @@ If EVA02 is not installed yet, the server can use the existing pinned downloader
 python3 remote_worker_server.py --download-model --host 0.0.0.0 --port 8000
 ```
 
-The HTTP API itself does not expose model download or any Stash database operations.
+This installs the full-size model (1.26 GB). Add `--model-size half` for the
+half-size one (0.65 GB, about 17% slower on CPU). Naming a size also switches an
+installed model: the new file is downloaded first, then the other size is
+removed. Without `--model-size`, an installed model is kept. Half-size cannot be
+installed when `STASH_EMBEDDING_MODEL_PATH` is set.
+
+The HTTP API has no EVA02 download (the optional Camie and PixAI installers are
+described below) and no Stash database operations.
 
 ## Compatibility with older worker deployments
 
@@ -120,6 +128,9 @@ The same worker also supports local/remote media conversion. Update
 `media_conversion_worker.py` and `media_upscale_worker.py` alongside this server and install FFmpeg, libjxl
 tools and Pillow. See [media converter setup and recovery](../docs/media-converter.md)
 for formats, CPU/GPU support, video upload limits and the converter endpoints.
+Worker limits such as `STASH_CONVERTER_MAX_IMAGE_PIXELS` (largest still image,
+256 MP by default) are environment variables set on this machine; that page
+lists them.
 
 The service exposes these endpoints:
 

@@ -96,12 +96,16 @@ import v1670 from "./1.67.0.md";
 import v1681 from "./1.68.1.md";
 import v1690 from "./1.69.0.md";
 import v1691 from "./1.69.1.md";
+import v1692 from "./1.69.2.md";
+import v1693 from "./1.69.3.md";
 import v1700 from "./1.70.0.md";
 
 // Newest first. Every user-visible change bumps
 // internal/build/stashbooru-version.txt and adds an entry here.
 export const stashBooruChangelog: IStashBooruChange[] = [
   { version: "1.70.0", date: "2026-12-23", content: v1700 },
+  { version: "1.69.3", date: "2026-12-23", content: v1693 },
+  { version: "1.69.2", date: "2026-12-23", content: v1692 },
   { version: "1.69.1", date: "2026-12-22", content: v1691 },
   { version: "1.69.0", date: "2026-12-22", content: v1690 },
   { version: "1.68.1", date: "2026-12-22", content: v1681 },

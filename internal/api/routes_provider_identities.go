@@ -365,22 +365,7 @@ func (rs booruBrowserRoutes) captureIdentityPosts(parent context.Context, source
 
 	if err != nil {
 		// Capacity or a failed refresh must not hide existing connections.
-		recovery, stop := context.WithTimeout(parent, 2*time.Second)
-		defer stop()
-		_ = rs.repository.WithReadTxn(recovery, func(ctx context.Context) error {
-			for i, o := range input {
-				row, lookupErr := rs.repository.ProviderIdentity.Lookup(ctx, o.Instance, o.Kind, o.Form, o.Target)
-				if lookupErr != nil {
-					return lookupErr
-				}
-				if row != nil {
-					p := positions[i]
-					posts[p.post].Tags[p.tag].CanonicalName = row.EntityName
-					posts[p.post].Tags[p.tag].IdentityID = strconv.FormatInt(row.ID, 10)
-				}
-			}
-			return nil
-		})
+		rs.lookupIdentityPosts(parent, posts, input, positions)
 		return
 	}
 	for i, row := range rows {
@@ -388,6 +373,40 @@ func (rs booruBrowserRoutes) captureIdentityPosts(parent context.Context, source
 		posts[p.post].Tags[p.tag].CanonicalName = row.EntityName
 		posts[p.post].Tags[p.tag].IdentityID = strconv.FormatInt(row.ID, 10)
 	}
+}
+
+// projectIdentityPosts shows current connections on posts without recording
+// anything from them.
+func (rs booruBrowserRoutes) projectIdentityPosts(parent context.Context, source booru.Source, posts []booru.Post) {
+	if rs.repository.ProviderIdentity == nil {
+		return
+	}
+	defer rs.connectPlainPostTags(parent, source, posts)
+	names, _ := rs.archiveCreatorNames(source, posts)
+	input, positions := identityPostObservations(source, posts, names)
+	rs.lookupIdentityPosts(parent, posts, input, positions)
+}
+
+func (rs booruBrowserRoutes) lookupIdentityPosts(parent context.Context, posts []booru.Post, input []models.IdentityObservation, positions []struct{ post, tag int }) {
+	if len(input) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
+	_ = rs.repository.WithReadTxn(ctx, func(ctx context.Context) error {
+		for i, o := range input {
+			row, err := rs.repository.ProviderIdentity.Lookup(ctx, o.Instance, o.Kind, o.Form, o.Target)
+			if err != nil {
+				return err
+			}
+			if row != nil {
+				p := positions[i]
+				posts[p.post].Tags[p.tag].CanonicalName = row.EntityName
+				posts[p.post].Tags[p.tag].IdentityID = strconv.FormatInt(row.ID, 10)
+			}
+		}
+		return nil
+	})
 }
 
 // connectPlainPostTags lists connected plain tags in their connected section.

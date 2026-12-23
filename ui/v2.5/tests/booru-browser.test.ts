@@ -197,6 +197,58 @@ test("Autocomplete replaces only the caret token and preserves exclusions and Ph
       expected
     );
   }
+  // Completing inside a metatag would replace all of it.
+  assert.equal(completionToken("cat rating:safe", 8).metatag, true);
+  assert.equal(completionToken("cat rating:safe", 3).metatag, false);
+  assert.equal(completionToken("blue h, rating:safe", 12, true).metatag, false);
+});
+
+test("Query rewrites ignore stale storage and catch up after a failed write", async () => {
+  const { readQueryRewrite, saveQueryRewrite } = await import(
+    "../src/components/BooruBrowser/browser.ts"
+  );
+  let stored: string | null = JSON.stringify({
+    "site\nearlier": "from_before_reload",
+  });
+  let full = false;
+  const previous = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "sessionStorage"
+  );
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: {
+      getItem: () => stored,
+      setItem: (_: string, value: string) => {
+        if (full) throw new Error("full");
+        stored = value;
+      },
+    },
+  });
+  try {
+    saveQueryRewrite("site", "old query", "old_query");
+    full = true;
+    saveQueryRewrite("site", "old query", undefined);
+    assert.equal(
+      readQueryRewrite("site", "earlier")?.to,
+      "from_before_reload",
+      "a failed write hid an unrelated stored rewrite"
+    );
+    // Later searches; storage still has the cleared entry.
+    for (let i = 0; i < 60; i++)
+      saveQueryRewrite("site", `q ${i}`, i > 50 ? `q_${i}` : undefined);
+    assert.equal(readQueryRewrite("site", "old query"), undefined);
+    full = false;
+    saveQueryRewrite("site", "new query", "new_query");
+    assert.ok(stored);
+    const saved = JSON.parse(stored) as Record<string, string>;
+    assert.equal(saved["site\nq 59"], "q_59");
+    assert.equal(readQueryRewrite("site", "old query"), undefined);
+    assert.equal(saved["site\nnew query"], "new_query");
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "sessionStorage", previous);
+    else Reflect.deleteProperty(globalThis, "sessionStorage");
+  }
 });
 
 test("Browser memory keeps a submitted page and unfinished draft separately", async () => {

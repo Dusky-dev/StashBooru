@@ -2439,6 +2439,29 @@ try {
       [0, 0, 0, 0, 0],
       "wall view showed a post overlay without hovering"
     );
+    // Touch on a device whose main pointer is a mouse reveals the checkboxes.
+    // Mouse use alone (above) keeps them hidden.
+    const touchWall = (pointerType) =>
+      dan
+        .locator(".booru-wall")
+        .first()
+        .dispatchEvent("pointerdown", { pointerType, bubbles: true });
+    await touchWall("mouse");
+    assert.equal((await wallOverlayOpacity(firstWallItem))[4], 0);
+    if (viewport.width < 600) {
+      await touchWall("touch");
+      await page.waitForFunction(
+        () =>
+          getComputedStyle(
+            document.querySelector(".booru-wall-item .card-check")
+          ).opacity === "1"
+      );
+      assert.deepEqual(
+        await wallOverlayOpacity(firstWallItem),
+        [0, 0, 0, 0, 1],
+        "touch did not reveal only the wall checkbox"
+      );
+    }
     await firstWallItem.hover({ position: { x: 5, y: 40 } });
     await page.waitForFunction(
       () =>
@@ -2476,7 +2499,9 @@ try {
     await page.mouse.move(0, 0);
     await page.waitForFunction(() =>
       [...document.querySelectorAll(".booru-wall-item .card-check")].every(
-        (check) => getComputedStyle(check).opacity === "0"
+        (check) =>
+          getComputedStyle(check).opacity ===
+          (check.closest(".touch-used") ? "1" : "0")
       )
     );
     if (process.env.STASH_BROWSER_SCREENSHOTS)

@@ -10,7 +10,9 @@ ReactDOM.render(
     <IntlProvider locale="en" messages={{}} onError={() => {}}>
       <main className="p-3">
         <h1>Download duplicates fixture</h1>
-        <BooruDownloadDuplicates showSettings />
+        <BooruDownloadDuplicates
+          showSettings={!window.location.search.includes("browsing")}
+        />
       </main>
     </IntlProvider>
   </MemoryRouter>,
