@@ -1017,6 +1017,7 @@ try {
         media: url.searchParams.get("media"),
         ai: url.searchParams.get("ai"),
         minfav: url.searchParams.get("minfav"),
+        refresh: url.searchParams.get("refresh"),
       });
       if (query === "slow") {
         delayed.push({ route, source, query, number });
@@ -2186,6 +2187,22 @@ try {
     );
     assert.equal(requests.at(-1).fill, "1");
     assert.equal(requests.at(-1).ai, "hide");
+    // Ordinary searches may use the server's remembered results; Refresh
+    // results and reloading the page ask the site again.
+    assert.equal(requests.at(-1).refresh, null);
+    const beforeRefresh = requests.length;
+    const refreshRequest = page.waitForRequest((request) =>
+      new URL(request.url()).pathname.endsWith("/booru-browser/search")
+    );
+    await page
+      .getByRole("button", { name: "Refresh results", exact: true })
+      .click();
+    assert.equal(
+      new URL((await refreshRequest).url()).searchParams.get("refresh"),
+      "1"
+    );
+    await dan.locator(".booru-post").nth(8).waitFor();
+    assert.equal(requests.length, beforeRefresh + 1);
     await page.reload();
     await dan
       .getByText("Showing 9 posts after the selected filters.", {
@@ -2197,6 +2214,7 @@ try {
       await hideAIGenerated.locator('svg[data-icon="slash"]').count(),
       1
     );
+    assert.equal(requests.at(-1).refresh, "1");
     filteredResponse = waitForFilteredPage(null, null);
     await hideAIGenerated.click();
     await filteredResponse;
