@@ -25,9 +25,11 @@ func TestNormalizeCookies(t *testing.T) {
 			".gelbooru.com\tTRUE\t/\tTRUE\t1700000000\texpired\tx",
 			"gelbooru.com\tFALSE\t/\tTRUE\t0\thostonly\tx",
 			".notgelbooru.com\tTRUE\t/\tTRUE\t0\tother\tx",
+			"www.gelbooru.com\tFALSE\t/forum\tTRUE\t0\tsession\tforum",
+			".gelbooru.com\tTRUE\t/forum\tTRUE\t0\tforum_only\tkept",
 			"img.www.gelbooru.com\tFALSE\t/\tTRUE\t0\tchild\tx",
 			"",
-		}, "\r\n"), "session=abc; user_id=exact"},
+		}, "\r\n"), "session=abc; user_id=exact; forum_only=kept"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := s.NormalizeCookies(test.raw, now)

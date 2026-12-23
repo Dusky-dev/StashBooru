@@ -92,7 +92,18 @@ func validateCookies(header string) error {
 // flag, path, secure, expiry, name and value, separated by tabs.
 func (s Source) cookiesFromFile(raw string, now time.Time) (string, error) {
 	host := s.cookieHost()
-	type entry struct{ domain, value string }
+	base := "/"
+	if u, err := url.Parse(s.URL); err == nil {
+		base = strings.TrimRight(u.Path, "/") + "/"
+	}
+	// One header serves every request, so for a repeated name keep the cookie
+	// that covers the whole site over one for a section such as /forum, then
+	// the one for the most specific host.
+	type entry struct {
+		siteWide bool
+		domain   string
+		value    string
+	}
 	values := map[string]entry{}
 	names := []string{}
 	for _, line := range strings.Split(raw, "\n") {
@@ -121,8 +132,9 @@ func (s Source) cookiesFromFile(raw string, now time.Time) (string, error) {
 		if !exists {
 			names = append(names, name)
 		}
-		if len(domain) >= len(old.domain) {
-			values[name] = entry{domain, value}
+		siteWide := strings.HasPrefix(base, strings.TrimRight(fields[2], "/")+"/")
+		if !exists || (siteWide && !old.siteWide) || (siteWide == old.siteWide && len(domain) >= len(old.domain)) {
+			values[name] = entry{siteWide, domain, value}
 		}
 	}
 	if len(names) == 0 {
