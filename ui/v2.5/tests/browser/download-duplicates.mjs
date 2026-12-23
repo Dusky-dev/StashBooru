@@ -57,15 +57,17 @@ try {
     const page = await browser.newPage({ viewport });
     let groups = structuredClone(allGroups);
     const posts = [];
+    const reads = [];
     await page.route("**/image/*/thumbnail", (route) =>
       route.fulfill({
         contentType: "image/svg+xml",
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="#20334d"/></svg>',
       })
     );
-    await page.route("**/booru-browser/download-duplicates", async (route) => {
+    await page.route("**/booru-browser/download-duplicates*", async (route) => {
       const request = route.request();
       if (request.method() === "GET") {
+        reads.push(new URL(request.url()).search);
         await route.fulfill({
           json: { dismissed: false, truncated: false, groups },
         });
@@ -124,6 +126,22 @@ try {
     await dialog.getByRole("button", { name: "Don't show again" }).click();
     await dialog.waitFor({ state: "hidden" });
     assert.deepEqual(posts.at(-1), { action: "dismiss" });
+    assert.ok(reads.every((search) => search === "?review=1"));
+    // Outside Settings the check runs once per session, since the server
+    // re-hashes paired files for it.
+    reads.length = 0;
+    const browsing = `${baseURL}/tests/browser/fixtures/download-duplicates.html?browsing`;
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto(browsing);
+    await dialog.getByRole("button", { name: "Later" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.deepEqual(reads, [""]);
+    await page.reload();
+    await page
+      .getByRole("heading", { name: "Download duplicates fixture" })
+      .waitFor();
+    await page.waitForTimeout(300);
+    assert.deepEqual(reads, [""], "checked again in the same session");
     await page.close();
   }
   console.log(

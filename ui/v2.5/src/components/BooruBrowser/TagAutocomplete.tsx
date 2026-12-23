@@ -55,11 +55,7 @@ export function TagAutocomplete({
     const controller = new AbortController();
     setItems([]);
     setNotice("");
-    if (
-      token.prefix.length < 2 ||
-      (!comma && token.prefix.includes(":")) ||
-      sources.length === 0
-    )
+    if (token.prefix.length < 2 || token.metatag || sources.length === 0)
       return () => controller.abort();
     const timer = window.setTimeout(() => {
       void Promise.allSettled(
@@ -135,7 +131,7 @@ export function TagAutocomplete({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [token.prefix, sourceKey, mode]);
+  }, [token.prefix, token.metatag, sourceKey, mode]);
   function choose(item: Suggestion) {
     const next = applyCompletion(value, token, item.name);
     if (new TextEncoder().encode(next).length > 1024) {

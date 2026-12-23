@@ -99,7 +99,7 @@ func booruImportFile(ctx context.Context, path string, source booru.Source, post
 	var fileID models.FileID
 	var target conversionTarget
 	err = txn.WithReadTxn(ctx, mgr.Repository.TxnManager, func(ctx context.Context) error {
-		f, err := mgr.Repository.File.FindByPath(ctx, path, true)
+		f, err := mgr.Repository.File.FindByPath(ctx, fsutil.NormalizePath(path), true)
 		if err != nil {
 			return err
 		}

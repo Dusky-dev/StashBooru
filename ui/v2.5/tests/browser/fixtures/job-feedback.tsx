@@ -1,5 +1,6 @@
 import { useState } from "react";
 import ReactDOM from "react-dom";
+import { IntlProvider } from "react-intl";
 import { BrowserRouter, useLocation } from "react-router-dom";
 import { Button, Form } from "react-bootstrap";
 import {
@@ -94,7 +95,9 @@ function Fixture() {
 }
 ReactDOM.render(
   <BrowserRouter>
-    <Fixture />
+    <IntlProvider locale="en" onError={() => {}}>
+      <Fixture />
+    </IntlProvider>
   </BrowserRouter>,
   document.getElementById("root")
 );

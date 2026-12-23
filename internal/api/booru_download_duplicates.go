@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -272,6 +273,12 @@ func (rs booruBrowserRoutes) DownloadDuplicates(w http.ResponseWriter, r *http.R
 	w.Header().Set("Cache-Control", "no-store")
 	booruDownloadDuplicatesMu.Lock()
 	defer booruDownloadDuplicatesMu.Unlock()
+	// The report re-hashes every paired file, so ordinary browsing does not
+	// pay for it once the question is dismissed. Settings asks with review=1.
+	if r.URL.Query().Get("review") != "1" && rs.downloadDuplicatesDismissed() {
+		writeVisualSimilarityJSON(w, booruDuplicateReport{Dismissed: true, Groups: []booruDuplicateGroup{}})
+		return
+	}
 	report, err := rs.downloadDuplicatesReport(r.Context())
 	if err != nil {
 		writeBooruError(w, http.StatusInternalServerError, "duplicates", "Cannot read the conversion history.")
@@ -282,17 +289,25 @@ func (rs booruBrowserRoutes) DownloadDuplicates(w http.ResponseWriter, r *http.R
 
 // repointBooruReceipts moves download receipts from a removed copy to the
 // kept one, so the post stays recognised as downloaded. Only receipts for the
-// same original are touched.
-func (rs booruBrowserRoutes) repointBooruReceipts(removedPath, keptPath string, keptID int, originalMD5 string) (int, error) {
+// same original are touched. The returned function puts them back, for when
+// the copy is not removed after all.
+func (rs booruBrowserRoutes) repointBooruReceipts(removedPath, keptPath string, keptID int, keptMD5, originalMD5 string) (int, func() error, error) {
 	dir := filepath.Join(rs.configPath, "booru-download-history")
+	previous := map[string][]byte{}
+	undo := func() error {
+		var errs []error
+		for name, data := range previous {
+			errs = append(errs, writeBooruAtomic(dir, name, data))
+		}
+		return errors.Join(errs...)
+	}
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
-		return 0, nil
+		return 0, undo, nil
 	}
 	if err != nil {
-		return 0, err
+		return 0, undo, err
 	}
-	keptMD5 := ""
 	count := 0
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
@@ -307,26 +322,22 @@ func (rs booruBrowserRoutes) repointBooruReceipts(removedPath, keptPath string, 
 			(receipt.OriginalMD5 != "" && receipt.OriginalMD5 != originalMD5) {
 			continue
 		}
-		if keptMD5 == "" {
-			if keptMD5, err = mediaconvert.MD5(keptPath); err != nil {
-				return count, fmt.Errorf("cannot read the kept copy: %w", err)
-			}
-		}
 		receipt.Library.Path = keptPath
 		receipt.Library.ID = strconv.Itoa(keptID)
 		receipt.Library.Converted = true
 		receipt.OutputMD5 = keptMD5
 		updated, err := json.Marshal(receipt)
 		if err != nil {
-			return count, err
+			return count, undo, err
 		}
 		// Rewritten in place: the receipt keeps its name and asset hash.
 		if err := writeBooruAtomic(dir, entry.Name(), updated); err != nil {
-			return count, err
+			return count, undo, err
 		}
+		previous[entry.Name()] = data
 		count++
 	}
-	return count, nil
+	return count, undo, nil
 }
 
 type booruDuplicateRemoval struct {
@@ -404,12 +415,7 @@ func (rs booruBrowserRoutes) UpdateDownloadDuplicates(w http.ResponseWriter, r *
 			continue
 		}
 		result.KeepImageID = target.group.Keep.ImageID
-		if result.Receipts, err = rs.repointBooruReceipts(target.item.Path, target.group.Keep.Path, target.group.Keep.ImageID, target.group.OriginalMD5); err != nil {
-			result.Error = "Could not update its download record, so it was not removed: " + err.Error()
-			results = append(results, result)
-			continue
-		}
-		if result.Added, err = removeBooruDuplicateImage(r.Context(), target.group, target.item); err != nil {
+		if result.Added, result.Receipts, err = rs.removeBooruDuplicateImage(r.Context(), target.group, target.item); err != nil {
 			result.Error = "Not removed: " + err.Error()
 			results = append(results, result)
 			continue
@@ -425,8 +431,10 @@ func (rs booruBrowserRoutes) UpdateDownloadDuplicates(w http.ResponseWriter, r *
 }
 
 // removeBooruDuplicateImage merges the copy into the kept image and deletes
-// it, in one transaction; a failure leaves both images as they were.
-func removeBooruDuplicateImage(ctx context.Context, group booruDuplicateGroup, item booruDuplicateCopy) (similarityMetadataCopyCounts, error) {
+// it, in one transaction; a failure leaves both images as they were. The
+// copy's download receipts move only once both files have been checked, and
+// move back if it is not removed after all.
+func (rs booruBrowserRoutes) removeBooruDuplicateImage(ctx context.Context, group booruDuplicateGroup, item booruDuplicateCopy) (similarityMetadataCopyCounts, int, error) {
 	mgr := manager.GetInstance()
 	repository := mgr.Repository
 	var added similarityMetadataCopyCounts
@@ -437,6 +445,7 @@ func removeBooruDuplicateImage(ctx context.Context, group booruDuplicateGroup, i
 	imageTrash := manager.NewImageTrash(mgr.Config)
 	imageTrash.Attach(fileDeleter)
 	var removed *models.Image
+	receipts, undoReceipts := 0, func() error { return nil }
 	err := repository.WithTxn(ctx, func(ctx context.Context) error {
 		// Re-check both images inside the transaction.
 		from, err := repository.Image.Find(ctx, item.ImageID)
@@ -477,13 +486,19 @@ func removeBooruDuplicateImage(ctx context.Context, group booruDuplicateGroup, i
 		if added, err = mergeBooruDuplicateInto(ctx, repository, from, to); err != nil {
 			return err
 		}
+		if receipts, undoReceipts, err = rs.repointBooruReceipts(item.Path, group.Keep.Path, group.Keep.ImageID, group.Keep.outputMD5, group.OriginalMD5); err != nil {
+			return fmt.Errorf("could not update its download record: %w", err)
+		}
 		removed = from
 		return mgr.ImageService.Destroy(ctx, from, fileDeleter, true, true, false)
 	})
 	if err != nil {
 		fileDeleter.Rollback()
 		imageTrash.Finish(false)
-		return added, err
+		if undoErr := undoReceipts(); undoErr != nil {
+			err = fmt.Errorf("%w; its download record now names the kept image: %w", err, undoErr)
+		}
+		return added, 0, err
 	}
 	fileDeleter.Commit()
 	imageTrash.Finish(true)
@@ -495,7 +510,7 @@ func removeBooruDuplicateImage(ctx context.Context, group booruDuplicateGroup, i
 			Path:               removed.Path,
 		}, nil)
 	}
-	return added, nil
+	return added, receipts, nil
 }
 
 // mergeBooruDuplicateInto adds what only the copy has to the kept image.

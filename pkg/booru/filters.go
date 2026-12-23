@@ -72,7 +72,7 @@ func (s Source) filterQuery(query string, options SearchOptions) (string, error)
 		}
 		if s.Engine == "gelbooru" && options.Rating == "safe" {
 			rating = "general"
-			if strings.Contains(s.URL, "rule34.xxx") || strings.Contains(s.URL, "safebooru.org") {
+			if !s.SupportsSensitiveRating() {
 				rating = "safe"
 			}
 		}
@@ -96,7 +96,7 @@ func (s Source) SupportsSensitiveRating() bool {
 		return false
 	}
 	switch strings.ToLower(u.Hostname()) {
-	case "rule34.xxx", "api.rule34.xxx", "safebooru.org", "www.safebooru.org":
+	case "rule34.xxx", "www.rule34.xxx", "api.rule34.xxx", "safebooru.org", "www.safebooru.org":
 		return false
 	}
 	return true

@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, ProgressBar } from "react-bootstrap";
+import { FormattedMessage, useIntl } from "react-intl";
 import { Link } from "react-router-dom";
 import { copyText } from "src/utils/clipboard";
+
+const statusLabels = {
+  queued: "Queued",
+  running: "Running",
+  stopping: "Stopping",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  failed: "Failed",
+  completed_with_errors: "Completed with errors",
+};
 
 export function JobStatusBadge({
   status,
@@ -10,24 +21,28 @@ export function JobStatusBadge({
   status: string;
   hasErrors?: boolean;
 }) {
-  const states: Record<string, [string, string]> = {
-    ready: ["Queued", "secondary"],
-    queued: ["Queued", "secondary"],
-    running: ["Running", "primary"],
-    stopping: ["Stopping", "warning"],
-    finished: ["Completed", "success"],
-    complete: ["Completed", "success"],
-    cancelled: ["Cancelled", "secondary"],
-    failed: ["Failed", "danger"],
+  const intl = useIntl();
+  const states: Record<string, [keyof typeof statusLabels, string]> = {
+    ready: ["queued", "secondary"],
+    queued: ["queued", "secondary"],
+    running: ["running", "primary"],
+    stopping: ["stopping", "warning"],
+    finished: ["completed", "success"],
+    complete: ["completed", "success"],
+    cancelled: ["cancelled", "secondary"],
+    failed: ["failed", "danger"],
   };
-  const [label, variant] = states[status.toLowerCase()] ?? [
-    status,
-    "secondary",
-  ];
-  const partial = label === "Completed" && hasErrors;
+  const known = states[status.toLowerCase()];
+  if (!known) return <Badge variant="secondary">{status}</Badge>;
+  const [name, variant] = known;
+  const partial = name === "completed" && hasErrors;
+  const label = partial ? "completed_with_errors" : name;
   return (
     <Badge variant={partial ? "warning" : variant}>
-      {partial ? "Completed with errors" : label}
+      {intl.formatMessage({
+        id: `job_table.status.${label}`,
+        defaultMessage: statusLabels[label],
+      })}
     </Badge>
   );
 }
@@ -40,6 +55,7 @@ export function JobErrorDetails({
   error?: string | null;
   children?: ReactNode;
 }) {
+  const intl = useIntl();
   const [feedback, setFeedback] = useState<{
     error: typeof error;
     message: string;
@@ -54,7 +70,14 @@ export function JobErrorDetails({
   async function copy() {
     try {
       await copyText(error ?? "");
-      if (mounted.current) setFeedback({ error, message: "Error copied." });
+      if (mounted.current)
+        setFeedback({
+          error,
+          message: intl.formatMessage({
+            id: "job_table.error_copied",
+            defaultMessage: "Error copied.",
+          }),
+        });
     } catch (cause) {
       if (mounted.current) setFeedback({ error, message: String(cause) });
     }
@@ -65,7 +88,12 @@ export function JobErrorDetails({
         className="job-error"
         style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
       >
-        {children ?? (error || "No error details supplied.")}
+        {children ??
+          (error ||
+            intl.formatMessage({
+              id: "job_table.no_details",
+              defaultMessage: "No error details supplied.",
+            }))}
       </div>
       <Button
         size="sm"
@@ -73,7 +101,10 @@ export function JobErrorDetails({
         disabled={!error}
         onClick={() => void copy()}
       >
-        Copy error
+        <FormattedMessage
+          id="job_table.copy_error"
+          defaultMessage="Copy error"
+        />
       </Button>
       <div role="status">
         {feedback?.error === error ? feedback?.message : ""}

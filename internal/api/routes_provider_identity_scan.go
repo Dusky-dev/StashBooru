@@ -86,8 +86,10 @@ func (rs booruBrowserRoutes) IdentityScan(w http.ResponseWriter, r *http.Request
 		// Queued jobs may never execute; mark cancellation here as well.
 		current.Status = "cancelled"
 		state := *current
-		identityScans.Unlock()
+		// Cancel before unlocking: a job starting now would otherwise see
+		// "cancelled", return cleanly and be recorded as finished.
 		rs.jobs.CancelJob(input.JobID)
+		identityScans.Unlock()
 		writeVisualSimilarityJSON(w, state)
 		return
 	}

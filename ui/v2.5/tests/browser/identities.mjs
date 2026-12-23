@@ -141,11 +141,9 @@ try {
     // tag autocomplete elsewhere, and a few posts to check.
     const searches = [];
     await page.route("**/booru-browser/creators?*", (route) => {
+      const query = new URL(route.request().url()).searchParams.get("q");
       // A creator tag the archive cannot confirm right now.
-      if (
-        new URL(route.request().url()).searchParams.get("q") ===
-        "creator:patreon:555"
-      )
+      if (query === "creator:patreon:555")
         return route.fulfill({
           status: 502,
           contentType: "application/json",
@@ -155,7 +153,11 @@ try {
           }),
         });
       return reply(route, {
-        creators: [{ id: "49481727", name: "Waligner", service: "patreon" }],
+        creators: [
+          query === "creator:patreon:194961034"
+            ? { id: "194961034", name: "Tagged artist", service: "patreon" }
+            : { id: "49481727", name: "Waligner", service: "patreon" },
+        ],
         page: 1,
         hasMore: false,
       });
@@ -672,6 +674,12 @@ try {
     // the archive cannot be reached to confirm it.
     await connections
       .getByText("creator:patreon:194961034", { exact: true })
+      .waitFor();
+    await connections
+      .getByLabel("Their name on Pawchive")
+      .fill("creator:patreon:194961034");
+    await connections
+      .getByRole("button", { name: "Tagged artist", exact: true })
       .waitFor();
     await connections
       .getByLabel("Their name on Pawchive")

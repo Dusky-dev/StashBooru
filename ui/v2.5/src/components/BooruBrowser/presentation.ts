@@ -19,6 +19,7 @@ export function supportsSensitiveRating(source: RatingSource) {
     (source.engine === "gelbooru" &&
       ![
         "rule34.xxx",
+        "www.rule34.xxx",
         "api.rule34.xxx",
         "safebooru.org",
         "www.safebooru.org",

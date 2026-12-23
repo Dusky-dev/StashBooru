@@ -1,3 +1,23 @@
+## StashBooru 1.69.3: skipped Codex findings — 2026-12-23
+
+- Baseline c331d0e, branch claude/project-thread-nkhe99. Owner asked for the
+  Codex findings skipped on PRs 507–519; unanswered ones on older PRs were
+  checked too, and most had been fixed since.
+- PR 509: JobTable/JobFeedback text through react-intl (`job_table.*`).
+  512: rewrites load from storage once and are then read from memory only. 508: the browser
+  test asserts the creator-tag result. 516: duplicate report is skipped when
+  dismissed (`?review=1` from Settings) and asked once per session. 517:
+  `touch-used` on the wall. 518: receipts move after both hashes are verified
+  and are restored if the removal fails.
+- Older: identity names in both favorites routes, reject disconnects, lazy
+  identity count, underscore candidate match, scan cancel under the lock (171);
+  metatag completion and NFC lookup path (147); rating host match (149).
+- Left as is: localized server errors (508) and cross-window tab writes (515),
+  both declined on the PRs.
+- Checks: Go tests for internal/api, pkg/booru, pkg/sqlite (integration tags);
+  tsc, lint, format; booru-browser unit test; browser tests job-feedback,
+  download-duplicates, conversion-queue, jobs-stacks, identities,
+  booru-browser. Not checked: real touchscreen laptop, macOS path lookup.
 ## StashBooru 1.69.2: worker model size flag — 2026-12-23
 
 - `--download-model --model-size` was ignored when EVA02 was already installed.

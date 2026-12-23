@@ -734,6 +734,13 @@
     padding: 1rem;
   }
 
+  // Touch on a device whose main pointer is a mouse, such as a laptop with a
+  // touchscreen: hovering can't reveal the wall's checkboxes there.
+  .touch-used .booru-wall-item .booru-post .card-check {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
   .booru-page-tags {
     background: rgb(0 0 0 / 8%);
     border: 1px solid var(--secondary);
