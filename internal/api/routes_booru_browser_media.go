@@ -2,8 +2,11 @@ package api
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,10 +29,51 @@ type booruMediaSnapshot struct {
 const booruSnapshotCapacity = 16384
 const booruSnapshotTTL = 30 * time.Minute
 
+type booruSnapshotOrder struct {
+	token   string
+	created time.Time
+}
+
+// Thumbnails keep their address while the same post is shown again, so the
+// browser can reuse them.
+const booruPreviewCacheControl = "private, max-age=3600"
+
+var booruMediaSecret = sync.OnceValue(func() []byte {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return nil
+	}
+	return secret
+})
+
+// booruMediaToken is an unguessable key that stays the same for the same
+// source settings, post content and captured tags until the server restarts.
+func booruMediaToken(source booru.Source, post booru.Post, downloadTags []booru.Tag) string {
+	secret := booruMediaSecret()
+	if secret == nil {
+		return ""
+	}
+	// These change without changing what the key grants.
+	post.Score, post.CreatorFavorites, post.Favorite = 0, nil, false
+	data, err := json.Marshal(struct {
+		Source, Original string
+		Previous         []string
+		Post             booru.Post
+		Captured         bool
+		Tags             []booru.Tag
+	}{booruSourceDigest(source), post.OriginalURL, post.PreviousIDs, post, downloadTags != nil, downloadTags})
+	if err != nil {
+		return ""
+	}
+	mac := hmac.New(sha256.New, secret)
+	mac.Write(data)
+	return hex.EncodeToString(mac.Sum(nil)[:24])
+}
+
 var booruSnapshots = struct {
 	sync.Mutex
 	entries map[string]booruMediaSnapshot
-	order   []string
+	order   []booruSnapshotOrder
 	start   int
 }{entries: map[string]booruMediaSnapshot{}}
 
@@ -57,11 +101,10 @@ func rememberBooruPost(source booru.Source, post booru.Post, captureTags ...bool
 	}
 	post.Attachments = refs
 	post.MediaKey = ""
-	key := make([]byte, 24)
-	if _, err := rand.Read(key); err != nil {
+	token := booruMediaToken(source, post, downloadTags)
+	if token == "" {
 		return ""
 	}
-	token := hex.EncodeToString(key)
 	booruSnapshots.Lock()
 	defer booruSnapshots.Unlock()
 	now := time.Now()
@@ -69,19 +112,34 @@ func rememberBooruPost(source booru.Source, post booru.Post, captureTags ...bool
 	// attachment on a large Pawchive or Kemono page.
 	for booruSnapshots.start < len(booruSnapshots.order) {
 		first := booruSnapshots.order[booruSnapshots.start]
-		item, ok := booruSnapshots.entries[first]
+		item, ok := booruSnapshots.entries[first.token]
+		if ok && !item.Created.Equal(first.created) {
+			// Issued again since; a later order entry covers it.
+			booruSnapshots.start++
+			continue
+		}
 		if ok && now.Sub(item.Created) <= booruSnapshotTTL && len(booruSnapshots.entries) < booruSnapshotCapacity {
 			break
 		}
-		delete(booruSnapshots.entries, first)
+		delete(booruSnapshots.entries, first.token)
 		booruSnapshots.start++
 	}
 	if booruSnapshots.start > 4096 && booruSnapshots.start*2 >= len(booruSnapshots.order) {
-		booruSnapshots.order = append([]string(nil), booruSnapshots.order[booruSnapshots.start:]...)
+		booruSnapshots.order = append([]booruSnapshotOrder(nil), booruSnapshots.order[booruSnapshots.start:]...)
 		booruSnapshots.start = 0
 	}
+	if len(booruSnapshots.order)-booruSnapshots.start > 2*booruSnapshotCapacity {
+		// Reused keys leave outdated entries behind; keep the current ones.
+		current := make([]booruSnapshotOrder, 0, len(booruSnapshots.entries)+1)
+		for _, entry := range booruSnapshots.order[booruSnapshots.start:] {
+			if item, ok := booruSnapshots.entries[entry.token]; ok && item.Created.Equal(entry.created) {
+				current = append(current, entry)
+			}
+		}
+		booruSnapshots.order, booruSnapshots.start = current, 0
+	}
 	booruSnapshots.entries[token] = booruMediaSnapshot{Source: source.ID, Instance: source.Instance(), Post: post, DownloadTags: downloadTags, Created: now}
-	booruSnapshots.order = append(booruSnapshots.order, token)
+	booruSnapshots.order = append(booruSnapshots.order, booruSnapshotOrder{token, now})
 	return token
 }
 
@@ -149,6 +207,9 @@ func (rs booruBrowserRoutes) Media(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeBooruError(w, 502, "media", err.Error())
 		return
+	}
+	if r.URL.Query().Get("kind") == "preview" {
+		w.Header().Set("Cache-Control", booruPreviewCacheControl)
 	}
 	w.Header().Set("Content-Type", info.ContentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")

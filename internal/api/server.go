@@ -231,6 +231,7 @@ func Initialize() (*Server, error) {
 		libraryRoots: func() []string { return cfg.GetStashPaths().Paths() },
 		uiConfig:     cfg.GetUIConfiguration,
 		importFile:   booruImportFile,
+		searches:     newBooruSearchCache(),
 	}
 	if cachePath := cfg.GetCachePath(); cachePath != "" {
 		booruRoutes.iconDir = filepath.Join(cachePath, "site-icons")

@@ -44,6 +44,7 @@ import {
   faShieldHalved,
   faImages,
   faRobot,
+  faRotateRight,
   faTags,
   faPlay,
   faStop,
@@ -177,6 +178,7 @@ function lostFocus(content: HTMLElement) {
 }
 
 function PostInspection({
+  refreshes,
   post,
   source,
   onHide,
@@ -193,6 +195,8 @@ function PostInspection({
   detailsLoading,
   detailsError,
 }: {
+  /** Counts refreshes, to try failed previews again. */
+  refreshes: number;
   post: BooruPost;
   source: BooruSource;
   onHide: () => void;
@@ -913,6 +917,7 @@ function PostInspection({
                               {post.previewURL ? (
                                 <>
                                   <RemoteImage
+                                    key={refreshes}
                                     src={booruMediaURL(post, "preview") || ""}
                                     className="booru-sample"
                                     alt="Pawchive post cover (not a folder file preview)"
@@ -931,6 +936,7 @@ function PostInspection({
                             </div>
                           ) : archive ? (
                             <BooruArchive
+                              key={refreshes}
                               post={asset}
                               scrollBody={scrollBody}
                               instance={source.instance}
@@ -942,7 +948,7 @@ function PostInspection({
                             <MotionPreview post={asset}>
                               {sample ? (
                                 <RemoteImage
-                                  key={sample}
+                                  key={`${sample}:${refreshes}`}
                                   className="booru-sample"
                                   src={sample}
                                   fallbackSrc={remoteURL(asset.directSampleURL)}
@@ -1380,6 +1386,10 @@ function PostMeta({ post }: { post: BooruPost }) {
   );
 }
 
+// Previews the browser could not show. The browser may have stored the bad
+// response, so the next try uses a new address.
+const failedPreviews = new Set<string>();
+
 function RemoteImage({
   src,
   alt,
@@ -1393,6 +1403,11 @@ function RemoteImage({
   fallbackSrc?: string;
   onFailure?: () => void;
 }) {
+  const [address] = useState(() =>
+    failedPreviews.delete(src)
+      ? { src, url: `${src}&retry=${Date.now()}` }
+      : undefined
+  );
   const [direct, setDirect] = useState(false);
   const [failed, setFailed] = useState(false);
   const [reason, setReason] = useState("");
@@ -1415,12 +1430,13 @@ function RemoteImage({
     </span>
   ) : (
     <img
-      src={direct ? fallbackSrc : src}
+      src={direct ? fallbackSrc : address?.src === src ? address.url : src}
       alt={alt}
       className={className}
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => {
+        if (!direct) failedPreviews.add(src);
         if (!direct && fallbackSrc) {
           setDirect(true);
         } else {
@@ -1432,7 +1448,17 @@ function RemoteImage({
   );
 }
 
+// Reloading the browser page asks the site again for the search it opens with.
+let pageReloaded =
+  (
+    window.performance?.getEntriesByType?.("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined
+  )?.type === "reload";
+
 function SourceResults({
+  refreshSignal,
+  refreshNext,
   suspended,
   source,
   query,
@@ -1452,6 +1478,10 @@ function SourceResults({
   zoom,
   onTag,
 }: {
+  /** Changes when the user asks for new results of the same search. */
+  refreshSignal: number;
+  /** Set when results that mount next must ask the site again. */
+  refreshNext: { current: boolean };
   source: BooruSource;
   suspended: boolean;
   query: string;
@@ -1574,6 +1604,20 @@ function SourceResults({
   );
   const [review, setReview] = useState<ReviewState[]>([]);
   const [retry, setRetry] = useState(0);
+  // Only an explicit refresh skips the server's remembered results; refills
+  // after Ignore or Blacklist reuse them.
+  const askSite = useRef(pageReloaded || refreshNext.current);
+  const [refreshes, setRefreshes] = useState(0);
+  const refresh = useCallback(() => {
+    askSite.current = true;
+    setRetry((value) => value + 1);
+  }, []);
+  const lastSignal = useRef(refreshSignal);
+  useEffect(() => {
+    if (lastSignal.current === refreshSignal) return;
+    lastSignal.current = refreshSignal;
+    refresh();
+  }, [refreshSignal, refresh]);
   const onReview = useCallback((value: ReviewState[]) => setReview(value), []);
   const priorIgnored = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -1651,6 +1695,10 @@ function SourceResults({
     const rewritten =
       page > 1 ? readQueryRewrite(source.instance, query)?.to : undefined;
     controller.current = request;
+    const refreshing = askSite.current;
+    askSite.current = false;
+    pageReloaded = false;
+    refreshNext.current = false;
     // Keep review controls mounted during a refill, preserving the Undo action.
     if (retry === 0) setResult(undefined);
     setError("");
@@ -1670,6 +1718,7 @@ function SourceResults({
       ...(filters.sort ? { sort: filters.sort } : {}),
       ...(filters.rating ? { rating: filters.rating } : {}),
       ...(filters.showBlacklisted ? { blacklist: "show" } : {}),
+      ...(refreshing ? { refresh: "1" } : {}),
     });
     void fetch(
       `booru-browser/${favorites ? "account-favorites" : "search"}?${params}`,
@@ -1686,6 +1735,8 @@ function SourceResults({
             setRewrite(next);
           }
           setResult(value);
+          // Try failed previews again only now that their keys are renewed.
+          if (refreshing) setRefreshes((count) => count + 1);
         }
       })
       .catch((cause: unknown) => {
@@ -1712,6 +1763,7 @@ function SourceResults({
     showIgnored,
     filters.showBlacklisted,
     suspended,
+    refreshNext,
   ]);
   const post = result?.posts.find((item) => item.id === inspect);
   const [details, setDetails] = useState<{ key: string; post: BooruPost }>();
@@ -1726,6 +1778,7 @@ function SourceResults({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on each review update.
   useEffect(() => setIgnoredHere(new Set()), [review]);
   const [detailsError, setDetailsError] = useState("");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new results reload details, whose own keys expire too.
   useEffect(() => {
     setDetails(undefined);
     setDetailsError("");
@@ -1755,7 +1808,7 @@ function SourceResults({
         if (!controller.signal.aborted) setDetailsLoading(false);
       });
     return () => controller.abort();
-  }, [post?.id, post?.mediaKey, source.engine, suspended]);
+  }, [result, post?.id, post?.mediaKey, source.engine, suspended]);
   const inspectedPost =
     post && details && details.key === post.mediaKey ? details.post : post;
   const inspectedReview = review.find((state) => state.id === post?.id);
@@ -1798,6 +1851,8 @@ function SourceResults({
           <Button
             variant="secondary"
             size="sm"
+            // Keeps the pages already read, so a rate-limited deep page
+            // continues where it stopped.
             onClick={() => setRetry((value) => value + 1)}
           >
             {message("retry", "Retry source")}
@@ -1878,7 +1933,7 @@ function SourceResults({
                 className="p-0"
                 size="sm"
                 disabled={loading}
-                onClick={() => setRetry((value) => value + 1)}
+                onClick={refresh}
               >
                 Refresh previews
               </Button>
@@ -1924,6 +1979,7 @@ function SourceResults({
             preview={({ ignore, busy }) =>
               post && (
                 <PostInspection
+                  refreshes={refreshes}
                   post={inspectedPost ?? post}
                   detailsLoading={detailsLoading}
                   detailsError={detailsError}
@@ -1958,7 +2014,7 @@ function SourceResults({
                       ? () => onInspect(navigation[previewIndex + 1].id)
                       : undefined
                   }
-                  onRefresh={() => setRetry((value) => value + 1)}
+                  onRefresh={refresh}
                 />
               )
             }
@@ -1992,7 +2048,9 @@ function SourceResults({
                       <span>Thumbnails hidden</span>
                     ) : previewURL ? (
                       <RemoteImage
-                        key={previewURL}
+                        // Addresses are stable, so a refresh needs a new
+                        // key to try a failed thumbnail again.
+                        key={`${previewURL}:${refreshes}`}
                         src={previewURL}
                         fallbackSrc={remoteURL(thumbnail?.directPreviewURL)}
                         alt={`${source.name} #${item.id}`}
@@ -2184,6 +2242,8 @@ function BooruSearchPage({
     new URLSearchParams(effectiveSearch).has("q") || active.favorites;
   const [sources, setSources] = useState<BooruSource[]>();
   const [sourceError, setSourceError] = useState("");
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  const refreshNext = useRef(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const showSettings = location.pathname === "/booru/settings";
   const [displayMode, setDisplayMode] = useState<"grid" | "wall">(
@@ -2609,19 +2669,28 @@ function BooruSearchPage({
           hidden={showSettings}
           onSubmit={(event) => {
             event.preventDefault();
-            history.push({
-              pathname: "/booru",
-              search: browserSearchURL({
-                ...active,
-                favorites: undefined,
-                sources: selected,
-                query: query.trim(),
-                view: undefined,
-                pages: {},
-                inspect: undefined,
-                showIgnored: active.showIgnored,
-              }),
+            const search = browserSearchURL({
+              ...active,
+              favorites: undefined,
+              sources: selected,
+              query: query.trim(),
+              view: undefined,
+              pages: {},
+              inspect: undefined,
+              showIgnored: active.showIgnored,
             });
+            // Submitting the same search again asks for new results, also
+            // from a later page (whose results are replaced by page 1's).
+            if (
+              query.trim() === active.query &&
+              selected.join(",") === sourceSignature
+            ) {
+              refreshNext.current = true;
+              setRefreshSignal((value) => value + 1);
+            }
+            if (search === location.search)
+              history.replace({ pathname: "/booru", search });
+            else history.push({ pathname: "/booru", search });
           }}
         >
           <div className="filtered-list-toolbar btn-toolbar">
@@ -2764,6 +2833,15 @@ function BooruSearchPage({
                     }),
                   })
                 }
+              />
+              <BooruIconButton
+                icon={faRotateRight}
+                label={intl.formatMessage({
+                  id: "booru_browser.refresh_results",
+                  defaultMessage: "Refresh results",
+                })}
+                disabled={!hasSearch || showArtists}
+                onClick={() => setRefreshSignal((value) => value + 1)}
               />
               <BooruIconButton
                 icon={faRobot}
@@ -3232,6 +3310,8 @@ function BooruSearchPage({
                   <SourceResults
                     key={`${id}:${active.favorites}:${active.query}:${active.pages[id]}:${loadAttempt}:${active.sort}:${active.rating}:${active.pageSize}:${active.showBlacklisted}:${active.minFavorites}`}
                     source={source}
+                    refreshSignal={refreshSignal}
+                    refreshNext={refreshNext}
                     markSeenOnView={markSeenOnView}
                     suspended={showSettings}
                     favorites={!!active.favorites}

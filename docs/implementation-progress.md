@@ -1,3 +1,20 @@
+## StashBooru 1.71.0: remember Booru results and thumbnails — 2026-12-23
+
+- Baseline c331d0e. Owner picked this from a loading benchmark.
+- internal/api/booru_search_cache.go: provider pages per search, cached before
+  local filters in the Search route only (follow checks and account favorites
+  are untouched). fillBooruPage shows a post repeated by a shifted page once.
+- Media keys are an HMAC of source settings, post and captured tags; reuse
+  renews them. `kind=preview` sends `private, max-age=3600`.
+- UI: Refresh results button; it, the same search again and a page
+  reload send `refresh=1`. Refills after Ignore or
+  Blacklist and Retry source do not.
+- Real sites (150 ms added per thumbnail): next page 1.5-1.7 s to 0.55 s,
+  Back with thumbnails 1.4-1.7 s to 0.13 s, Hide AI page 5 2.2 s to 0.23 s.
+- Checks: booru_search_cache_test.go, internal/api and pkg/booru suites,
+  booru-browser.mjs, booru-search-tabs.mjs. Not tried: Rule34 and Gelbooru
+  (need keys), X, a large library.
+
 ## StashBooru 1.70.0: site cookies for booru sources — 2026-12-23
 
 - Baseline: develop c331d0e (1.69.1). Owner asked to "add cookies for boorus

@@ -34,6 +34,7 @@ type booruBrowserRoutes struct {
 	libraryRoots func() []string
 	uiConfig     func() map[string]interface{}
 	importFile   func(context.Context, string, booru.Source, booru.Post, bool, *job.Progress) (booruLibraryResult, error)
+	searches     *booruSearchCache
 	autoTagImage func(context.Context, int, bool, bool) error
 	// iconDir caches site icons; fetchIcon replaces the network in tests.
 	iconDir   string
@@ -78,6 +79,8 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 		writeBooruError(w, http.StatusBadRequest, "invalid-query", "Invalid blacklist filter.")
 		return
 	}
+	// Refresh asks the site again instead of using a remembered search.
+	refresh := query.Get("refresh") == "1"
 	page, err := strconv.Atoi(query.Get("page"))
 	if query.Get("page") == "" {
 		page, err = 1, nil
@@ -113,7 +116,22 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 		// local filter, so an empty page caused by filters is not retried.
 		providerPosts := 0
 		searchQuery := query.Get("q")
+		started, maxAge := time.Now(), booruSearchKeepFor
+		if page == 1 {
+			maxAge = booruSearchFreshFor
+		}
+		refreshed := map[string]bool{}
 		fetch := func(ctx context.Context, providerPage, providerLimit int) (booru.Result, error) {
+			key := booruSearchKey(source, searchQuery, options)
+			batch := fmt.Sprintf("%d/%d", providerPage, providerLimit)
+			if refresh && !refreshed[key] {
+				refreshed[key] = true
+				rs.searches.drop(key)
+			}
+			if remembered, ok := rs.searches.get(key, batch, started, maxAge); ok {
+				providerPosts += len(remembered.Posts)
+				return remembered, nil
+			}
 			var result booru.Result
 			var err error
 			if filtered, ok := rs.client.(interface {
@@ -126,6 +144,9 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 				result, err = rs.client.Search(ctx, source, searchQuery, providerPage, providerLimit)
 			}
 			providerPosts += len(result.Posts)
+			if err == nil {
+				rs.searches.put(key, batch, started, result)
+			}
 			return result, err
 		}
 		if fill {

@@ -75,6 +75,9 @@ func fillBooruPage(ctx context.Context, source booru.Source, page, limit int, fi
 		return booru.Result{SourceID: source.ID, Page: page, Limit: limit, Posts: []booru.Post{}}, nil
 	}
 	out := booru.Result{SourceID: source.ID, Page: page, Limit: limit, Posts: make([]booru.Post, 0, limit)}
+	// New uploads push posts onto the next provider page, so pages read at
+	// different times can repeat one. Show it once.
+	seen := map[string]bool{}
 	for attempts := 0; attempts < booruFillRequestBudget && upstreamPage <= booru.MaxPage; attempts++ {
 		if err := ctx.Err(); err != nil {
 			return booru.Result{}, err
@@ -105,9 +108,10 @@ func fillBooruPage(ctx context.Context, source booru.Source, page, limit int, fi
 			}
 		}
 		for i, post := range batch.Posts {
-			if !filters.keep(post) {
+			if !filters.keep(post) || seen[post.ID] {
 				continue
 			}
+			seen[post.ID] = true
 			if eligible >= firstIndex && len(out.Posts) < limit {
 				out.Posts = append(out.Posts, post)
 			}
@@ -115,7 +119,7 @@ func fillBooruPage(ctx context.Context, source booru.Source, page, limit int, fi
 			if len(out.Posts) == limit {
 				out.HasMore = batch.HasMore
 				for _, remaining := range batch.Posts[i+1:] {
-					if filters.keep(remaining) {
+					if filters.keep(remaining) && !seen[remaining.ID] {
 						out.HasMore = true
 						break
 					}

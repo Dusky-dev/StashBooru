@@ -322,6 +322,21 @@ older tokens expire or are evicted first. Downloads remain one
 explicitly chosen file at a time. No text/ZIP import or bulk gallery download is
 added. Installed CSV completion remains available on these new engines.
 
+## Remembered results and thumbnails
+
+The server keeps successful provider pages of recent searches in memory (at
+most 48 MB, before blacklist, Ignore and other local filters), so the next page
+and pages of a filtered search do not ask the site for the same posts again.
+Page 1 asks the site again once the search is two minutes old; later pages use
+it for up to 15 minutes. **Refresh results**, submitting the same search again
+and reloading the page always ask the site, although Pawchive's own 90-second
+cache still applies. Credentials and other source settings are part of the
+key. Errors, account favorites and follow checks are not remembered.
+
+Media keys stay the same for the same post until the server restarts, and
+thumbnails may be kept by the browser for an hour. Samples, animated previews
+and originals are still never stored.
+
 ## Display, downloads and inspection
 
 **Media type** selects All media, Images or Videos. Changing it returns to page

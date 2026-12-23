@@ -2357,6 +2357,7 @@
     "restore_selected": "Restore {count}"
   },
   "booru_browser": {
+    "refresh_results": "Refresh results",
     "search_tabs": {
       "label": "Search tabs",
       "new": "New search tab",
