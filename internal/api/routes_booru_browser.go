@@ -80,7 +80,9 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Refresh asks the site again instead of using a remembered search.
-	refresh := query.Get("refresh") == "1"
+	// Continuing an unfinished page never starts over.
+	resuming := query.Has("scan")
+	refresh := query.Get("refresh") == "1" && !resuming
 	page, err := strconv.Atoi(query.Get("page"))
 	if query.Get("page") == "" {
 		page, err = 1, nil
@@ -114,10 +116,11 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 		}
 		// providerPosts counts posts the provider returned before any
 		// local filter, so an empty page caused by filters is not retried.
-		providerPosts := 0
+		providerPosts, asked := 0, 0
 		searchQuery := query.Get("q")
-		started, maxAge := time.Now(), booruSearchKeepFor
-		if page == 1 {
+		started, maxAge := time.Now(), booruSearchMaxAge
+		// A refill after Ignore keeps the posts already on screen.
+		if page == 1 && !resuming && query.Get("keep") != "1" {
 			maxAge = booruSearchFreshFor
 		}
 		refreshed := map[string]bool{}
@@ -132,6 +135,7 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 				providerPosts += len(remembered.Posts)
 				return remembered, nil
 			}
+			asked++
 			var result booru.Result
 			var err error
 			if filtered, ok := rs.client.(interface {
@@ -180,7 +184,7 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 		// find nothing on tag sites. Retry the first page in the site's tag
 		// format, then with name words reversed; the UI keeps using the
 		// query that worked for later pages.
-		if err == nil && page == 1 && providerPosts == 0 && query.Get("rewrite") != "0" && source.SupportsQueryRewrite() {
+		if err == nil && page == 1 && !resuming && providerPosts == 0 && query.Get("rewrite") != "0" && source.SupportsQueryRewrite() {
 			original := searchQuery
 			var known func(string) bool
 			if index := rs.readyAutoTagCatalog(source); index != nil {
@@ -216,7 +220,7 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 				failure = providerError
 			}
 			status := http.StatusBadGateway
-			if failure.Code == "invalid-query" || failure.Code == "invalid-page" || failure.Code == "page-too-deep" || failure.Code == "unsupported-filter" || failure.Code == "unsupported-query" {
+			if failure.Code == "invalid-query" || failure.Code == "invalid-page" || failure.Code == "unsupported-filter" || failure.Code == "unsupported-query" {
 				status = http.StatusBadRequest
 			}
 			if failure.Code == "rate-limited" {
@@ -229,6 +233,9 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(status)
 			writeVisualSimilarityJSON(w, failure)
 			return
+		}
+		if result.Scan != nil {
+			result.Scan.Asked = asked
 		}
 		// A single archive post may contain hundreds of supported media
 		// attachments. Rejecting the whole search page at 256 items hides

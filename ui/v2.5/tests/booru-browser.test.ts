@@ -4,6 +4,7 @@ import {
   browserSearchURL,
   hiddenRun,
   mediaListWindow,
+  mergeBooruRounds,
   readBooruResponse,
   readBrowserSearch,
   remoteURL,
@@ -425,4 +426,34 @@ test("Long media lists show first, previous, open, next and last", () => {
   assert.deepEqual(rows(2, 1), [0, 1]);
   assert.equal(hiddenRun(mediaListWindow(12, 0), 2), 9);
   assert.equal(hiddenRun(mediaListWindow(12, 6), 1), 4);
+});
+
+test("Rounds of an unfinished page add up without repeating a post", () => {
+  const round = (ids: string[], extra = {}) => ({
+    sourceID: "danbooru",
+    posts: ids.map((id) => ({ id })) as never,
+    page: 5,
+    limit: 250,
+    hasMore: true,
+    fetchedAt: "2026-12-23T00:00:00Z",
+    ...extra,
+  });
+  const first = round(["1", "2"], {
+    blacklistedCount: 3,
+    rewrittenQuery: "blue_hair",
+    scan: { page: 33, eligible: 1002, asked: 32 },
+  });
+  assert.equal(mergeBooruRounds(undefined, first), first);
+  const merged = mergeBooruRounds(
+    first,
+    round(["2", "3"], { blacklistedCount: 1, hasMore: false })
+  );
+  assert.deepEqual(
+    merged.posts.map((post) => post.id),
+    ["1", "2", "3"]
+  );
+  assert.equal(merged.blacklistedCount, 4);
+  assert.equal(merged.rewrittenQuery, "blue_hair");
+  assert.equal(merged.scan, undefined);
+  assert.equal(merged.hasMore, false);
 });

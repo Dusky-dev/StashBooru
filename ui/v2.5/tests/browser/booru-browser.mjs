@@ -349,6 +349,7 @@ try {
         errors.push(entry.text());
     });
     const bookmarks = { favorites: [], searches: [] };
+    let scanFailed = false;
     const requests = [];
     const creatorListRequests = [];
     const autocompleteRequests = [];
@@ -1021,7 +1022,29 @@ try {
         ai: url.searchParams.get("ai"),
         minfav: url.searchParams.get("minfav"),
         refresh: url.searchParams.get("refresh"),
+        scan: url.searchParams.get("scan"),
       });
+      if (query === "mostly-hidden") {
+        // Each round reads 32 site pages and keeps one post. The fourth
+        // request fails once, the fifth finishes the page.
+        const at = Number(url.searchParams.get("scan")?.split(".")[0] ?? 1);
+        const round = (at - 1) / 32;
+        if (round === 3 && !scanFailed) {
+          scanFailed = true;
+          await route.fulfill({
+            status: 502,
+            json: { error: "Fixture outage" },
+          });
+          return;
+        }
+        const value = result(source, query, number);
+        value.posts = [{ ...value.posts[0], id: String(7001 + round) }];
+        value.hasMore = true;
+        if (round < 3)
+          value.scan = { page: at + 32, eligible: 96 + round + 1, asked: 32 };
+        await route.fulfill({ json: value });
+        return;
+      }
       if (query === "slow") {
         delayed.push({ route, source, query, number });
         return;
@@ -4327,6 +4350,49 @@ try {
       await page.getByRole("heading", { name: "Pawchive artists" }).count(),
       0
     );
+    // Filters that hide most posts: the page is filled over several requests,
+    // pauses with what it found, and continues where it stopped.
+    await page.goto(
+      `${baseURL}/booru?source=danbooru&q=mostly-hidden&p.danbooru=5&limit=24`
+    );
+    const paused = dan.locator(".booru-scan-paused");
+    await paused
+      .getByText("Looked through 64 site pages and found 2 of 24 posts", {
+        exact: false,
+      })
+      .waitFor();
+    const scans = () =>
+      requests
+        .filter((item) => item.query === "mostly-hidden")
+        .map((item) => item.scan);
+    assert.deepEqual(scans(), [null, "33.97"]);
+    assert.equal(await dan.locator(".booru-post").count(), 2);
+    assert.ok(
+      !(await dan.getByTitle("Next page").count()) ||
+        (await dan.getByTitle("Next page").first().isDisabled()),
+      "the next page waits for this one"
+    );
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth
+      ),
+      false
+    );
+    if (process.env.STASH_BROWSER_SCREENSHOTS)
+      await page.screenshot({
+        path: path.join(
+          process.env.STASH_BROWSER_SCREENSHOTS,
+          `booru-scan-${viewport.width}.png`
+        ),
+      });
+    await paused.getByRole("button", { name: "Keep looking" }).click();
+    // An outage keeps the posts, and Retry goes on from the same place.
+    await dan.getByText("Fixture outage", { exact: false }).waitFor();
+    assert.equal(await dan.locator(".booru-post").count(), 3);
+    await dan.getByRole("button", { name: "Retry source" }).click();
+    await dan.locator(".booru-post").nth(3).waitFor();
+    assert.deepEqual(scans(), [null, "33.97", "65.98", "97.99", "97.99"]);
+    assert.equal(await paused.count(), 0);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(

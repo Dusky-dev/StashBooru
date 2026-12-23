@@ -328,10 +328,16 @@ The server keeps successful provider pages of recent searches in memory (at
 most 48 MB, before blacklist, Ignore and other local filters), so the next page
 and pages of a filtered search do not ask the site for the same posts again.
 Page 1 asks the site again once the search is two minutes old; later pages use
-it for up to 15 minutes. **Refresh results**, submitting the same search again
+it until 15 minutes after its last use, at most an hour. **Refresh results**, submitting the same search again
 and reloading the page always ask the site, although Pawchive's own 90-second
 cache still applies. Credentials and other source settings are part of the
 key. Errors, account favorites and follow checks are not remembered.
+
+A filtered page (`fill=1`) reads at most 32 site pages or about 8 seconds per
+request. If it is not full by then, the response has `scan` with the next site
+page, the posts kept so far and the site requests used. Sending
+`scan=<page>.<eligible>` returns the posts that follow. The browser continues
+by itself for about 64 site requests (8 for X and Nitter), then shows **Keep looking**.
 
 Media keys stay the same for the same post until the server restarts, and
 thumbnails may be kept by the browser for an hour. Samples, animated previews

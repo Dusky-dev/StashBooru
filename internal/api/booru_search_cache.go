@@ -16,7 +16,9 @@ const (
 	booruSearchFreshFor = 2 * time.Minute
 	// Later pages keep using the pages already read, so moving through a
 	// filtered search does not start over at the site's first page.
-	booruSearchKeepFor  = 15 * time.Minute
+	booruSearchKeepFor = 15 * time.Minute
+	// Reading page after page keeps a search, but not forever.
+	booruSearchMaxAge   = time.Hour
 	booruSearchMaxBytes = 48 << 20
 )
 
@@ -32,7 +34,7 @@ type booruSearchGroup struct {
 
 // booruSearchCache remembers successful provider pages of recent searches,
 // before blacklist, ignore and other local filters, so changes to those apply
-// at once. All pages of one search expire together. Follow checks do not use
+// at once. All pages of one search expire together, 15 minutes after last use. Follow checks do not use
 // it. A nil cache stores nothing.
 type booruSearchCache struct {
 	mu     sync.Mutex
@@ -76,8 +78,12 @@ func (c *booruSearchCache) drop(key string) {
 	c.removeLocked(key)
 }
 
-// get returns a private copy. A search older than maxAge when the request
-// started is dropped as a whole.
+func (g *booruSearchGroup) expired(now time.Time) bool {
+	return now.Sub(g.used) > booruSearchKeepFor || now.Sub(g.created) > booruSearchMaxAge
+}
+
+// get returns a private copy. A search that expired, or is older than maxAge,
+// when the request started is dropped as a whole.
 func (c *booruSearchCache) get(key, batch string, started time.Time, maxAge time.Duration) (booru.Result, bool) {
 	if c == nil {
 		return booru.Result{}, false
@@ -88,7 +94,7 @@ func (c *booruSearchCache) get(key, batch string, started time.Time, maxAge time
 	if group == nil {
 		return booru.Result{}, false
 	}
-	if started.Sub(group.created) > maxAge {
+	if group.expired(started) || started.Sub(group.created) > maxAge {
 		c.removeLocked(key)
 		return booru.Result{}, false
 	}
@@ -128,7 +134,7 @@ func (c *booruSearchCache) put(key, batch string, started time.Time, result boor
 	group.bytes += size
 	c.bytes += size
 	for other, value := range c.groups {
-		if time.Since(value.created) > booruSearchKeepFor {
+		if value.expired(time.Now()) {
 			c.removeLocked(other)
 		}
 	}

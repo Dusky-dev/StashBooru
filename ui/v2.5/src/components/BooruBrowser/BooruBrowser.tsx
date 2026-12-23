@@ -67,6 +67,8 @@ import {
   mediaListWindow,
   mediaReviewIDs,
   motionPreviewURL,
+  booruScanBudget,
+  mergeBooruRounds,
 } from "./browser";
 import { ExternalLink } from "../Shared/ExternalLink";
 import {
@@ -1612,6 +1614,16 @@ function SourceResults({
     askSite.current = true;
     setRetry((value) => value + 1);
   }, []);
+  // What an unfinished search found so far. Continuing starts from there;
+  // any other reload starts over.
+  const partial = useRef<BooruResult>();
+  const continuing = useRef(false);
+  const refilling = useRef(false);
+  const keepLooking = useCallback(() => {
+    continuing.current = true;
+    setRetry((value) => value + 1);
+  }, []);
+  const [scanned, setScanned] = useState(0);
   const lastSignal = useRef(refreshSignal);
   useEffect(() => {
     if (lastSignal.current === refreshSignal) return;
@@ -1629,6 +1641,7 @@ function SourceResults({
       [...ignored].some((id) => !priorIgnored.current.has(id))
     ) {
       // Saved Ignore actions free a displayed slot. Refill once per new mark.
+      refilling.current = true;
       setRetry((current) => current + 1);
     }
     priorIgnored.current = ignored;
@@ -1699,15 +1712,23 @@ function SourceResults({
     askSite.current = false;
     pageReloaded = false;
     refreshNext.current = false;
+    let found = continuing.current ? partial.current : undefined;
+    // A refill after Ignore reads remembered pages and only one round more.
+    const refill = refilling.current && !favorites;
+    const budget = refill ? 1 : booruScanBudget(source.engine);
+    continuing.current = false;
+    refilling.current = false;
+    partial.current = found;
     // Keep review controls mounted during a refill, preserving the Undo action.
     if (retry === 0) setResult(undefined);
     setError("");
     setLoading(true);
+    setScanned(found?.scan ? found.scan.page - 1 : 0);
 
     const params = new URLSearchParams({
       source: source.id,
       instance: source.instance,
-      q: rewritten ?? query,
+      q: found?.rewrittenQuery ?? rewritten ?? query,
       page: String(page),
       limit: String(filters.pageSize ?? 24),
       fill: "1",
@@ -1719,12 +1740,42 @@ function SourceResults({
       ...(filters.rating ? { rating: filters.rating } : {}),
       ...(filters.showBlacklisted ? { blacklist: "show" } : {}),
       ...(refreshing ? { refresh: "1" } : {}),
+      ...(refill ? { keep: "1" } : {}),
     });
-    void fetch(
-      `booru-browser/${favorites ? "account-favorites" : "search"}?${params}`,
-      { signal: request.signal }
-    )
-      .then(readBooruResponse<BooruResult>)
+    // Filters can hide most posts, so a page may need several rounds. Each
+    // continues where the last one stopped.
+    async function search() {
+      let asked = 0;
+      while (true) {
+        if (found?.scan) {
+          params.set("scan", `${found.scan.page}.${found.scan.eligible}`);
+          params.delete("refresh");
+          if (found.rewrittenQuery) params.set("q", found.rewrittenQuery);
+        }
+        const round = await fetch(
+          `booru-browser/${favorites ? "account-favorites" : "search"}?${params}`,
+          { signal: request.signal }
+        ).then(readBooruResponse<BooruResult>);
+        if (request.signal.aborted) return round;
+        const merged = mergeBooruRounds(found, round);
+        found = merged;
+        partial.current = merged;
+        if (!round.scan) return merged;
+        setScanned(round.scan.page - 1);
+        asked += round.scan.asked;
+        if (asked >= budget) return merged;
+      }
+    }
+    const shown = found;
+    const show = (value: BooruResult) => {
+      setResult(value);
+      // Thumbnails that failed before stay hidden while a page grows.
+      if (shown)
+        setFailures((current) =>
+          current?.result === shown ? { ...current, result: value } : current
+        );
+    };
+    void search()
       .then((value) => {
         if (!request.signal.aborted) {
           if (page === 1) {
@@ -1734,14 +1785,16 @@ function SourceResults({
             saveQueryRewrite(source.instance, query, next?.to);
             setRewrite(next);
           }
-          setResult(value);
+          show(value);
           // Try failed previews again only now that their keys are renewed.
           if (refreshing) setRefreshes((count) => count + 1);
         }
       })
       .catch((cause: unknown) => {
-        if (!request.signal.aborted)
-          setError(cause instanceof Error ? cause.message : String(cause));
+        if (request.signal.aborted) return;
+        // Keep what earlier rounds found; Retry continues from there.
+        if (found?.posts.length) show(found);
+        setError(cause instanceof Error ? cause.message : String(cause));
       })
       .finally(() => {
         if (!request.signal.aborted) setLoading(false);
@@ -1750,6 +1803,7 @@ function SourceResults({
   }, [
     source.id,
     source.instance,
+    source.engine,
     favorites,
     query,
     page,
@@ -1831,12 +1885,21 @@ function SourceResults({
       {loading && (
         <p role="status">
           <Spinner animation="border" size="sm" className="mr-2" />
-          {message("searching", "Searching…")}{" "}
+          {scanned > 0 ? (
+            <FormattedMessage
+              id="booru_browser.scan_progress"
+              defaultMessage="Searching… Your filters hide many posts here. Looked through {count} site pages so far."
+              values={{ count: scanned }}
+            />
+          ) : (
+            message("searching", "Searching…")
+          )}{" "}
           <Button
             variant="secondary"
             size="sm"
             onClick={() => {
               controller.current?.abort();
+              if (partial.current?.posts.length) setResult(partial.current);
               setLoading(false);
               setError("Search cancelled.");
             }}
@@ -1853,7 +1916,7 @@ function SourceResults({
             size="sm"
             // Keeps the pages already read, so a rate-limited deep page
             // continues where it stopped.
-            onClick={() => setRetry((value) => value + 1)}
+            onClick={keepLooking}
           >
             {message("retry", "Retry source")}
           </Button>
@@ -1912,7 +1975,23 @@ function SourceResults({
               />
             </Alert>
           )}
-          {result.posts.length === 0 && (
+          {result.scan && !loading && !error && (
+            <Alert variant="info" className="booru-scan-paused">
+              <FormattedMessage
+                id="booru_browser.scan_paused"
+                defaultMessage="Your filters hide most posts here. Looked through {pages} site pages and found {count} of {limit} posts for this page."
+                values={{
+                  pages: result.scan.page - 1,
+                  count: result.posts.length,
+                  limit: result.limit,
+                }}
+              />{" "}
+              <Button variant="secondary" size="sm" onClick={keepLooking}>
+                {message("scan_continue", "Keep looking")}
+              </Button>
+            </Alert>
+          )}
+          {result.posts.length === 0 && !result.scan && (
             <Alert variant="info">
               {message("empty", "No posts returned for this page and query.")}
             </Alert>
@@ -2122,7 +2201,8 @@ function SourceResults({
               <Pagination
                 currentPage={page}
                 unknownTotal
-                hasMore={result.hasMore}
+                // The next page starts after this one is complete.
+                hasMore={result.hasMore && !result.scan}
                 maxPage={MAX_BOORU_PAGE}
                 pagePopupPlacement="top"
                 onChangePage={(target) => {

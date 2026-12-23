@@ -86,6 +86,20 @@ type Result struct {
 	HasMore          bool      `json:"hasMore"`
 	Total            *int64    `json:"total,omitempty"`
 	FetchedAt        time.Time `json:"fetchedAt"`
+	// Scan is set when a filtered page is not complete yet and there are more
+	// site pages to look through.
+	Scan *Scan `json:"scan,omitempty"`
+}
+
+// Scan says where the next request for the same filtered page continues.
+type Scan struct {
+	// Page is the next site page to read.
+	Page int `json:"page"`
+	// Eligible counts the posts kept from the site pages before it.
+	Eligible int `json:"eligible"`
+	// Asked counts requests this round sent to the site; remembered pages
+	// are free.
+	Asked int `json:"asked"`
 }
 
 type Error struct {
