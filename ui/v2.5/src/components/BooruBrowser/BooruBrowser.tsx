@@ -1448,6 +1448,7 @@ let pageReloaded =
 
 function SourceResults({
   refreshSignal,
+  refreshNext,
   suspended,
   source,
   query,
@@ -1469,6 +1470,8 @@ function SourceResults({
 }: {
   /** Changes when the user asks for new results of the same search. */
   refreshSignal: number;
+  /** Set when results that mount next must ask the site again. */
+  refreshNext: { current: boolean };
   source: BooruSource;
   suspended: boolean;
   query: string;
@@ -1593,7 +1596,7 @@ function SourceResults({
   const [retry, setRetry] = useState(0);
   // Only an explicit refresh skips the server's remembered results; refills
   // after Ignore or Blacklist reuse them.
-  const askSite = useRef(pageReloaded);
+  const askSite = useRef(pageReloaded || refreshNext.current);
   const [refreshes, setRefreshes] = useState(0);
   const refresh = useCallback(() => {
     askSite.current = true;
@@ -1685,6 +1688,7 @@ function SourceResults({
     const refreshing = askSite.current;
     askSite.current = false;
     pageReloaded = false;
+    refreshNext.current = false;
     // Keep review controls mounted during a refill, preserving the Undo action.
     if (retry === 0) setResult(undefined);
     setError("");
@@ -1749,6 +1753,7 @@ function SourceResults({
     showIgnored,
     filters.showBlacklisted,
     suspended,
+    refreshNext,
   ]);
   const post = result?.posts.find((item) => item.id === inspect);
   const [details, setDetails] = useState<{ key: string; post: BooruPost }>();
@@ -2228,6 +2233,7 @@ function BooruSearchPage({
   const [sources, setSources] = useState<BooruSource[]>();
   const [sourceError, setSourceError] = useState("");
   const [refreshSignal, setRefreshSignal] = useState(0);
+  const refreshNext = useRef(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const showSettings = location.pathname === "/booru/settings";
   const [displayMode, setDisplayMode] = useState<"grid" | "wall">(
@@ -2663,11 +2669,18 @@ function BooruSearchPage({
               inspect: undefined,
               showIgnored: active.showIgnored,
             });
-            // Submitting the search already shown asks for new results.
-            if (search === location.search) {
-              history.replace({ pathname: "/booru", search });
+            // Submitting the same search again asks for new results, also
+            // from a later page (whose results are replaced by page 1's).
+            if (
+              query.trim() === active.query &&
+              selected.join(",") === sourceSignature
+            ) {
+              refreshNext.current = true;
               setRefreshSignal((value) => value + 1);
-            } else history.push({ pathname: "/booru", search });
+            }
+            if (search === location.search)
+              history.replace({ pathname: "/booru", search });
+            else history.push({ pathname: "/booru", search });
           }}
         >
           <div className="filtered-list-toolbar btn-toolbar">
@@ -3288,6 +3301,7 @@ function BooruSearchPage({
                     key={`${id}:${active.favorites}:${active.query}:${active.pages[id]}:${loadAttempt}:${active.sort}:${active.rating}:${active.pageSize}:${active.showBlacklisted}:${active.minFavorites}`}
                     source={source}
                     refreshSignal={refreshSignal}
+                    refreshNext={refreshNext}
                     markSeenOnView={markSeenOnView}
                     suspended={showSettings}
                     favorites={!!active.favorites}

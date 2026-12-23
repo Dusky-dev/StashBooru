@@ -20,6 +20,10 @@ const (
 	booruSearchMaxBytes = 48 << 20
 )
 
+// booruSearchGroupBytes is what a search costs before its posts, so many
+// searches without results are bounded too.
+const booruSearchGroupBytes = 1024
+
 type booruSearchGroup struct {
 	created, used time.Time
 	bytes         int
@@ -110,7 +114,8 @@ func (c *booruSearchCache) put(key, batch string, started time.Time, result boor
 	defer c.mu.Unlock()
 	group := c.groups[key]
 	if group == nil {
-		group = &booruSearchGroup{created: started, batches: map[string]booru.Result{}}
+		group = &booruSearchGroup{created: started, batches: map[string]booru.Result{}, bytes: booruSearchGroupBytes + len(key)}
+		c.bytes += group.bytes
 		c.groups[key] = group
 	}
 	if old, ok := group.batches[batch]; ok {

@@ -2148,6 +2148,18 @@ try {
       assert.equal(new URL(page.url()).searchParams.get("p.danbooru"), "2");
     }
     await openGalleryPageTwo();
+    // The same search again from page 2 asks the site for page 1.
+    const resubmitted = page.waitForRequest((request) =>
+      new URL(request.url()).pathname.endsWith("/booru-browser/search")
+    );
+    await page
+      .getByRole("button", { name: "Search selected sources", exact: true })
+      .click();
+    const resubmittedParams = new URL((await resubmitted).url()).searchParams;
+    assert.equal(resubmittedParams.get("page"), "1");
+    assert.equal(resubmittedParams.get("refresh"), "1");
+    await openGalleryPageTwo();
+    assert.equal(requests.at(-1).refresh, null);
     const requestsBeforeAI = requests.length;
     const waitForFilteredPage = (media, ai) =>
       page.waitForResponse((response) => {

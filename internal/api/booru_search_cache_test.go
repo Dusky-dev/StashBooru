@@ -136,13 +136,19 @@ func TestBooruSearchCacheExpiryAndBounds(t *testing.T) {
 	if len(cache.groups) != 0 || cache.bytes != 0 {
 		t.Fatal("expired search kept its other pages")
 	}
-	size := booruPostsSize(result.Posts)
+	size := booruSearchGroupBytes + 1 + booruPostsSize(result.Posts)
 	cache.max = size * 4
 	for i := 0; i < 10; i++ {
 		cache.put(strconv.Itoa(i), "1/50", now, result)
 	}
 	if cache.bytes > cache.max || len(cache.groups) != 4 || cache.groups["9"] == nil {
 		t.Fatalf("cache is unbounded: %d bytes, %d searches", cache.bytes, len(cache.groups))
+	}
+	for i := 100; i < 200; i++ {
+		cache.put(strconv.Itoa(i), "1/50", now, booru.Result{})
+	}
+	if cache.bytes > cache.max || len(cache.groups) > 12 {
+		t.Fatalf("empty searches are unbounded: %d", len(cache.groups))
 	}
 	var none *booruSearchCache
 	none.put("q", "1", now, result)
