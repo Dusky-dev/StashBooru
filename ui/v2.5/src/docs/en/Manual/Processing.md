@@ -7,10 +7,10 @@ Configure processing services, saved defaults and optional models in **Settings 
 The optional remote worker can handle visual similarity, tagging, conversion, upscaling, restoration and Video indexing. Each operation checks the capabilities it requires. Leave **Worker URL** empty when you only want supported local processing.
 
 1. Download the complete [remote worker ZIP](https://github.com/Dusky-dev/StashBooru/releases/download/latest_develop/stash-remote-worker.zip) or a matching [stable release](https://github.com/Dusky-dev/StashBooru/releases).
-2. Extract it on the worker machine, install its Python requirements and start `visual_embedding_server.py`. Run the included `remote_worker_check.py` to check installed services.
+2. Extract it on the worker machine, install its Python requirements and start `remote_worker_server.py`. Run the included `remote_worker_check.py` to check installed services.
 3. Enter the URL and optional bearer token, then **Save worker**. Leave the token input blank to keep an existing token, or choose **Clear token** to remove it.
 
-Optional GPU runtimes, models and encoders are installed separately on the machine that actually performs the work. Keep worker and server versions compatible. See the [worker setup and capability guide](https://github.com/Dusky-dev/StashBooru/blob/develop/scripts/visual_embedding_server.md). Development ZIP updates follow successful release builds.
+Optional GPU runtimes, models and encoders are installed separately on the machine that actually performs the work. Keep worker and server versions compatible. See the [worker setup and capability guide](https://github.com/Dusky-dev/StashBooru/blob/develop/scripts/remote_worker_server.md). Development ZIP updates follow successful release builds.
 
 ## Similarity and tagging
 
