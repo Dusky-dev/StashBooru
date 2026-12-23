@@ -62,6 +62,10 @@ No model weights, GPU drivers, secrets or download-on-startup behavior are bundl
 Use a firewall or VPN/HTTPS reverse proxy if the worker is outside a trusted LAN.
 Avoid exposing an unauthenticated worker to the public internet.
 
+To have the worker download the EVA02 model, add `--download-model` to the start
+command, with `--model-size half` for the half-size file. Naming a size also
+switches an already installed model.
+
 For model paths, feature-specific requirements, API endpoints and limits, see:
 https://github.com/Dusky-dev/StashBooru/blob/develop/scripts/remote_worker_server.md
 

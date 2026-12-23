@@ -463,8 +463,8 @@ def main() -> int:
     parser.add_argument(
         "--model-size",
         choices=("full", "half"),
-        default="full",
-        help="with --download-model: full-size EVA02 (1.26 GB, default) or half-size (0.65 GB, about 17%% slower on CPU)",
+        help="with --download-model: switch to full-size EVA02 (1.26 GB) or half-size (0.65 GB, about 17%% slower on CPU). "
+             "Without it, an installed model is kept and a missing one is installed full-size",
     )
     args = parser.parse_args()
 
@@ -472,8 +472,9 @@ def main() -> int:
         parser.error("--max-upload-mb must be greater than zero")
 
     if args.download_model:
-        if worker._installed_model_path() is None:
-            worker.install_model(args.model_size)
+        if args.model_size or worker._installed_model_path() is None:
+            # A named size also switches an installed model to it.
+            worker.install_model(args.model_size or "full")
         elif worker._installed_tags_info_path() is None:
             worker._download_tags_info(worker._tags_info_destination())
 

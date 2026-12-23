@@ -18,6 +18,13 @@
   tsc, lint, format; booru-browser unit test; browser tests job-feedback,
   download-duplicates, conversion-queue, jobs-stacks, identities,
   booru-browser. Not checked: real touchscreen laptop, macOS path lookup.
+## StashBooru 1.69.2: worker model size flag — 2026-12-23
+
+- `--download-model --model-size` was ignored when EVA02 was already installed.
+  A named size now switches it; without one the installed model is kept.
+- Worker docs and the in-app Processing page corrected.
+- Checked: test_visual_embedding_model_files and test_remote_worker_bundle.
+  Not run with the real model or on a GPU worker.
 
 ## StashBooru 1.69.1: duplicate cleanup review fixes — 2026-12-22
 
