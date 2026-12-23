@@ -45,7 +45,10 @@ func newBooruSearchCache() *booruSearchCache {
 // changing any of them starts over. The blacklist is applied afterwards.
 func booruSourceDigest(source booru.Source) string {
 	source.BlacklistTags = nil
-	data, _ := json.Marshal(source)
+	data, err := json.Marshal(source)
+	if err != nil {
+		data = []byte(fmt.Sprintf("%#v", source))
+	}
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
