@@ -203,15 +203,16 @@ func (rs booruBrowserRoutes) UpdateSettings(w http.ResponseWriter, r *http.Reque
 			source.Login = ""
 			source.UserID = ""
 		}
-		if update.ClearCookies {
+		switch {
+		case update.ClearCookies:
 			source.Cookies = ""
-		} else if strings.TrimSpace(source.Cookies) != "" {
+		case strings.TrimSpace(source.Cookies) != "":
 			source.Cookies, err = source.NormalizeCookies(source.Cookies, time.Now())
 			if err != nil {
 				writeBooruError(w, 400, "cookies", err.Error())
 				return
 			}
-		} else {
+		default:
 			source.Cookies = ""
 			for _, old := range configured {
 				if old.ID == source.ID && old.Cookies != "" {
