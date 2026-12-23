@@ -495,10 +495,9 @@ using this server.
 - **Site cookies** are available for every engine except Pixiv, the X API and
   X login cookies. Paste a `Cookie` header or a `cookies.txt` export (only
   current cookies for the site are kept; 8 KiB at most). They are saved as
-  `cookies` in `booru-browser.json` and sent over HTTPS to the source host and
-  its subdomains only (`rule34.xxx` for the Rule34 aliases), never to
-  `mediaHosts` on another domain. On `file.pawchive.pw` a session saved as the
-  API key replaces a `session` site cookie. Leaving the box blank keeps the
+  `cookies` in `booru-browser.json` and sent over HTTPS to the source's exact
+  host only (for Rule34: `rule34.xxx` and its `www` and `api` hosts), never to
+  image servers on a subdomain or in `mediaHosts`. Leaving the box blank keeps the
   saved cookies, **Remove saved cookies on save** deletes them, and changing
   the URL or engine requires one or the other. They are never returned. An
   expired session can look like signed-out results instead of an error, and

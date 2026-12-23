@@ -6,14 +6,14 @@ Booru sources can use cookies from your browser.
 
 - **Site cookies.** Edit a source in the Booru settings and paste either the
   `Cookie` header from a browser signed in to that site or a `cookies.txt`
-  export. Searches, previews and downloads from that site then use your
-  session. From a `cookies.txt`, only current cookies for that site are kept.
+  export. Searches, and any previews and downloads served from that same
+  address, then use your session. From a `cookies.txt`, only current cookies for that site are kept.
 - Available for Danbooru, Gelbooru, Moebooru, e621, Philomena, Shimmie,
   Pawchive, Kemono and Nitter sources, including custom ones. Pixiv and the X
   API use tokens instead, and the experimental X login cookies source keeps
   its cookies in the API key field.
-- Cookies are sent only to the site and its subdomains, never to an image
-  host on another domain. They are stored on the server with the API keys and
+- Cookies are sent only to the site's own address (and Rule34's API address),
+  never to image servers. They are stored on the server with the API keys and
   never sent back to the browser. Everyone using the server browses with them.
 
 ## Good to know

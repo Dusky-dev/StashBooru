@@ -161,30 +161,18 @@ func (s Source) cookieHost() string {
 }
 
 // addCookies attaches the saved cookies to a request for the source's own
-// host or its subdomains, never to a CDN or service on another domain. It
-// reports whether any were added.
+// host, as API keys are. A pasted header does not say whether a cookie was
+// meant for subdomains, so image servers get none. It reports whether any
+// were added.
 func (s Source) addCookies(req *http.Request) bool {
-	if s.Cookies == "" || !CookiesSupported(s.Engine) || req.URL.Scheme != "https" {
+	if s.Cookies == "" || !CookiesSupported(s.Engine) || req.URL.Scheme != "https" || req.Header.Get("Cookie") != "" {
 		return false
 	}
 	site := s.cookieHost()
 	host := strings.ToLower(strings.TrimSuffix(req.URL.Hostname(), "."))
-	if site == "" || (host != site && !strings.HasSuffix(host, "."+site)) {
+	if site == "" || (host != site && (!s.isRule34() || (host != "api."+site && host != "www."+site))) {
 		return false
 	}
-	cookies := s.Cookies
-	if existing := req.Header.Get("Cookie"); existing != "" {
-		// Pawchive's file-host session, saved as its API key, wins over a
-		// session cookie for the main site.
-		kept := []string{existing}
-		for _, pair := range strings.Split(cookies, ";") {
-			pair = strings.TrimSpace(pair)
-			if name, _, _ := strings.Cut(pair, "="); name != "session" {
-				kept = append(kept, pair)
-			}
-		}
-		cookies = strings.Join(kept, "; ")
-	}
-	req.Header.Set("Cookie", cookies)
+	req.Header.Set("Cookie", s.Cookies)
 	return true
 }

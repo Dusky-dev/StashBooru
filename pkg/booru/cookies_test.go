@@ -73,15 +73,16 @@ func TestCookieScope(t *testing.T) {
 		url, had, want string
 	}{
 		{board, "https://board.example.org/posts.json", "", "a=b"},
-		{board, "https://cdn.board.example.org/1.jpg", "", "a=b"},
+		{board, "https://cdn.board.example.org/1.jpg", "", ""},
 		{board, "http://board.example.org/posts.json", "", ""},
 		{board, "https://example.org/", "", ""},
 		{board, "https://evilboard.example.org/", "", ""},
 		{board, "https://board.example.org.evil.org/", "", ""},
 		{rule34, "https://rule34.xxx/index.php", "", "a=b"},
 		{rule34, "https://api.rule34.xxx/index.php", "", "a=b"},
+		{rule34, "https://img.rule34.xxx/1.jpg", "", ""},
 		{pawchive, "https://pawchive.pw/api/v1/posts", "", "session=site; theme=dark"},
-		{pawchive, "https://file.pawchive.pw/1.jpg", "session=file", "session=file; theme=dark"},
+		{pawchive, "https://file.pawchive.pw/1.jpg", "session=file", "session=file"},
 	} {
 		req, _ := http.NewRequest(http.MethodGet, test.url, nil)
 		if test.had != "" {
