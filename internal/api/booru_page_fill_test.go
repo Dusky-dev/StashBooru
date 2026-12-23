@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -212,7 +213,6 @@ func TestDeepFilteredBooruPageContinues(t *testing.T) {
 			if code != 200 || second.Scan != nil || !second.HasMore {
 				t.Fatalf("second round: %d %+v", code, second.Scan)
 			}
-			posts := append(first.Posts, second.Posts...)
 			var want, got []string
 			for i, kept := 0, 0; kept < 1250; i++ {
 				if i%4 != 0 {
@@ -221,7 +221,7 @@ func TestDeepFilteredBooruPageContinues(t *testing.T) {
 					}
 				}
 			}
-			for _, post := range posts {
+			for _, post := range slices.Concat(first.Posts, second.Posts) {
 				got = append(got, post.ID)
 			}
 			if !reflect.DeepEqual(got, want) {
