@@ -1,3 +1,18 @@
+## StashBooru 1.70.0: site cookies for booru sources — 2026-12-23
+
+- Baseline: develop c331d0e (1.69.1). Owner asked to "add cookies for boorus
+  in their settings".
+- pkg/booru/cookies.go: Source.Cookies, NormalizeCookies (Cookie header,
+  lines or cookies.txt), host scoping in addCookies, SameCredentials. Applied
+  in fetchProviderResponse and on each FetchMedia hop; part of the
+  autocomplete, Pawchive search and Nitter cursor keys. MD5 lookup uses the
+  source client when cookies are saved.
+- Settings API: `cookiesConfigured` and `clearCookies`; values never returned.
+- UI: masked box in SourceSettings.tsx for engines that use a site session.
+- Checks: go test ./pkg/booru, ./internal/api (Booru, Follow, Feed), UI unit
+  tests, lint, tsc, booru-browser.mjs on desktop and mobile. Not tried with a
+  real account on any site.
+
 ## StashBooru 1.69.3: skipped Codex findings — 2026-12-23
 
 - Baseline c331d0e, branch claude/project-thread-nkhe99. Owner asked for the

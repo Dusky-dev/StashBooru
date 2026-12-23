@@ -71,6 +71,7 @@ func (c *Client) FetchMedia(ctx context.Context, source Source, input MediaReque
 		if source.Engine == "pawchive" && source.APIKey != "" && strings.EqualFold(req.URL.Hostname(), "file.pawchive.pw") {
 			req.AddCookie(&http.Cookie{Name: "session", Value: source.APIKey})
 		}
+		source.addCookies(req)
 		req.Header.Del("Authorization")
 		base, _ := url.Parse(source.URL)
 		if strings.EqualFold(req.URL.Hostname(), base.Hostname()) && (source.Engine == "danbooru" || source.Engine == "e621") && source.APIKey != "" {
@@ -93,6 +94,9 @@ func (c *Client) FetchMedia(ctx context.Context, source Source, input MediaReque
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
+		if source.Cookies != "" && res.Request != nil && res.Request.Header.Get("Cookie") != "" && (res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden) {
+			return ret, fmt.Errorf("media provider returned HTTP %d; the cookies saved for this source may have expired", res.StatusCode)
+		}
 		return ret, fmt.Errorf("media provider returned HTTP %d", res.StatusCode)
 	}
 	if res.ContentLength > input.Limit {

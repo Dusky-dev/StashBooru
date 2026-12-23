@@ -976,7 +976,7 @@ try {
             (source) => source.id !== payload.source.id
           );
         else {
-          const { apiKey, ...source } = payload.source;
+          const { apiKey, cookies, ...source } = payload.source;
           const next = {
             ...sources[0],
             ...old,
@@ -985,6 +985,9 @@ try {
             apiKeyConfigured: payload.clearAPIKey
               ? false
               : !!apiKey || !!old?.apiKeyConfigured,
+            cookiesConfigured: payload.clearCookies
+              ? false
+              : !!cookies || !!old?.cookiesConfigured,
           };
           savedSources = savedSources
             .filter((source) => source.id !== next.id)
@@ -1138,6 +1141,21 @@ try {
     const editor = page.getByRole("dialog");
     await editor.getByLabel("Username", { exact: true }).fill("fixture-user");
     await editor.getByLabel("API key", { exact: true }).fill("fixture-secret");
+    const cookieBox = editor.getByLabel("Site cookies (optional)", {
+      exact: true,
+    });
+    const clearCookies = editor.getByLabel("Remove saved cookies on save", {
+      exact: true,
+    });
+    assert.equal(await clearCookies.count(), 0);
+    await cookieBox.fill("session=fixture-cookie\ntheme=dark");
+    assert.equal(
+      await cookieBox.evaluate(
+        (box) => getComputedStyle(box).webkitTextSecurity
+      ),
+      "disc",
+      "cookies are readable on screen"
+    );
     await editor
       .getByLabel("Tag blacklist for this booru", { exact: true })
       .fill("Unwanted_Tag another_tag third_tag");
@@ -1146,6 +1164,11 @@ try {
       .click();
     await editor.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).source.apiKey, "fixture-secret");
+    assert.equal(
+      writes.at(-1).source.cookies,
+      "session=fixture-cookie\ntheme=dark"
+    );
+    await page.getByText(/API key saved · Cookies saved/).waitFor();
     assert.deepEqual(writes.at(-1).source.blacklistTags, [
       "Unwanted_Tag",
       "another_tag",
@@ -1159,6 +1182,24 @@ try {
       "",
       "saved key returned to input"
     );
+    assert.equal(await cookieBox.inputValue(), "");
+    await editor
+      .getByLabel("API engine", { exact: true })
+      .selectOption("pixiv");
+    assert.equal(await cookieBox.count(), 0, "Pixiv offers site cookies");
+    await editor
+      .getByLabel("API engine", { exact: true })
+      .selectOption("danbooru");
+    assert.equal(
+      await clearCookies.isChecked(),
+      true,
+      "changing the engine kept the saved cookies"
+    );
+    await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Edit Danbooru", exact: true })
+      .click();
+    assert.equal(await clearCookies.isChecked(), false);
     assert.equal(
       await editor
         .getByLabel("Tag blacklist for this booru", { exact: true })
@@ -1180,9 +1221,12 @@ try {
     ]);
     assert.equal(writes.at(-1).source.apiKey, "");
     assert.equal(writes.at(-1).clearAPIKey, false);
+    assert.equal(writes.at(-1).source.cookies, "");
+    assert.equal(writes.at(-1).clearCookies, false);
     await page
       .getByRole("button", { name: "Edit Danbooru", exact: true })
       .click();
+    await setChecked(clearCookies, true);
     await setChecked(
       editor.getByLabel("Remove saved credentials on save", { exact: true }),
       true
@@ -1192,6 +1236,7 @@ try {
       .click();
     await editor.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).clearAPIKey, true);
+    assert.equal(writes.at(-1).clearCookies, true);
     assert.equal(writes.at(-1).source.login, "");
     await page
       .getByRole("button", { name: "Edit Danbooru", exact: true })

@@ -2368,6 +2368,12 @@
       "blank": "New search",
       "tag_hint": "Ctrl-click or middle-click a tag to open it in a new search tab."
     },
+    "cookies_label": "Site cookies (optional)",
+    "cookies_placeholder": "name=value; name=value",
+    "cookies_keep": "Saved. Leave blank to keep.",
+    "cookies_saved": "Cookies saved",
+    "cookies_remove": "Remove saved cookies on save",
+    "cookies_help": "Browse as your signed-in account, or with options the site keeps in cookies. In a browser signed in to the site, copy the Cookie header of a request from the developer tools, or paste a cookies.txt export. Cookies go only to the site address above, not to its image servers, and are never shown again. Everyone using this server browses with them. When they expire, searches may fail or quietly show signed-out results. Cloudflare check cookies (cf_clearance) usually do not work.",
     "source_engine_twitter": "X (Twitter) API v2 (experimental)",
     "source_engine_nitter": "Nitter server (experimental)",
     "nitter_help": "Enter the address of a Nitter server you run or trust, with RSS turned on. Public Nitter servers shut down in 2026, and a Nitter server needs its own X accounts to work. Pictures load from X's image servers, and single posts from X's public embed data or FxTwitter.",
