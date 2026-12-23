@@ -353,6 +353,7 @@ try {
     const requests = [];
     const creatorListRequests = [];
     const autocompleteRequests = [];
+    const tagTypeRequests = [];
     const reviewWrites = [];
     const lateCompletions = [];
     let denied = true;
@@ -664,6 +665,32 @@ try {
         assert.equal(data.path, "/models/tags.csv");
         tagDatabase = { count: 2, revision: "path-installed", path: data.path };
         await route.fulfill({ json: tagDatabase });
+        return;
+      }
+      if (url.pathname.endsWith("/tag-types")) {
+        const asked = route.request().postDataJSON();
+        tagTypeRequests.push(asked);
+        await route.fulfill({
+          json: {
+            types: { untyped_tag: { category: "artist" } },
+            categoryStatus: "ready",
+          },
+        });
+        return;
+      }
+      if (
+        url.pathname.endsWith("/autocomplete") &&
+        url.searchParams.get("mode") === "local"
+      ) {
+        await route.fulfill({
+          json: {
+            mode: "local",
+            suggestions:
+              url.searchParams.get("q") === "late"
+                ? [{ name: "late_known", category: "general", count: 7 }]
+                : [],
+          },
+        });
         return;
       }
       if (url.pathname.endsWith("/autocomplete")) {
@@ -1042,6 +1069,16 @@ try {
         value.hasMore = true;
         if (round < 3)
           value.scan = { page: at + 32, eligible: 96 + round + 1, asked: 32 };
+        await route.fulfill({ json: value });
+        return;
+      }
+      if (query === "typed-later") {
+        const value = result(source, query, number);
+        value.typesPending = true;
+        value.posts[0].tags = [
+          { name: "untyped_tag", category: "unknown" },
+          { name: "still_unknown", category: "unknown" },
+        ];
         await route.fulfill({ json: value });
         return;
       }
@@ -3793,6 +3830,8 @@ try {
       .catch(() => undefined);
     await refinedInput.fill("late");
     await pendingLateAutocomplete;
+    // What the server already knows shows while the site has not answered.
+    await page.getByRole("option", { name: /late_known/ }).waitFor();
     await refinedInput.press("Enter");
     for (const route of lateCompletions.splice(0))
       await route
@@ -3810,6 +3849,18 @@ try {
       await page.getByRole("listbox", { name: "Tag suggestions" }).count(),
       0
     );
+    // Posts show before their tag types are known; the types follow.
+    await refinedInput.fill("typed-later");
+    await refinedInput.press("Enter");
+    await page
+      .locator("h5", { hasText: /^artist$/i })
+      .first()
+      .waitFor({ state: "attached" });
+    assert.equal(tagTypeRequests.length, 1);
+    assert.deepEqual(tagTypeRequests[0].posts[0].tags, [
+      "untyped_tag",
+      "still_unknown",
+    ]);
     // Every rating has its own color; Sensitive remains distinct from General.
     await pickFilter("Rating", "sensitive");
     await dan.locator(".booru-post").first().waitFor();

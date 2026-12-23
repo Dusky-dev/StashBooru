@@ -75,6 +75,8 @@ export function sharedLinkCount(post: BooruPost): number {
 export interface BooruResult {
   sourceID: string;
   categoryStatus?: "loading" | "ready" | "failed";
+  /** Some tags have no type yet; the server can look them up. */
+  typesPending?: boolean;
   blacklistedCount?: number;
   searchNotice?: string;
   /** Set when an empty search was retried in the site's tag format. */
@@ -121,7 +123,60 @@ export function mergeBooruRounds(
     searchNotice: prior.searchNotice ?? next.searchNotice,
     rewrittenQuery: prior.rewrittenQuery,
     categoryStatus: next.categoryStatus ?? prior.categoryStatus,
+    typesPending: prior.typesPending || next.typesPending,
   };
+}
+
+export interface BooruTagType {
+  category: string;
+  canonicalName?: string;
+  identityID?: string;
+}
+
+/** Untyped tag names by post, each name once, for the type lookup. */
+export function untypedTags(
+  posts: BooruPost[],
+  asked: ReadonlySet<string> = new Set(),
+  limit = 1500
+) {
+  const seen = new Set<string>();
+  const out: { id: string; tags: string[] }[] = [];
+  for (const post of posts.slice(0, 250)) {
+    const tags: string[] = [];
+    for (const { name, category } of post.tags) {
+      if (
+        category !== "unknown" ||
+        seen.has(name) ||
+        asked.has(name) ||
+        seen.size >= limit
+      )
+        continue;
+      seen.add(name);
+      tags.push(name);
+    }
+    if (tags.length) out.push({ id: post.id, tags });
+  }
+  return out;
+}
+
+/** Fills in types found after the posts were shown. */
+export function applyTagTypes(
+  posts: BooruPost[],
+  types: Record<string, BooruTagType>
+): BooruPost[] {
+  const found = new Map(Object.entries(types));
+  return posts.map((post) =>
+    post.tags.some((tag) => tag.category === "unknown" && found.has(tag.name))
+      ? {
+          ...post,
+          tags: post.tags.map((tag) =>
+            tag.category === "unknown"
+              ? { ...tag, ...found.get(tag.name) }
+              : tag
+          ),
+        }
+      : post
+  );
 }
 
 export interface BrowserSearch {

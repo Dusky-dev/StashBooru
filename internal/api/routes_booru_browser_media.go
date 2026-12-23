@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -9,6 +10,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,7 +22,10 @@ type booruMediaSnapshot struct {
 	Source, Instance string
 	Post             booru.Post
 	DownloadTags     []booru.Tag
-	Created          time.Time
+	// Untyped keeps names whose type was still being looked up, so artists
+	// found later reach downloads and favorites.
+	Untyped []booru.Tag
+	Created time.Time
 }
 
 // The maximum API page has 50 posts; archive posts can have up to 200
@@ -48,20 +53,31 @@ var booruMediaSecret = sync.OnceValue(func() []byte {
 
 // booruMediaToken is an unguessable key that stays the same for the same
 // source settings, post content and captured tags until the server restarts.
-func booruMediaToken(source booru.Source, post booru.Post, downloadTags []booru.Tag) string {
+func booruMediaToken(source booru.Source, post booru.Post, downloadTags []booru.Tag, names []string) string {
 	secret := booruMediaSecret()
 	if secret == nil {
 		return ""
 	}
 	// These change without changing what the key grants.
 	post.Score, post.CreatorFavorites, post.Favorite = 0, nil, false
+	captured := downloadTags != nil
+	if source.Engine == "gelbooru" {
+		// Tag types can be found after the post was shown. That must not give
+		// its thumbnail a new address, so only the names count.
+		names = slices.Clone(names)
+		slices.Sort(names)
+		post.Tags, downloadTags = nil, nil
+	} else {
+		names = nil
+	}
 	data, err := json.Marshal(struct {
 		Source, Original string
 		Previous         []string
 		Post             booru.Post
 		Captured         bool
 		Tags             []booru.Tag
-	}{booruSourceDigest(source), post.OriginalURL, post.PreviousIDs, post, downloadTags != nil, downloadTags})
+		Names            []string
+	}{booruSourceDigest(source), post.OriginalURL, post.PreviousIDs, post, captured, downloadTags, names})
 	if err != nil {
 		return ""
 	}
@@ -85,7 +101,13 @@ func rememberBooruPost(source booru.Source, post booru.Post, captureTags ...bool
 		downloadTags = boundedBooruDownloadTags(post.Tags)
 	}
 	// Keep a bounded taxonomy projection for filenames and saved favorites.
-	core := []booru.Tag{}
+	core, untyped, names := []booru.Tag{}, []booru.Tag{}, []string{}
+	for _, tag := range post.Tags {
+		names = append(names, tag.Name)
+		if source.Engine == "gelbooru" && tag.Category == "unknown" && len(untyped) < 256 && len(tag.Name) <= 200 {
+			untyped = append(untyped, tag)
+		}
+	}
 	for _, tag := range post.Tags {
 		if len(core) >= 64 {
 			break
@@ -101,7 +123,7 @@ func rememberBooruPost(source booru.Source, post booru.Post, captureTags ...bool
 	}
 	post.Attachments = refs
 	post.MediaKey = ""
-	token := booruMediaToken(source, post, downloadTags)
+	token := booruMediaToken(source, post, downloadTags, names)
 	if token == "" {
 		return ""
 	}
@@ -138,12 +160,56 @@ func rememberBooruPost(source booru.Source, post booru.Post, captureTags ...bool
 		}
 		booruSnapshots.order, booruSnapshots.start = current, 0
 	}
-	booruSnapshots.entries[token] = booruMediaSnapshot{Source: source.ID, Instance: source.Instance(), Post: post, DownloadTags: downloadTags, Created: now}
+	booruSnapshots.entries[token] = booruMediaSnapshot{Source: source.ID, Instance: source.Instance(), Post: post, DownloadTags: downloadTags, Untyped: untyped, Created: now}
 	booruSnapshots.order = append(booruSnapshots.order, booruSnapshotOrder{token, now})
 	return token
 }
 
+// typeSnapshot adds tag types found since the post was shown. It works on
+// copies and asks no site.
+func (rs booruBrowserRoutes) typeSnapshot(source booru.Source, post *booru.Post, item *booruMediaSnapshot) {
+	if len(item.Untyped) == 0 {
+		return
+	}
+	found := []booru.Post{{Tags: slices.Clone(item.Untyped)}, {Tags: slices.Clone(item.DownloadTags)}}
+	_, _ = rs.typeBooruPosts(context.Background(), source, found)
+	item.DownloadTags = found[1].Tags
+	post.Tags = slices.Clone(post.Tags)
+	for _, tag := range found[0].Tags {
+		if len(post.Tags) < 64 && (tag.Category == "artist" || tag.Category == "character" || tag.Category == "copyright") {
+			post.Tags = append(post.Tags, tag)
+		}
+	}
+}
+
+// lookUpSnapshotTypes asks the site for the tag types a post still lacks, so a
+// download or favorite made before the page's own lookup finished keeps its
+// artist. Answers are remembered; read the snapshot again afterwards.
+func (rs booruBrowserRoutes) lookUpSnapshotTypes(ctx context.Context, key string, budget time.Duration) {
+	booruSnapshots.Lock()
+	item := booruSnapshots.entries[key]
+	booruSnapshots.Unlock()
+	if len(item.Untyped) == 0 {
+		return
+	}
+	source, ok := rs.sourceInstance(item.Source, item.Instance)
+	if !ok {
+		return
+	}
+	posts := []booru.Post{{ID: item.Post.ID, Tags: slices.Clone(item.Untyped)}}
+	ctx, cancel := context.WithTimeout(booru.YieldToSearches(ctx), budget)
+	defer cancel()
+	if _, pending := rs.typeBooruPosts(ctx, source, posts); pending && rs.liveTagTypes(source) {
+		rs.categorizeBooruPostsWith(ctx, source, posts, true)
+	}
+}
+
+// mediaSnapshot returns what a key grants, with tag types found since.
 func (rs booruBrowserRoutes) mediaSnapshot(key string) (booru.Source, booru.Post, bool) {
+	return rs.readSnapshot(key, true)
+}
+
+func (rs booruBrowserRoutes) readSnapshot(key string, typed bool) (booru.Source, booru.Post, bool) {
 	booruSnapshots.Lock()
 	item, ok := booruSnapshots.entries[key]
 	booruSnapshots.Unlock()
@@ -163,6 +229,9 @@ func (rs booruBrowserRoutes) mediaSnapshot(key string) (booru.Source, booru.Post
 	for _, source := range sources {
 		if source.ID == item.Source && source.Instance() == item.Instance {
 			post := item.Post
+			if typed {
+				rs.typeSnapshot(source, &post, &item)
+			}
 			if len(item.DownloadTags) > 0 {
 				post.Tags = item.DownloadTags
 			}
@@ -174,7 +243,7 @@ func (rs booruBrowserRoutes) mediaSnapshot(key string) (booru.Source, booru.Post
 
 func (rs booruBrowserRoutes) Media(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	source, post, ok := rs.mediaSnapshot(r.URL.Query().Get("key"))
+	source, post, ok := rs.readSnapshot(r.URL.Query().Get("key"), false)
 	if !ok {
 		writeBooruError(w, 410, "expired", "Preview expired or its source changed. Refresh the search.")
 		return

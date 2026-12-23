@@ -98,6 +98,12 @@ func (c *Client) CategorizeGelbooruTagsPrioritized(ctx context.Context, source S
 	for name, category := range categories {
 		c.rule34CategoryCache[instance+name] = rule34CategoryEntry{category: category, expires: expiry}
 	}
+	for name := range requested {
+		if categories[name] == "" {
+			// Not worth asking for again on the next page.
+			c.rule34CategoryCache[instance+name] = rule34CategoryEntry{category: "unknown", expires: time.Now().Add(rule34CategoryMissExpiry)}
+		}
+	}
 	c.rule34CategoryMu.Unlock()
 	for i := range posts {
 		for j := range posts[i].Tags {

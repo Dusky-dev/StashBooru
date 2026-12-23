@@ -86,7 +86,7 @@ func TestRule34LiveCategoriesTakePrecedenceOverInstalledCSV(t *testing.T) {
 		{Name: "live_only", Category: "unknown"},
 		{Name: "provider_typed", Category: "meta"},
 	}}}
-	if status := rs.categorizeBooruPosts(context.Background(), source, posts); status != "" {
+	if status := rs.categorizeBooruPostsWith(context.Background(), source, posts, false); status != "" {
 		t.Fatalf("fully categorized posts should not install automatic catalog: %q", status)
 	}
 	if client.calls != 1 || !client.sawUnknownBefore || !client.sawPriority {
@@ -105,7 +105,7 @@ func TestRule34LiveCategoriesTakePrecedenceOverInstalledCSV(t *testing.T) {
 		{Name: "changed_role", Category: "unknown"},
 		{Name: "csv_only_character", Category: "unknown"},
 	}}}
-	rs.categorizeBooruPosts(context.Background(), source, again)
+	rs.categorizeBooruPostsWith(context.Background(), source, again, false)
 	if client.calls != 2 || again[0].Tags[0].Category != "copyright" {
 		t.Fatalf("live refresh did not run after the initial cached CSV: calls=%d posts=%+v", client.calls, again)
 	}
@@ -116,7 +116,7 @@ func TestOtherBoorusDoNotInvokeRule34LiveCategorizer(t *testing.T) {
 	rs := booruBrowserRoutes{configPath: t.TempDir(), client: client}
 	source := booru.Defaults()[0]
 	posts := []booru.Post{{Tags: []booru.Tag{{Name: "hero", Category: "unknown"}}}}
-	rs.categorizeBooruPosts(context.Background(), source, posts)
+	rs.categorizeBooruPostsWith(context.Background(), source, posts, false)
 	if client.calls != 0 || posts[0].Tags[0].Category != "unknown" {
 		t.Fatalf("Rule34 lookup leaked into %s: calls=%d posts=%+v", source.ID, client.calls, posts)
 	}

@@ -415,6 +415,10 @@ func (rs booruBrowserRoutes) StartDownload(w http.ResponseWriter, r *http.Reques
 		defer cancel()
 		set := func(status string) { booruDownloads.Lock(); state.Status = status; booruDownloads.Unlock() }
 		set("downloading")
+		rs.lookUpSnapshotTypes(ctx, input.Key, 10*time.Second)
+		if _, typed, ok := rs.mediaSnapshot(input.Key); ok {
+			post.Tags = typed.Tags
+		}
 		defer func() {
 			booruDownloads.Lock()
 			defer booruDownloads.Unlock()

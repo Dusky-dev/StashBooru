@@ -16,8 +16,48 @@ import (
 )
 
 type autocompleteEntry struct {
-	items   []Suggestion
+	// scope is the source and account the prefix was asked for.
+	scope, prefix string
+	items         []Suggestion
+	expires       time.Time
+}
+
+// A site that just refused suggestions is not asked again for a moment, so
+// each pause in typing does not send another request that fails.
+const autocompleteFailureExpiry = 30 * time.Second
+
+type autocompleteFailure struct {
+	err     error
 	expires time.Time
+}
+
+func autocompleteScope(source Source) string {
+	sum := sha256.Sum256([]byte(source.Instance() + "\x00" + source.APIKey + "\x00" + source.Login + "\x00" + source.UserID + "\x00" + source.Cookies))
+	return hex.EncodeToString(sum[:])
+}
+
+// RememberedSuggestions answers from recent suggestions of the same source
+// without asking it: those for this prefix, or else for its longest known
+// beginning, narrowed to the names that start with it.
+func (c *Client) RememberedSuggestions(source Source, prefix string) []Suggestion {
+	prefix = strings.ToLower(strings.TrimSpace(prefix))
+	scope := autocompleteScope(source)
+	c.autocompleteMu.Lock()
+	defer c.autocompleteMu.Unlock()
+	for end := len(prefix); end >= 2; end-- {
+		entry, ok := c.autocompleteCache[scope+"\x00"+prefix[:end]]
+		if !ok || time.Now().After(entry.expires) {
+			continue
+		}
+		items := []Suggestion{}
+		for _, item := range entry.items {
+			if end == len(prefix) || strings.HasPrefix(strings.ToLower(item.Name), prefix) {
+				items = append(items, item)
+			}
+		}
+		return items
+	}
+	return []Suggestion{}
 }
 
 func ValidatePrefix(prefix string) bool {
@@ -44,15 +84,20 @@ func (c *Client) Autocomplete(ctx context.Context, source Source, prefix string)
 	if source.Engine == "philomena" && len(prefix) < 3 {
 		return []Suggestion{}, nil
 	}
-	sum := sha256.Sum256([]byte(source.Instance() + "\x00" + source.APIKey + "\x00" + source.Login + "\x00" + source.UserID + "\x00" + source.Cookies + "\x00" + prefix))
-	key := hex.EncodeToString(sum[:])
+	scope := autocompleteScope(source)
+	key := scope + "\x00" + prefix
 	c.autocompleteMu.Lock()
 	entry, found := c.autocompleteCache[key]
+	failed := c.autocompleteFailed[scope]
 	c.autocompleteMu.Unlock()
 	if found && time.Now().Before(entry.expires) {
 		return append([]Suggestion{}, entry.items...), nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	if time.Now().Before(failed.expires) {
+		return nil, failed.err
+	}
+	// A search must never wait for suggestions.
+	ctx, cancel := context.WithTimeout(YieldToSearches(ctx), 8*time.Second)
 	defer cancel()
 	req, err := source.autocompleteRequest(ctx, prefix)
 	if err != nil {
@@ -60,11 +105,16 @@ func (c *Client) Autocomplete(ctx context.Context, source Source, prefix string)
 	}
 	data, err := c.fetchJSON(ctx, source, req, 512<<10)
 	if err != nil {
+		if ctx.Err() == nil {
+			c.rememberAutocompleteFailure(scope, err)
+		}
 		return nil, err
 	}
 	items, err := parseAutocomplete(source.Engine, data)
 	if err != nil {
-		return nil, &Error{Code: "invalid-response", Message: "Provider returned unsupported autocomplete data."}
+		err = &Error{Code: "invalid-response", Message: "Provider returned unsupported autocomplete data."}
+		c.rememberAutocompleteFailure(scope, err)
+		return nil, err
 	}
 	c.autocompleteMu.Lock()
 	if c.autocompleteCache == nil {
@@ -76,9 +126,24 @@ func (c *Client) Autocomplete(ctx context.Context, source Source, prefix string)
 			break
 		}
 	}
-	c.autocompleteCache[key] = autocompleteEntry{append([]Suggestion{}, items...), time.Now().Add(5 * time.Minute)}
+	c.autocompleteCache[key] = autocompleteEntry{scope, prefix, append([]Suggestion{}, items...), time.Now().Add(5 * time.Minute)}
 	c.autocompleteMu.Unlock()
 	return items, nil
+}
+
+func (c *Client) rememberAutocompleteFailure(scope string, err error) {
+	c.autocompleteMu.Lock()
+	defer c.autocompleteMu.Unlock()
+	if c.autocompleteFailed == nil || len(c.autocompleteFailed) >= 64 {
+		c.autocompleteFailed = map[string]autocompleteFailure{}
+	}
+	c.autocompleteFailed[scope] = autocompleteFailure{err, time.Now().Add(autocompleteFailureExpiry)}
+}
+
+// isSafebooruOrg matches safebooru.org itself by exact host.
+func (s Source) isSafebooruOrg() bool {
+	u, err := url.Parse(s.URL)
+	return err == nil && s.Engine == "gelbooru" && strings.EqualFold(u.Hostname(), "safebooru.org")
 }
 
 func (s Source) autocompleteRequest(ctx context.Context, prefix string) (*http.Request, error) {
@@ -92,10 +157,14 @@ func (s Source) autocompleteRequest(ctx context.Context, prefix string) (*http.R
 	case "gelbooru":
 		path = "/index.php"
 		values = url.Values{"page": {"autocomplete2"}, "term": {prefix}, "type": {"tag_query"}, "limit": {"20"}}
-		if s.isRule34() {
+		switch {
+		case s.isRule34():
 			base, path = s.rule34APIBase(), "/autocomplete.php"
 			values = url.Values{"q": {prefix}, "api_key": {s.APIKey}, "user_id": {s.UserID}}
-		} else if s.APIKey != "" {
+		case s.isSafebooruOrg():
+			// It redirects autocomplete2 to its home page.
+			path, values = "/autocomplete.php", url.Values{"q": {prefix}}
+		case s.APIKey != "":
 			values.Set("api_key", s.APIKey)
 			values.Set("user_id", s.UserID)
 		}
@@ -103,8 +172,10 @@ func (s Source) autocompleteRequest(ctx context.Context, prefix string) (*http.R
 		path = "/tag.json"
 		values = url.Values{"name": {prefix + "*"}, "order": {"count"}, "limit": {"20"}}
 	case "philomena":
-		path = "/autocomplete/tags"
-		values = url.Values{"term": {prefix}}
+		// The documented tag search. /autocomplete/tags is part of the website
+		// and answers apps with a bot check.
+		path = "/api/v1/json/search/tags"
+		values = url.Values{"q": {philomenaPrefixQuery(prefix)}, "per_page": {"20"}}
 		if s.APIKey != "" {
 			values.Set("key", s.APIKey)
 		}
@@ -122,8 +193,30 @@ func (s Source) autocompleteRequest(ctx context.Context, prefix string) (*http.R
 	return req, nil
 }
 
+// philomenaPrefixQuery escapes search syntax so a tag's own characters, such
+// as the parentheses in "twilight sparkle (alicorn)", are matched as text.
+func philomenaPrefixQuery(prefix string) string {
+	var out strings.Builder
+	for _, r := range prefix {
+		if strings.ContainsRune(`\()!-~^&|,"*?`, r) {
+			out.WriteByte('\\')
+		}
+		out.WriteRune(r)
+	}
+	return out.String() + "*"
+}
+
 func parseAutocomplete(engine string, data []byte) ([]Suggestion, error) {
 	var rows []map[string]json.RawMessage
+	if engine == "philomena" {
+		var envelope struct {
+			Tags json.RawMessage `json:"tags"`
+		}
+		if json.Unmarshal(data, &envelope) != nil {
+			return nil, fmt.Errorf("invalid tags")
+		}
+		data = envelope.Tags
+	}
 	if json.Unmarshal(data, &rows) != nil || rows == nil {
 		return nil, fmt.Errorf("invalid tags")
 	}
@@ -152,7 +245,7 @@ func parseAutocomplete(engine string, data []byte) ([]Suggestion, error) {
 		if count == 0 {
 			count = number(row["images"])
 		}
-		if (engine == "gelbooru" || engine == "philomena") && count == 0 {
+		if engine == "gelbooru" && count == 0 {
 			label := text(row["label"])
 			if at := strings.LastIndex(label, " ("); at >= 0 {
 				count, _ = strconv.ParseInt(strings.TrimSuffix(label[at+2:], ")"), 10, 64)

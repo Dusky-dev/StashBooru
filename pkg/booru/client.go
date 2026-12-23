@@ -86,6 +86,8 @@ type Result struct {
 	HasMore          bool      `json:"hasMore"`
 	Total            *int64    `json:"total,omitempty"`
 	FetchedAt        time.Time `json:"fetchedAt"`
+	// TypesPending says tags without a type may get one from TagTypes.
+	TypesPending bool `json:"typesPending,omitempty"`
 	// Scan is set when a filtered page is not complete yet and there are more
 	// site pages to look through.
 	Scan *Scan `json:"scan,omitempty"`
@@ -115,18 +117,13 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Message }
 
-type hostGate struct {
-	busy       chan struct{}
-	last       time.Time // Protected by busy.
-	retryUntil time.Time
-}
-
 // Client is shared across requests: global concurrency and a one-request/second
 // host gate apply even when several clients search the same site. No retries
 // occur automatically; a provider's throttle is surfaced for explicit retry.
 type Client struct {
 	http                *http.Client
 	global              chan struct{}
+	background          chan struct{} // slots of requests that yield to searches
 	hosts               sync.Map
 	pawchiveSearchMu    sync.Mutex
 	pawchiveSearchCache map[string]pawchiveSearchCacheEntry
@@ -135,6 +132,7 @@ type Client struct {
 	media               chan struct{}
 	autocompleteMu      sync.Mutex
 	autocompleteCache   map[string]autocompleteEntry
+	autocompleteFailed  map[string]autocompleteFailure
 	creatorMu           sync.Mutex
 	creatorCache        map[string]creatorEntry
 	creatorPending      map[string]chan struct{}
@@ -157,7 +155,7 @@ func NewClient() *Client {
 		MaxConnsPerHost:       2,
 		IdleConnTimeout:       30 * time.Second,
 	}
-	return &Client{http: &http.Client{Transport: transport, Timeout: 15 * time.Second}, global: make(chan struct{}, 4), interval: time.Second, media: make(chan struct{}, 4)}
+	return &Client{http: &http.Client{Transport: transport, Timeout: 15 * time.Second}, global: make(chan struct{}, 4), background: make(chan struct{}, 4), interval: time.Second, media: make(chan struct{}, 4)}
 }
 
 func publicDialContext(ctx context.Context, network, address string) (net.Conn, error) {
@@ -342,31 +340,17 @@ func (c *Client) fetchProviderResponse(ctx context.Context, source Source, req *
 	// Throttle by the actual request host. Rule34 API requests use a separate
 	// host from its human-facing website.
 	host := strings.ToLower(strings.TrimSuffix(req.URL.Hostname(), "."))
-	entry, _ := c.hosts.LoadOrStore(host, &hostGate{busy: make(chan struct{}, 1)})
+	entry, _ := c.hosts.LoadOrStore(host, newHostGate())
 	gate := entry.(*hostGate)
-	select {
-	case gate.busy <- struct{}{}:
-		defer func() { <-gate.busy }()
-	case <-ctx.Done():
-		return nil, nil, requestError(ctx)
+	yielding, slots := yieldsToSearches(ctx, source), c.global
+	if yielding {
+		slots = c.background
 	}
-	if remaining := time.Until(gate.retryUntil); remaining > 0 {
-		return nil, nil, &Error{Code: "rate-limited", Message: "Provider requested a pause before retrying.", RetryAfter: int(remaining.Seconds()) + 1}
+	release, err := gate.enter(ctx, c.interval, slots, yielding)
+	if err != nil {
+		return nil, nil, err
 	}
-	timer := time.NewTimer(time.Until(gate.last.Add(c.interval)))
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-	case <-ctx.Done():
-		return nil, nil, requestError(ctx)
-	}
-	select {
-	case c.global <- struct{}{}:
-		defer func() { <-c.global }()
-	case <-ctx.Done():
-		return nil, nil, requestError(ctx)
-	}
-	gate.last = time.Now()
+	defer release()
 	req = req.Clone(ctx)
 	sentCookies := source.addCookies(req)
 	client := *c.http
@@ -396,7 +380,7 @@ func (c *Client) fetchProviderResponse(ctx context.Context, source Source, req *
 				// repeated UI retries hammer its API indefinitely.
 				failure.RetryAfter = 60
 			}
-			gate.retryUntil = time.Now().Add(time.Duration(failure.RetryAfter) * time.Second)
+			gate.pause(time.Duration(failure.RetryAfter) * time.Second)
 		}
 		// Sites answer an expired session with a refusal or a login redirect.
 		if sentCookies && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden || response.StatusCode/100 == 3) {
@@ -412,7 +396,7 @@ func (c *Client) fetchProviderResponse(ctx context.Context, source Source, req *
 			failure.problem, failure.detail = twitterProblem(body)
 			if response.StatusCode == http.StatusTooManyRequests && failure.RetryAfter == 0 {
 				failure.RetryAfter = twitterResetDelay(response.Header.Get("x-rate-limit-reset"), time.Now())
-				gate.retryUntil = time.Now().Add(time.Duration(failure.RetryAfter) * time.Second)
+				gate.pause(time.Duration(failure.RetryAfter) * time.Second)
 			}
 		}
 		return nil, nil, failure
