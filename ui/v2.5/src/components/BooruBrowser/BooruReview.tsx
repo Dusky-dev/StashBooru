@@ -112,6 +112,9 @@ export function ReviewEvidence({
   );
 }
 
+// Kept across pages, which each mount their own BooruReview.
+let touchUsed = false;
+
 export function BooruReview({
   source,
   posts,
@@ -142,6 +145,7 @@ export function BooruReview({
     busy: boolean;
   }) => ReactNode;
 }) {
+  const [touched, setTouched] = useState(touchUsed);
   const [states, setStates] = useState<ReviewState[]>();
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -471,9 +475,14 @@ export function BooruReview({
       <div
         className={
           displayMode === "wall"
-            ? `booru-wall${targets.length > 0 ? " has-selection" : ""}`
+            ? `booru-wall${targets.length > 0 ? " has-selection" : ""}${touched ? " touch-used" : ""}`
             : "booru-grid"
         }
+        onPointerDown={(event) => {
+          if (event.pointerType !== "touch" || touched) return;
+          touchUsed = true;
+          setTouched(true);
+        }}
         style={
           displayMode === "grid"
             ? ({

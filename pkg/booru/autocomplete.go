@@ -44,7 +44,7 @@ func (c *Client) Autocomplete(ctx context.Context, source Source, prefix string)
 	if source.Engine == "philomena" && len(prefix) < 3 {
 		return []Suggestion{}, nil
 	}
-	sum := sha256.Sum256([]byte(source.Instance() + "\x00" + source.APIKey + "\x00" + source.Login + "\x00" + source.UserID + "\x00" + prefix))
+	sum := sha256.Sum256([]byte(source.Instance() + "\x00" + source.APIKey + "\x00" + source.Login + "\x00" + source.UserID + "\x00" + source.Cookies + "\x00" + prefix))
 	key := hex.EncodeToString(sum[:])
 	c.autocompleteMu.Lock()
 	entry, found := c.autocompleteCache[key]

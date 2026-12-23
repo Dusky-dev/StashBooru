@@ -283,3 +283,63 @@ func TestBooruPreviewBlacklistAddsAreSerialized(t *testing.T) {
 		}
 	}
 }
+
+func TestBooruSettingsCookieLifecycle(t *testing.T) {
+	rs := booruBrowserRoutes{configPath: t.TempDir()}
+	saved := func() booru.Source {
+		t.Helper()
+		data, _ := os.ReadFile(filepath.Join(rs.configPath, "booru-browser.json"))
+		loaded, err := booru.Configure(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return loaded[len(loaded)-1]
+	}
+	save := func(source booru.Source, clearKey, clearCookies bool, want int) {
+		t.Helper()
+		payload, err := json.Marshal(booruSettingsUpdate{Revision: settingsRead(t, rs).Revision, Action: "save", Source: source, ClearAPIKey: clearKey, ClearCookies: clearCookies})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := settingsWrite(rs, string(payload))
+		if w.Code != want || strings.Contains(w.Body.String(), "fixture-") {
+			t.Fatalf("unexpected write result: %d %s", w.Code, w.Body.String())
+		}
+	}
+	configured := func(want bool) {
+		t.Helper()
+		sources := settingsRead(t, rs).Sources
+		if sources[len(sources)-1].CookiesConfigured != want {
+			t.Fatal("cookiesConfigured is not", want)
+		}
+	}
+	source := booru.Source{ID: "custom", Name: "Custom", Engine: "gelbooru", URL: "https://board.example.org", UserID: "42", APIKey: "fixture-secret",
+		Cookies: "#HttpOnly_.example.org\tTRUE\t/\tTRUE\t0\tsession\tfixture-cookie\n"}
+	save(source, false, false, 200)
+	if saved().Cookies != "session=fixture-cookie" {
+		t.Fatalf("cookies not normalised: %q", saved().Cookies)
+	}
+	configured(true)
+
+	source.APIKey, source.Cookies = "", "  "
+	save(source, false, false, 200)
+	if saved().Cookies != "session=fixture-cookie" || saved().APIKey != "fixture-secret" {
+		t.Fatal("blank cookies did not keep the saved ones")
+	}
+	moved := source
+	moved.URL = "https://other.example.org"
+	save(moved, true, false, 400)
+	save(source, true, false, 200)
+	if saved().Cookies == "" || saved().APIKey != "" {
+		t.Fatal("removing the API key also removed the cookies")
+	}
+	source.UserID = ""
+	bad := source
+	bad.Cookies = "fixture-invalid"
+	save(bad, false, false, 400)
+	save(source, false, true, 200)
+	if saved().Cookies != "" {
+		t.Fatal("cookies not removed")
+	}
+	configured(false)
+}

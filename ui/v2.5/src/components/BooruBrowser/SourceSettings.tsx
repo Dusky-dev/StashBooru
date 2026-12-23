@@ -18,11 +18,16 @@ interface SourceSetting {
   disabled: boolean;
   preset: boolean;
   apiKeyConfigured: boolean;
+  cookiesConfigured?: boolean;
 }
 interface SettingsResponse {
   revision: string;
   sources: SourceSetting[];
 }
+// Pixiv and the X API take tokens instead, and the X login cookies engine
+// keeps its cookies in the API key.
+const usesSiteCookies = (engine: string) =>
+  !["pixiv", "twitter", "xweb"].includes(engine);
 const newSource = (): SourceSetting => ({
   id: "",
   name: "",
@@ -53,6 +58,9 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
   const [blacklist, setBlacklist] = useState("");
   const [apiKey, setAPIKey] = useState("");
   const [clearKey, setClearKey] = useState(false);
+  // Saved cookies are never returned, so an empty box keeps them.
+  const [cookies, setCookies] = useState("");
+  const [clearCookies, setClearCookies] = useState(false);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -89,6 +97,8 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
     );
     setAPIKey("");
     setClearKey(false);
+    setCookies("");
+    setClearCookies(false);
     setCreating(isNew);
     setError("");
     setNotice("");
@@ -121,6 +131,7 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
         userID: clearKey ? "" : draft.userID.trim(),
         disabled: draft.disabled,
         apiKey: apiKey.trim(),
+        cookies: clearCookies ? "" : cookies,
       };
       const response = await fetch("booru-browser/settings", {
         method: "POST",
@@ -131,6 +142,7 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
           action,
           source,
           clearAPIKey: clearKey,
+          clearCookies,
         }),
       });
       const value = await readBooruResponse<SettingsResponse>(response);
@@ -139,6 +151,8 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
       setDraft(undefined);
       setAPIKey("");
       setClearKey(false);
+      setCookies("");
+      setClearCookies(false);
       setNotice(
         action === "save"
           ? "Source saved. Changes apply to new searches."
@@ -157,6 +171,7 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
   function close() {
     setDraft(undefined);
     setAPIKey("");
+    setCookies("");
     setError("");
   }
   return (
@@ -202,6 +217,10 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
               <small className="d-block text-muted">
                 {source.engine} · {source.disabled ? "Disabled" : "Enabled"} ·{" "}
                 {source.apiKeyConfigured ? "API key saved" : "No API key"}
+                {source.cookiesConfigured &&
+                  ` · ${intl.formatMessage({
+                    id: "booru_browser.cookies_saved",
+                  })}`}
                 {(source.blacklistTags?.length ?? 0) > 0 &&
                   ` · ${source.blacklistTags?.length} blacklisted tags`}
                 {!source.preset && " · Custom"}
@@ -303,6 +322,8 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
                         });
                         setAPIKey("");
                         setClearKey(draft.apiKeyConfigured);
+                        setCookies("");
+                        setClearCookies(draft.cookiesConfigured ?? false);
                       }}
                     >
                       <option value="danbooru">Danbooru</option>
@@ -505,6 +526,58 @@ export function SourceSettings({ onSaved }: { onSaved?: () => void }) {
                         setAPIKey("");
                       }}
                     />
+                  </>
+                )}
+                {usesSiteCookies(draft.engine) && (
+                  <>
+                    <Form.Group
+                      controlId="booru-setting-cookies"
+                      className="mt-3"
+                    >
+                      <Form.Label>
+                        {intl.formatMessage({
+                          id: "booru_browser.cookies_label",
+                        })}
+                      </Form.Label>
+                      <Form.Control
+                        className="text-input booru-setting-cookies"
+                        as="textarea"
+                        rows={3}
+                        autoComplete="off"
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        value={cookies}
+                        onChange={(e) => {
+                          setCookies(e.currentTarget.value);
+                          setClearCookies(false);
+                        }}
+                        placeholder={intl.formatMessage({
+                          id: draft.cookiesConfigured
+                            ? "booru_browser.cookies_keep"
+                            : "booru_browser.cookies_placeholder",
+                        })}
+                      />
+                      <Form.Text muted>
+                        {intl.formatMessage({
+                          id: "booru_browser.cookies_help",
+                        })}
+                      </Form.Text>
+                    </Form.Group>
+                    {draft.cookiesConfigured && (
+                      <Form.Check
+                        type="switch"
+                        id="booru-setting-clear-cookies"
+                        label={intl.formatMessage({
+                          id: "booru_browser.cookies_remove",
+                        })}
+                        checked={clearCookies}
+                        onChange={(e) => {
+                          setClearCookies(e.currentTarget.checked);
+                          setCookies("");
+                        }}
+                      />
+                    )}
                   </>
                 )}
                 <Form.Check

@@ -319,6 +319,9 @@ func (rs booruBrowserRoutes) Favorites(w http.ResponseWriter, r *http.Request) {
 	preferences, preferencesErr := rs.downloadSettings()
 	captureTags := preferencesErr == nil && preferences.ImportTags
 	items := []booru.Post{}
+	// Connections may have changed since these posts were saved. Their saved
+	// labels may be old too, so they are not recorded as observations.
+	rs.projectIdentityPosts(r.Context(), source, posts[start:end])
 	for _, post := range posts[start:end] {
 		items = append(items, publicBooruPost(source, post, captureTags))
 	}

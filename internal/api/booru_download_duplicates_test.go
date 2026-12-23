@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,7 +120,8 @@ func TestBooruDuplicateReceiptsMoveToKeptCopy(t *testing.T) {
 	write("a.json", booruDownloadReceipt{AssetHash: "h", OriginalMD5: "md5-1", OutputMD5: "x", Library: &booruLibraryResult{Path: removed, Converted: true}})
 	write("b.json", booruDownloadReceipt{OriginalMD5: "md5-other", Library: &booruLibraryResult{Path: removed}})
 	write("c.json", booruDownloadReceipt{OriginalMD5: "md5-1", Library: &booruLibraryResult{Path: kept}})
-	count, err := rs.repointBooruReceipts(removed, kept, 7, "md5-1")
+	before, _ := os.ReadFile(filepath.Join(dir, "a.json"))
+	count, undo, err := rs.repointBooruReceipts(removed, kept, 7, keptMD5, "md5-1")
 	if err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
@@ -131,6 +133,28 @@ func TestBooruDuplicateReceiptsMoveToKeptCopy(t *testing.T) {
 	data, _ = os.ReadFile(filepath.Join(dir, "b.json"))
 	if json.Unmarshal(data, &got) != nil || got.Library.Path != removed {
 		t.Fatal("receipt for another original changed")
+	}
+	// A removal that fails afterwards puts the receipt back as it was.
+	if err := undo(); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ = os.ReadFile(filepath.Join(dir, "a.json")); string(data) != string(before) {
+		t.Fatalf("receipt not restored: %s", data)
+	}
+}
+
+// A dismissed question must not cost a library scan on every Booru visit.
+// The report itself needs a manager, which this test does not set up.
+func TestBooruDuplicatesDismissedSkipsReport(t *testing.T) {
+	rs := booruBrowserRoutes{configPath: t.TempDir()}
+	if err := os.WriteFile(filepath.Join(rs.configPath, booruDownloadDuplicatesStateFile), []byte(`{"dismissed":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	rs.DownloadDuplicates(w, httptest.NewRequest("GET", "/booru-browser/download-duplicates", nil))
+	var report booruDuplicateReport
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &report) != nil || !report.Dismissed || len(report.Groups) != 0 {
+		t.Fatal(w.Code, w.Body.String())
 	}
 }
 

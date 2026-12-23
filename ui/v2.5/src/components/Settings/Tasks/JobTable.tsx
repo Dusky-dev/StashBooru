@@ -37,7 +37,8 @@ const Task: React.FC<IJob> = ({
   highlighted = false,
 }) => {
   const description = label?.(job) ?? job.description;
-  const { locale } = useIntl();
+  const intl = useIntl();
+  const { locale } = intl;
   const [stopping, setStopping] = useState(false);
   const [className, setClassName] = useState("");
   const [actionMessage, setActionMessage] = useState("");
@@ -65,11 +66,21 @@ const Task: React.FC<IJob> = ({
 
   async function stopJob() {
     setStopping(true);
-    setActionMessage("Requesting stop…");
+    setActionMessage(
+      intl.formatMessage({
+        id: "job_table.stop_requesting",
+        defaultMessage: "Requesting stop…",
+      })
+    );
     try {
       await mutateStopJob(job.id);
       if (mounted.current)
-        setActionMessage("Stop requested; waiting for a job update.");
+        setActionMessage(
+          intl.formatMessage({
+            id: "job_table.stop_requested",
+            defaultMessage: "Stop requested; waiting for a job update.",
+          })
+        );
     } catch (e) {
       if (mounted.current) {
         setActionMessage(String(e));
@@ -197,7 +208,10 @@ const Task: React.FC<IJob> = ({
           <JobErrorDetails error={job.error} />
           <div className="job-actions">
             <Button size="sm" variant="secondary" onClick={onDismiss}>
-              Dismiss
+              <FormattedMessage
+                id="job_table.dismiss"
+                defaultMessage="Dismiss"
+              />
             </Button>
           </div>
         </>
@@ -221,7 +235,10 @@ const Task: React.FC<IJob> = ({
             size="sm"
             onClick={() => stopJob()}
             disabled={!canStop()}
-            aria-label={`Stop ${description}`}
+            aria-label={intl.formatMessage(
+              { id: "job_table.stop", defaultMessage: "Stop {description}" },
+              { description }
+            )}
           >
             <Icon icon={faTimes} />
           </Button>
@@ -303,10 +320,10 @@ export const JobTable: React.FC<JobTableProps> = ({
     <>
       {!compact && (
         <p className="small text-muted px-2">
-          Live queue: completed and cancelled jobs leave after about ten
-          seconds. Failed-job notices survive refresh in this tab; closing the
-          tab ends them. Jobs completed while disconnected are not recovered as
-          history.
+          <FormattedMessage
+            id="job_table.about"
+            defaultMessage="Live queue: completed and cancelled jobs leave after about ten seconds. Failed-job notices survive refresh in this tab; closing the tab ends them. Jobs completed while disconnected are not recovered as history."
+          />
         </p>
       )}
       <Card className={`job-table${className ? ` ${className}` : ""}`}>
@@ -314,28 +331,41 @@ export const JobTable: React.FC<JobTableProps> = ({
           {failed && (
             <>
               <small>
-                Failed jobs stay here until dismissed in this browser tab.
+                <FormattedMessage
+                  id="job_table.failed_kept"
+                  defaultMessage="Failed jobs stay here until dismissed in this browser tab."
+                />
               </small>
               <Button size="sm" variant="secondary" onClick={dismissFailures}>
-                Dismiss all failures
+                <FormattedMessage
+                  id="job_table.dismiss_all"
+                  defaultMessage="Dismiss all failures"
+                />
               </Button>
             </>
           )}
           <Button size="sm" variant="link" onClick={refresh}>
-            Refresh jobs
+            <FormattedMessage
+              id="job_table.refresh"
+              defaultMessage="Refresh jobs"
+            />
           </Button>
         </div>
         {error && (
           <Alert variant="warning">
-            Job updates are unavailable. Server work may continue; Refresh jobs
-            retries.
+            <FormattedMessage
+              id="job_table.unavailable"
+              defaultMessage="Job updates are unavailable. Server work may continue; Refresh jobs retries."
+            />
             <JobErrorDetails error={error} />
           </Alert>
         )}
         {storageWarning && (
           <Alert variant="warning">
-            Browser storage is unavailable. Failed jobs will be kept until you
-            leave or refresh this application.
+            <FormattedMessage
+              id="job_table.storage_unavailable"
+              defaultMessage="Browser storage is unavailable. Failed jobs will be kept until you leave or refresh this application."
+            />
           </Alert>
         )}
         <ul>

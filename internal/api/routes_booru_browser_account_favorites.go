@@ -88,7 +88,7 @@ func (rs booruBrowserRoutes) AccountFavorites(w http.ResponseWriter, r *http.Req
 	}
 	current, ok := rs.tagSource(r)
 	// Instance excludes credentials; reject a changed account on the same site.
-	if !ok || current.Login != source.Login || current.UserID != source.UserID || current.APIKey != source.APIKey {
+	if !ok || !current.SameCredentials(source) {
 		writeBooruError(w, 409, "source", "Source account changed during favorites search. Reload sources.")
 		return
 	}
@@ -100,6 +100,7 @@ func (rs booruBrowserRoutes) AccountFavorites(w http.ResponseWriter, r *http.Req
 		result = source.FilterBlacklisted(result)
 	}
 	rs.categorizeBooruPosts(r.Context(), source, result.Posts)
+	rs.captureIdentityPosts(r.Context(), source, result.Posts)
 	preferences, preferencesErr := rs.downloadSettings()
 	captureTags := preferencesErr == nil && preferences.ImportTags
 	for i := range result.Posts {

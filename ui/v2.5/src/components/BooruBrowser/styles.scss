@@ -525,6 +525,12 @@
 .booru-settings-editor {
   overflow-wrap: anywhere;
 
+  // Cookies sign in to the account, so hide them like a password. A real
+  // password input would drop the line breaks of a cookies.txt paste.
+  .booru-setting-cookies:not(:placeholder-shown) {
+    -webkit-text-security: disc;
+  }
+
   .booru-settings-fields {
     display: grid;
     gap: 0 1rem;
@@ -732,6 +738,13 @@
     border-radius: 8px;
     margin-bottom: 1rem;
     padding: 1rem;
+  }
+
+  // Touch on a device whose main pointer is a mouse, such as a laptop with a
+  // touchscreen: hovering can't reveal the wall's checkboxes there.
+  .touch-used .booru-wall-item .booru-post .card-check {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .booru-page-tags {

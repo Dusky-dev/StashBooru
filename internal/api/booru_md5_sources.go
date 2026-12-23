@@ -96,7 +96,7 @@ func booruLookupProviders(chosen []string, sources []booru.Source, search booruS
 			continue
 		}
 		var provider booruProvider
-		if index, legacy := legacyBooruLookupProviders[id]; legacy && source.APIKey == "" {
+		if index, legacy := legacyBooruLookupProviders[id]; legacy && source.APIKey == "" && source.Cookies == "" {
 			provider = booruProviders[index]
 		} else {
 			provider = clientBooruProvider(source, search)

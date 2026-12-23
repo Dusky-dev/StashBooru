@@ -98,6 +98,11 @@ func TestBooruSearchReusesProviderPages(t *testing.T) {
 	if key(source, "") == key(signedIn, "") || key(source, "") == key(source, "popular") || strings.Contains(key(signedIn, ""), "secret-key") {
 		t.Fatal("search key ignores or exposes settings")
 	}
+	withCookies := source
+	withCookies.Cookies = "session=secret-cookie"
+	if key(source, "") == key(withCookies, "") || strings.Contains(key(withCookies, ""), "secret-cookie") {
+		t.Fatal("search key ignores or exposes cookies")
+	}
 	blacklisted := source
 	blacklisted.BlacklistTags = []string{"x"}
 	if key(source, "") != key(blacklisted, "") {

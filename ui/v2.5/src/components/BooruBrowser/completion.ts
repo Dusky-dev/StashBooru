@@ -7,7 +7,9 @@ export function completionToken(value: string, caret: number, comma = false) {
   while (start < caret && value[start] === " ") start++;
   const operator = /^[~-]/.test(value[start] ?? "") ? value[start++] : "";
   const prefix = value.slice(start, caret);
-  return { start, end, prefix, operator };
+  // A metatag such as rating:safe is native syntax wherever the caret is.
+  const metatag = !comma && value.slice(start, end).includes(":");
+  return { start, end, prefix, operator, metatag };
 }
 export function applyCompletion(
   value: string,

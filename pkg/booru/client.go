@@ -354,6 +354,7 @@ func (c *Client) fetchProviderResponse(ctx context.Context, source Source, req *
 	}
 	gate.last = time.Now()
 	req = req.Clone(ctx)
+	sentCookies := source.addCookies(req)
 	client := *c.http
 	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
 		// Never forward credentials or follow a provider's arbitrary redirect.
@@ -382,6 +383,11 @@ func (c *Client) fetchProviderResponse(ctx context.Context, source Source, req *
 				failure.RetryAfter = 60
 			}
 			gate.retryUntil = time.Now().Add(time.Duration(failure.RetryAfter) * time.Second)
+		}
+		// Sites answer an expired session with a refusal or a login redirect.
+		if sentCookies && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden || response.StatusCode/100 == 3) {
+			failure.Code = "authentication"
+			failure.Message += " The cookies saved for this source may have expired; copy them again from your browser."
 		}
 		failure.status = response.StatusCode
 		if source.Engine == "twitter" {

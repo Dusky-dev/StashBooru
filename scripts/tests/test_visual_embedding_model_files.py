@@ -13,6 +13,7 @@ _stubs["PIL"].Image = _stubs["PIL.Image"]
 _stubs["PIL"].ImageOps = _stubs["PIL.ImageOps"]
 with patch.dict(sys.modules, _stubs):
     import visual_embedding_worker as worker
+    import remote_worker_server as server
 
 
 class ModelFileTests(unittest.TestCase):
@@ -126,6 +127,35 @@ class ModelFileTests(unittest.TestCase):
     def test_unknown_size_is_rejected(self):
         with self.assertRaises(ValueError):
             worker.install_model("quarter")
+
+
+
+class StartupDownloadTests(unittest.TestCase):
+    """`remote_worker_server.py --download-model [--model-size ...]`."""
+
+    def start(self, installed, *flags):
+        calls = []
+        status = {"installed": True, "model_path": "model.onnx"}
+        with patch.object(sys, "argv", ["remote_worker_server.py", "--download-model", *flags]), \
+                patch.object(server.worker, "_installed_model_path", return_value=installed), \
+                patch.object(server.worker, "_installed_tags_info_path", return_value=Path("tags.csv")), \
+                patch.object(server.worker, "install_model", side_effect=calls.append), \
+                patch.object(server.worker, "_status_payload", return_value=status), \
+                patch.object(server.worker, "ort", create=True), \
+                patch.object(server, "camie", None), \
+                patch.object(server, "RemoteWorkerHTTPServer"):
+            self.assertEqual(0, server.main())
+        return calls
+
+    def test_requested_size_applies_when_a_model_is_installed(self):
+        for size in ("half", "full"):
+            self.assertEqual([size], self.start(Path("model.onnx"), "--model-size", size))
+
+    def test_no_size_keeps_the_installed_model(self):
+        self.assertEqual([], self.start(Path("model-fp16.onnx")))
+
+    def test_no_size_installs_full_size_when_nothing_is_installed(self):
+        self.assertEqual(["full"], self.start(None))
 
 
 if __name__ == "__main__":
