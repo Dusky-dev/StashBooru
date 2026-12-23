@@ -5,6 +5,8 @@ import {
   hiddenRun,
   mediaListWindow,
   mergeBooruRounds,
+  applyTagTypes,
+  untypedTags,
   readBooruResponse,
   readBrowserSearch,
   remoteURL,
@@ -456,4 +458,35 @@ test("Rounds of an unfinished page add up without repeating a post", () => {
   assert.equal(merged.rewrittenQuery, "blue_hair");
   assert.equal(merged.scan, undefined);
   assert.equal(merged.hasMore, false);
+});
+
+test("Tag types found later fill in only untyped tags", () => {
+  const post = (id: string, ...tags: [string, string][]) =>
+    ({
+      id,
+      tags: tags.map(([name, category]) => ({ name, category })),
+    }) as Parameters<typeof untypedTags>[0][number];
+  const posts = [
+    post("1", ["a", "unknown"], ["b", "general"]),
+    post("2", ["a", "unknown"], ["c", "unknown"]),
+    post("3", ["b", "general"]),
+  ];
+  assert.deepEqual(untypedTags(posts), [
+    { id: "1", tags: ["a"] },
+    { id: "2", tags: ["c"] },
+  ]);
+  assert.deepEqual(untypedTags(posts, new Set(["a"])), [
+    { id: "2", tags: ["c"] },
+  ]);
+  assert.equal(untypedTags(posts, new Set(), 1).length, 1);
+  const typed = applyTagTypes(posts, {
+    a: { category: "artist", canonicalName: "A" },
+    b: { category: "meta" },
+  });
+  assert.deepEqual(typed[0].tags, [
+    { name: "a", category: "artist", canonicalName: "A" },
+    { name: "b", category: "general" },
+  ]);
+  assert.equal(typed[1].tags[1].category, "unknown");
+  assert.equal(typed[2], posts[2]);
 });

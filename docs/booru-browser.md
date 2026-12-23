@@ -127,8 +127,9 @@ numeric types are used only for exact returned names, and confirmed categories
 are cached for 24 hours.
 
 To avoid overwhelming Rule34, the live fallback makes at most six
-single-name tag requests per search and shares an eight-second lookup
-deadline with sidebar parsing. This is **best effort**: the first search may
+single-name tag requests per page and shares an eight-second lookup
+deadline with sidebar parsing. The posts are shown first; types found by
+these lookups are filled in afterwards, and searches go ahead of them. This is **best effort**: the first search may
 leave some tags under **Tags — category not supplied**, and new results can
 become classified as the positive cache fills across subsequent searches.
 Valid but unmatched tag records are cached as unknown for five minutes,
@@ -149,15 +150,11 @@ CSV, unsupported categories/counts, and exports with excessive invalid
 names still fail. The installed database remains unchanged if an import
 fails. A malformed row is never entered into search or category lookups.
 
-For Rule34, live-confirmed categories take precedence over installed
-per-source CSV entries, including when the CSV already has a type for the
-same tag. The live lookup queue gives **CSV-missing tags first priority**
-within the provider's bounded 100-name discovery budget, then uses
-remaining slots to refresh tags already covered by CSV. The CSV fills in
-unresolved tags, then an optional historical auto-catalog covers any
-remaining gaps. Live lookup is still attempted on each search for flat
-Rule34 tags, subject to its bounded request budget, timeouts and
-caching, even when the installed CSV covers all tags.
+For Rule34, types sent with the posts and live-confirmed types take
+precedence over installed per-source CSV entries. The CSV fills in
+unresolved tags, then a historical auto-catalog covers remaining gaps.
+While browsing, only tags none of these can type are looked up live. An
+MD5 lookup also rechecks tags the CSV covers, after the missing ones.
 If live lookups fail or are unavailable, installed CSV categories remain
 usable. If live Rule34 tags still lack categories, StashBooru
 **automatically installs a Rule34-only
@@ -167,8 +164,7 @@ snapshot from [deepghs/site_tags on Hugging Face](https://huggingface.co/dataset
 It was last updated for Rule34 on **August 2, 2025**, so newer tags may
 still remain uncategorized and live classifications take precedence.
 The first affected search starts a bounded, asynchronous install; the
-browser shows a notice, and **search again after installation** to load
-the categories. The file is downloaded once per installation and cached on
+browser shows a notice and fills in the categories when it is ready. The file is downloaded once per installation and cached on
 disk. No API credentials, tags, or search queries are sent to Hugging Face.
 If the Stash server cannot access the dataset, search still works with
 live and manually installed categories, without a repeated download-failure
@@ -190,7 +186,7 @@ its DeepGHS community list (`booru-tags/gelbooru-auto.csv`, about 0.7 MB,
 about 20,000 of the most used tags) in the same way as Rule34. On a
 sampled page the list knew about 90% of tags but few artists, so the live
 lookup spends its 100 names on tags the list and any installed CSV lack.
-The extra request makes a keyed Gelbooru page about a second slower.
+The posts are shown before this lookup, and its types are filled in after.
 **Safebooru.org** stays uncategorised:
 its tag API ignores name lists and DeepGHS has no list for it.
 

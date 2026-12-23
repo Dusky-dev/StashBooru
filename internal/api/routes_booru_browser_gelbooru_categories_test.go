@@ -88,7 +88,7 @@ func TestGelbooruBrowsingUsesLiveLookupWithKeyAndCommunityList(t *testing.T) {
 	client := &gelbooruCategorySpyClient{liveResults: map[string]string{"rare_artist": "artist"}}
 	rs := booruBrowserRoutes{configPath: dir, client: client}
 	anonymous := posts()
-	if status := rs.categorizeBooruPosts(context.Background(), source, anonymous); status != "ready" {
+	if status, pending := rs.typeBooruPosts(context.Background(), source, anonymous); status != "ready" || pending {
 		t.Fatalf("community list not used: %q", status)
 	}
 	if client.calls != 0 {
@@ -100,9 +100,13 @@ func TestGelbooruBrowsingUsesLiveLookupWithKeyAndCommunityList(t *testing.T) {
 
 	source.APIKey, source.UserID = "key", "1"
 	keyed := posts()
-	rs.categorizeBooruPosts(context.Background(), source, keyed)
+	if _, pending := rs.typeBooruPosts(context.Background(), source, keyed); !pending || client.calls != 0 {
+		t.Fatalf("posts held back by a lookup, or the lookup forgotten: pending=%t calls=%d", pending, client.calls)
+	}
+	keyed = posts()
+	rs.categorizeBooruPostsWith(context.Background(), source, keyed, true)
 	if client.calls != 1 {
-		t.Fatal("tag API not asked while browsing with a saved key")
+		t.Fatal("tag API not asked with a saved key")
 	}
 	if client.deadline <= 0 || client.deadline > gelbooruTagLookupBudget {
 		t.Fatalf("tag lookup not bounded: %s", client.deadline)
@@ -134,7 +138,7 @@ func TestSafebooruHasNoCommunityList(t *testing.T) {
 	keyed := defaultSource(t, "safebooru")
 	keyed.APIKey, keyed.UserID = "key", "1"
 	posts := []booru.Post{{Tags: []booru.Tag{{Name: "x", Category: "unknown"}}}}
-	if status := rs.categorizeBooruPosts(context.Background(), keyed, posts); status != "" {
+	if status, pending := rs.typeBooruPosts(context.Background(), keyed, posts); status != "" || pending {
 		t.Fatalf("unexpected list status %q", status)
 	}
 	if client.calls != 0 {

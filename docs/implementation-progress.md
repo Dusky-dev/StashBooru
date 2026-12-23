@@ -1,3 +1,27 @@
+## StashBooru 1.71.2: tag types after posts, suggestions that yield — 2026-12-23
+
+- Baseline 2b3528d. Owner: Rule34 and Gelbooru searches and next pages are slow
+  even without suggestions; suggestions are slow too.
+- Cause: Search categorized every page before answering, including remembered
+  ones. On Rule34 one untyped tag was enough for a sidebar request and up to six
+  exact lookups at one per second.
+- typeBooruPosts types from memory, the CSV and the community list only and sets
+  `typesPending`; the UI then posts untyped names to `/booru-browser/tag-types`,
+  which waits for a loading list and does the live lookups. While browsing, live
+  lookups no longer recheck names the CSV or list types. Media keys keep untyped
+  names, so downloads and favorites get types found later.
+- host_gate.go: suggestions and type lookups yield. Searches are spaced only
+  against searches; yielding requests against everything. e621 keeps one queue.
+- Autocomplete: `mode=local`, 200 ms typing delay, no requests unless the field
+  is focused and open, failures remembered for 30 s, Safebooru.org
+  `autocomplete.php`, Philomena JSON tag search.
+- Stand-in site with Rule34/Gelbooru-shaped answers: Rule34 page 6.4 s to 0.5 s,
+  remembered page 5.6 s to 0.02 s; Gelbooru 1.4 s to 0.5 s. Safebooru.org,
+  Yande.re, Danbooru's Safebooru: no search waited for a suggestion.
+- Checks: internal/api and pkg/booru suites, UI unit tests, lint, tsc,
+  booru-browser.mjs, booru-search-tabs.mjs. Not tried: live Rule34 and Gelbooru
+  searches (need keys).
+
 ## StashBooru 1.71.1: filtered pages past 32 site pages — 2026-12-23
 
 - Baseline ce5542d. Owner hit "Page 5 requires scanning more than 32 provider

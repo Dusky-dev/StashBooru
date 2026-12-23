@@ -15,7 +15,8 @@ func TestAutocompleteEngineRequestsAndCategories(t *testing.T) {
 		{"gelbooru", "rule34.xxx", "/autocomplete.php", "q", `[{"value":"blue_hair","label":"blue_hair (123)"}]`, "unknown"},
 		{"moebooru", "board.example.org", "/tag.json", "name", `[{"name":"blue_hair","type":5,"count":123}]`, "circle"},
 		{"e621", "board.example.org", "/tags.json", "search[name_matches]", `[{"name":"blue_hair","category":5,"post_count":123}]`, "species"},
-		{"philomena", "board.example.org", "/autocomplete/tags", "term", `[{"value":"blue hair","label":"blue hair (123)"}]`, "unknown"},
+		{"philomena", "board.example.org", "/api/v1/json/search/tags", "q", `{"total":1,"tags":[{"name":"blue hair","images":123,"category":null}]}`, "unknown"},
+		{"gelbooru", "safebooru.org", "/autocomplete.php", "q", `[{"value":"blue_hair","label":"blue_hair (123)"}]`, "unknown"},
 	} {
 		t.Run(tt.engine+tt.host, func(t *testing.T) {
 			s := testSource(tt.engine)
@@ -133,5 +134,51 @@ func TestSearchFiltersUseProviderSyntax(t *testing.T) {
 		if err != nil || got != tt.want {
 			t.Fatal(tt.engine, got, err)
 		}
+	}
+}
+
+func TestPhilomenaPrefixIsText(t *testing.T) {
+	if got := philomenaPrefixQuery("twilight (a-b"); got != `twilight \(a\-b*` {
+		t.Fatal(got)
+	}
+}
+
+func TestAutocompleteFailureIsNotRepeatedAtOnce(t *testing.T) {
+	calls := 0
+	client := testClient(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return response(302, ""), nil
+	})
+	s := testSource("gelbooru")
+	for _, prefix := range []string{"blue", "blue_h"} {
+		if _, err := client.Autocomplete(context.Background(), s, prefix); err == nil {
+			t.Fatal("accepted a redirect")
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("asked a failing site %d times", calls)
+	}
+}
+
+func TestRememberedSuggestionsNarrow(t *testing.T) {
+	client := testClient(func(r *http.Request) (*http.Response, error) {
+		return response(200, `[{"value":"blue_hair","post_count":3},{"value":"blue_eyes","post_count":5}]`), nil
+	})
+	s := testSource("danbooru")
+	if len(client.RememberedSuggestions(s, "blue_h")) != 0 {
+		t.Fatal("remembered something before asking")
+	}
+	if _, err := client.Autocomplete(context.Background(), s, "blue"); err != nil {
+		t.Fatal(err)
+	}
+	if got := client.RememberedSuggestions(s, "Blue_h"); len(got) != 1 || got[0].Name != "blue_hair" {
+		t.Fatalf("%+v", got)
+	}
+	if got := client.RememberedSuggestions(s, "blue"); len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	s.Login, s.APIKey = "other", "account"
+	if len(client.RememberedSuggestions(s, "blue_h")) != 0 {
+		t.Fatal("leaked across accounts")
 	}
 }

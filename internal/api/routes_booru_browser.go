@@ -254,7 +254,7 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 		}); ok {
 			annotator.AnnotateCreatorFavorites(source, result.Posts)
 		}
-		result.CategoryStatus = rs.categorizeBooruPosts(r.Context(), source, result.Posts)
+		result.CategoryStatus, result.TypesPending = rs.typeBooruPosts(r.Context(), source, result.Posts)
 		// Retain full post tags in short-lived download keys only when the
 		// server setting is enabled; do not retain them for ordinary browsing.
 		prefs, prefsErr := rs.downloadSettings()
@@ -270,24 +270,51 @@ func (rs booruBrowserRoutes) Search(w http.ResponseWriter, r *http.Request) {
 	writeBooruError(w, http.StatusBadRequest, "unknown-source", "Choose an enabled source from the server's source list.")
 }
 
-func (rs booruBrowserRoutes) categorizeBooruPosts(ctx context.Context, source booru.Source, posts []booru.Post) string {
-	// Other Gelbooru-family APIs expose the same category data through a
-	// bulk tag DAPI, despite returning flat/unknown post tags. Ask it during
-	// opt-in native imports, and while browsing gelbooru.com with its API key
-	// saved (it refuses anonymous API use). Other sites, such as
-	// Safebooru.org, ignore the name list, so browsing them never pays for it.
+// liveTagTypes says whether this source's tag API is worth asking while
+// browsing. Rule34 and gelbooru.com refuse it without a key. Other
+// Gelbooru-family sites are asked only for opt-in native imports: some, such
+// as Safebooru.org, ignore the name list.
+func (rs booruBrowserRoutes) liveTagTypes(source booru.Source) bool {
+	if source.Engine != "gelbooru" {
+		return false
+	}
+	if source.IsRule34() || isGelbooruCom(source) {
+		return source.APIKey != "" && source.UserID != ""
+	}
 	prefs, err := rs.downloadSettings()
-	enrich := (err == nil && prefs.ImportTags) || (isGelbooruCom(source) && source.APIKey != "" && source.UserID != "")
-	return rs.categorizeBooruPostsWith(ctx, source, posts, enrich)
+	return err == nil && prefs.ImportTags
 }
 
-// gelbooruTagLookupBudget bounds the extra tag request so a slow tag API
-// never holds a page of results back for long.
+// typeBooruPosts types a page's tags from what the server already knows, so
+// posts are never held back by lookups. pending says TagTypes may find more.
+func (rs booruBrowserRoutes) typeBooruPosts(ctx context.Context, source booru.Source, posts []booru.Post) (status string, pending bool) {
+	if known, ok := rs.client.(interface {
+		ApplyKnownTagTypes(booru.Source, []booru.Post)
+	}); ok {
+		known.ApplyKnownTagTypes(source, posts)
+	}
+	status = rs.applyTagLists(ctx, source, posts)
+	return status, hasUntypedTag(posts) && (status == "loading" || rs.liveTagTypes(source))
+}
+
+func hasUntypedTag(posts []booru.Post) bool {
+	for _, post := range posts {
+		for _, tag := range post.Tags {
+			if tag.Category == "unknown" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// gelbooruTagLookupBudget bounds the extra tag request.
 const gelbooruTagLookupBudget = 5 * time.Second
 
 // categorizeBooruPostsWith types provider tags: live Rule34 lookups (and,
 // with enrichGelbooru, other Gelbooru-family tag lookups), then the installed
-// tag CSV, then the site's automatic community list. The MD5 lookup uses it too.
+// tag CSV, then the site's automatic community list. It can take seconds, so
+// searches use typeBooruPosts and leave this to TagTypes and the MD5 lookup.
 func (rs booruBrowserRoutes) categorizeBooruPostsWith(ctx context.Context, source booru.Source, posts []booru.Post, enrichGelbooru bool) string {
 	// Load the CSV for lookup prioritization, but DO NOT apply its types
 	// until after live Rule34 classification. Older CSV-known tags must
@@ -336,6 +363,13 @@ func (rs booruBrowserRoutes) categorizeBooruPostsWith(ctx context.Context, sourc
 		}
 	}
 
+	return rs.applyTagLists(ctx, source, posts)
+}
+
+// applyTagLists types tags still unknown from the installed CSV, then from the
+// site's community list, which it starts loading if needed.
+func (rs booruBrowserRoutes) applyTagLists(ctx context.Context, source booru.Source, posts []booru.Post) string {
+	db, dbErr := rs.tagDatabase(source)
 	// Confirmed live categories and provider types win. User-installed
 	// CSV fills in only unresolved names, even when live API is blocked.
 	if dbErr == nil {
@@ -344,16 +378,7 @@ func (rs booruBrowserRoutes) categorizeBooruPostsWith(ctx context.Context, sourc
 	if _, ok := autoTagCatalogFor(source); !ok {
 		return ""
 	}
-	unknown := false
-	for _, post := range posts {
-		for _, tag := range post.Tags {
-			if tag.Category == "unknown" {
-				unknown = true
-				break
-			}
-		}
-	}
-	if !unknown || ctx.Err() != nil {
+	if !hasUntypedTag(posts) || ctx.Err() != nil {
 		return ""
 	}
 	// The community list remains the last resort, never a reason to
@@ -372,6 +397,7 @@ func (rs booruBrowserRoutes) categorizeBooruPostsWith(ctx context.Context, sourc
 	}
 	return status
 }
+
 func writeBooruError(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

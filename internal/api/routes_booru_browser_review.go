@@ -46,6 +46,10 @@ type booruReviewItem struct {
 }
 
 func readBooruReviewJSON(w http.ResponseWriter, r *http.Request, value any) bool {
+	return readBooruJSON(w, r, value, 64<<10)
+}
+
+func readBooruJSON(w http.ResponseWriter, r *http.Request, value any, limit int64) bool {
 	w.Header().Set("Cache-Control", "no-store")
 	contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if contentType != "application/json" {
@@ -63,7 +67,7 @@ func readBooruReviewJSON(w http.ResponseWriter, r *http.Request, value any) bool
 		writeBooruError(w, 403, "origin", "Use this server's interface to review posts.")
 		return false
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(value) != nil || decoder.Decode(new(any)) != io.EOF {
 		writeBooruError(w, 400, "review", "Invalid review request.")

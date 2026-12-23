@@ -2400,7 +2400,7 @@
     "scan_progress": "Searching… Your filters hide many posts here. Looked through {count} site pages so far.",
     "scan_paused": "Your filters hide most posts here. Looked through {pages} site pages and found {count} of {limit} posts for this page.",
     "scan_continue": "Keep looking",
-    "category_list_loading": "Tag categories for {site} are being downloaded automatically from a public community list. Search again in a moment to see them; no CSV upload is needed.",
+    "category_list_loading": "Tag categories for {site} are being downloaded automatically from a public community list. They appear here when it is ready; no CSV upload is needed.",
     "media_gap": "… {count, plural, one {# more file} other {# more files}}",
     "media_view": "Media view",
     "media_view_list": "List",

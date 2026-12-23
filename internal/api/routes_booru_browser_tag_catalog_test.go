@@ -177,7 +177,7 @@ func TestRule34CatalogLoadsPersistedTaxonomyWithoutNetwork(t *testing.T) {
 		{Name: "new_tag", Category: "unknown"},
 		{Name: "typed", Category: "copyright"},
 	}}}
-	state := rs.categorizeBooruPosts(context.Background(), source, posts)
+	state := rs.categorizeBooruPostsWith(context.Background(), source, posts, false)
 	if state != "ready" || posts[0].Tags[0].Category != "artist" ||
 		posts[0].Tags[1].Category != "character" ||
 		posts[0].Tags[2].Category != "general" ||
@@ -204,7 +204,7 @@ func TestRule34CatalogFailureDoesNotBreakSearch(t *testing.T) {
 		autoTagCatalogs.Unlock()
 	}()
 	posts := []booru.Post{{Tags: []booru.Tag{{Name: "unresolved", Category: "unknown"}}}}
-	if got := rs.categorizeBooruPosts(context.Background(), source, posts); got != "failed" ||
+	if got := rs.categorizeBooruPostsWith(context.Background(), source, posts, false); got != "failed" ||
 		posts[0].Tags[0].Category != "unknown" {
 		t.Fatalf("unavailable fallback broke search: %s %+v", got, posts)
 	}

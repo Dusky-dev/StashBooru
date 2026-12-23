@@ -109,7 +109,7 @@ func (rs booruBrowserRoutes) AccountFavorites(w http.ResponseWriter, r *http.Req
 	if !fill && len(blacklistMode) == 0 {
 		result = source.FilterBlacklisted(result)
 	}
-	rs.categorizeBooruPosts(r.Context(), source, result.Posts)
+	result.CategoryStatus, result.TypesPending = rs.typeBooruPosts(r.Context(), source, result.Posts)
 	rs.captureIdentityPosts(r.Context(), source, result.Posts)
 	preferences, preferencesErr := rs.downloadSettings()
 	captureTags := preferencesErr == nil && preferences.ImportTags

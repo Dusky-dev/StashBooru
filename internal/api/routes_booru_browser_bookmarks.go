@@ -180,6 +180,9 @@ func (rs booruBrowserRoutes) UpdateBookmarks(w http.ResponseWriter, r *http.Requ
 	if !readBooruReviewJSON(w, r, &input) {
 		return
 	}
+	if input.Action == "favorite" && input.Favorite {
+		rs.lookUpSnapshotTypes(r.Context(), input.Key, 3*time.Second)
+	}
 	booruBookmarksMu.Lock()
 	defer booruBookmarksMu.Unlock()
 	value, err := rs.readBookmarks()

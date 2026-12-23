@@ -35,6 +35,10 @@ export function TagAutocomplete({
   const [caret, setCaret] = useState(value.length);
   const [items, setItems] = useState<Suggestion[]>([]);
   const [active, setActive] = useState(-1);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const [dismissed, setDismissed] = useState(false);
   const [focused, setFocused] = useState(false);
   const [notice, setNotice] = useState("");
@@ -50,21 +54,31 @@ export function TagAutocomplete({
   );
   const token = completionToken(value, caret, comma);
   const sourceKey = sources.map((s) => `${s.id}:${s.instance}`).join(",");
+  const wanted =
+    focused &&
+    !dismissed &&
+    !token.metatag &&
+    token.prefix.length >= 2 &&
+    sources.length > 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: Stable source identity list governs requests.
   useEffect(() => {
-    const controller = new AbortController();
+    // Only while suggestions can be seen: not on page load, after choosing
+    // one, or after submitting. Each request takes a turn at the site.
     setItems([]);
     setNotice("");
-    if (token.prefix.length < 2 || token.metatag || sources.length === 0)
-      return () => controller.abort();
-    const timer = window.setTimeout(() => {
-      void Promise.allSettled(
+    if (!wanted) return;
+    const controller = new AbortController();
+    let answered = false;
+    // What the server knew itself, by position in sources.
+    let known: Suggestion[][] = [];
+    const ask = (wantedMode: string) =>
+      Promise.allSettled(
         sources.map(async (source) => {
           const params = new URLSearchParams({
             source: source.id,
             instance: source.instance,
             q: token.prefix,
-            mode,
+            mode: wantedMode,
           });
           const result = await fetch(`booru-browser/autocomplete?${params}`, {
             signal: controller.signal,
@@ -83,55 +97,71 @@ export function TagAutocomplete({
             })),
           };
         })
-      )
-        .then((results) => {
-          if (controller.signal.aborted) return;
-          const available = results.flatMap((result) =>
-            result.status === "fulfilled" ? [result.value] : []
-          );
-          if (available.length === 0)
-            setNotice(
-              "Autocomplete unavailable. Check source access or select Installed CSV only in the Autocomplete menu."
-            );
-          else if (available.length < results.length)
-            setNotice(
-              "Some sources are unavailable. Suggestions from the others are shown."
-            );
-          const combined = available
-            .flatMap((result) => result.items)
-            .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-          const unique = combined
-            .filter(
-              (item, index) =>
-                combined.findIndex((other) => other.name === item.name) ===
-                index
+      );
+    const show = (lists: Suggestion[][]) => {
+      // A list that arrives while an item is highlighted keeps that item.
+      const chosen = itemsRef.current[activeRef.current];
+      const seen = new Set<string>();
+      let next = lists
+        .flat()
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+        .filter((item) => !seen.has(item.name) && seen.add(item.name))
+        .slice(0, 20);
+      if (chosen && !next.some((item) => item.name === chosen.name))
+        next = [chosen, ...next.slice(0, 19)];
+      setItems(next);
+      setActive(
+        chosen ? next.findIndex((item) => item.name === chosen.name) : -1
+      );
+    };
+    // The server's own tag lists and recent suggestions answer at once.
+    if (mode === "live")
+      void ask("local").then((results) => {
+        if (controller.signal.aborted || answered) return;
+        known = results.map((result) =>
+          result.status === "fulfilled" ? result.value.items : []
+        );
+        if (known.some((list) => list.length > 0)) show(known);
+      });
+    const timer = window.setTimeout(() => {
+      void ask(mode).then((results) => {
+        if (controller.signal.aborted) return;
+        const available = results.flatMap((result) =>
+          result.status === "fulfilled" ? [result.value] : []
+        );
+        if (available.length > 0) {
+          answered = true;
+          // Where a site has no answer, keep what the server already knew.
+          show(
+            results.map((result, index) =>
+              result.status === "fulfilled" && result.value.items.length > 0
+                ? result.value.items
+                : (known[index] ?? [])
             )
-            .slice(0, 20);
-          setItems(unique);
-          setActive(-1);
-          if (
-            available.length === results.length &&
-            available.some((result) => result.notice)
-          )
-            setNotice(
-              available
-                .map((result) => result.notice)
-                .filter(Boolean)
-                .join(" ")
-            );
-        })
-        .catch(() => {
-          if (!controller.signal.aborted)
-            setNotice(
-              "Autocomplete unavailable. Check source access or the optional CSV database in settings."
-            );
-        });
-    }, 350);
+          );
+        }
+        if (available.length === 0)
+          setNotice(
+            "Autocomplete unavailable. Check source access or select Installed CSV only in the Autocomplete menu."
+          );
+        else if (available.length < results.length)
+          setNotice(
+            "Some sources are unavailable. Suggestions from the others are shown."
+          );
+        else if (available.some((result) => result.notice))
+          setNotice(
+            available
+              .map((result) => result.notice)
+              .filter(Boolean)
+              .join(" ")
+          );
+      });
+    }, 200);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [token.prefix, token.metatag, sourceKey, mode]);
+  }, [wanted, token.prefix, sourceKey, mode]);
   function choose(item: Suggestion) {
     const next = applyCompletion(value, token, item.name);
     if (new TextEncoder().encode(next).length > 1024) {

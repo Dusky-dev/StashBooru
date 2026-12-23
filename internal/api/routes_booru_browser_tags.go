@@ -31,12 +31,16 @@ var booruTagDatabases = struct {
 }{entries: map[string]booruTagDatabase{}}
 
 func (rs booruBrowserRoutes) tagSource(r *http.Request) (booru.Source, bool) {
+	return rs.sourceInstance(r.URL.Query().Get("source"), r.URL.Query().Get("instance"))
+}
+
+func (rs booruBrowserRoutes) sourceInstance(id, instance string) (booru.Source, bool) {
 	sources, err := rs.sources()
 	if err != nil {
 		return booru.Source{}, false
 	}
 	for _, s := range sources {
-		if s.ID == r.URL.Query().Get("source") && s.Instance() == r.URL.Query().Get("instance") {
+		if s.ID == id && s.Instance() == instance {
 			return s, true
 		}
 	}

@@ -68,6 +68,9 @@ import {
   mediaReviewIDs,
   motionPreviewURL,
   booruScanBudget,
+  applyTagTypes,
+  type BooruTagType,
+  untypedTags,
   mergeBooruRounds,
 } from "./browser";
 import { ExternalLink } from "../Shared/ExternalLink";
@@ -1819,6 +1822,60 @@ function SourceResults({
     suspended,
     refreshNext,
   ]);
+  // Tag types can take seconds to look up, so posts are shown first and their
+  // tags are sorted into types here. While the site's tag list downloads (up to
+  // two minutes) the server answers "loading" and is asked again.
+  const typeRounds = useRef(0);
+  const typesAsked = useRef(new Set<string>());
+  useEffect(() => {
+    if (loading) {
+      typeRounds.current = 0;
+      typesAsked.current.clear();
+    }
+    if (loading || suspended || !result?.typesPending) return;
+    const posts = untypedTags(result.posts, typesAsked.current);
+    if (posts.length === 0 || typeRounds.current >= 8) return;
+    typeRounds.current += 1;
+    const request = new AbortController();
+    void fetch("booru-browser/tag-types", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: request.signal,
+      body: JSON.stringify({
+        source: source.id,
+        instance: source.instance,
+        posts,
+      }),
+    })
+      .then(
+        readBooruResponse<{
+          types: Record<string, BooruTagType>;
+          categoryStatus?: BooruResult["categoryStatus"];
+        }>
+      )
+      .then(({ types, categoryStatus }) => {
+        if (request.signal.aborted) return;
+        if (categoryStatus !== "loading")
+          for (const name of posts.flatMap((item) => item.tags))
+            typesAsked.current.add(name);
+        const typed: BooruResult = {
+          ...result,
+          posts: applyTagTypes(result.posts, types),
+          categoryStatus: categoryStatus || undefined,
+        };
+        // Large pages have more names than one request takes.
+        typed.typesPending =
+          untypedTags(typed.posts, typesAsked.current).length > 0;
+        if (partial.current === result) partial.current = typed;
+        setResult((current) => (current === result ? typed : current));
+        setFailures((current) =>
+          current?.result === result ? { ...current, result: typed } : current
+        );
+      })
+      // The posts stay usable with their tags under Uncategorized.
+      .catch(() => {});
+    return () => request.abort();
+  }, [result, loading, suspended, source.id, source.instance]);
   const post = result?.posts.find((item) => item.id === inspect);
   const [details, setDetails] = useState<{ key: string; post: BooruPost }>();
   const [detailsLoading, setDetailsLoading] = useState(false);
@@ -1970,7 +2027,7 @@ function SourceResults({
             <Alert variant="info">
               <FormattedMessage
                 id="booru_browser.category_list_loading"
-                defaultMessage="Tag categories for {site} are being downloaded automatically from a public community list. Search again in a moment to see them; no CSV upload is needed."
+                defaultMessage="Tag categories for {site} are being downloaded automatically from a public community list. They appear here when it is ready; no CSV upload is needed."
                 values={{ site: source.name }}
               />
             </Alert>
