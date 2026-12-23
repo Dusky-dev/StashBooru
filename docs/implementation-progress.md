@@ -1,3 +1,10 @@
+## StashBooru 1.69.1: duplicate cleanup review fixes — 2026-12-22
+
+- Codex review on PR 516. The kept file is now re-hashed (report and delete
+  transaction), moved receipts carry the kept image ID, superseded
+  conversions no longer count as filename-migration dependencies, candidates
+  are resolved in one read transaction, and "Duplicate removed" is localized.
+
 ## StashBooru 1.69.0: remove re-downloaded duplicates — 2026-12-22
 
 - Follow-up to PR 511 (1.63.4); the owner approved a one-time cleanup that

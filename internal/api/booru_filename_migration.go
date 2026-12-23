@@ -379,7 +379,7 @@ func planBooruFilenameMigration(name string, receipt booruDownloadReceipt) *boor
 // media. Only records with an activation or restoration dependency protect paths.
 // "encoding" remains protected: recovery may still check its original path.
 func filenameMigrationHasRestoreDependency(status string) bool {
-	return status != "failed" && status != "skipped"
+	return status != "failed" && status != "skipped" && status != mediaconvert.StatusSuperseded
 }
 
 // Conversion and upscaling restore journals retain original paths even when

@@ -119,13 +119,13 @@ func TestBooruDuplicateReceiptsMoveToKeptCopy(t *testing.T) {
 	write("a.json", booruDownloadReceipt{AssetHash: "h", OriginalMD5: "md5-1", OutputMD5: "x", Library: &booruLibraryResult{Path: removed, Converted: true}})
 	write("b.json", booruDownloadReceipt{OriginalMD5: "md5-other", Library: &booruLibraryResult{Path: removed}})
 	write("c.json", booruDownloadReceipt{OriginalMD5: "md5-1", Library: &booruLibraryResult{Path: kept}})
-	count, err := rs.repointBooruReceipts(removed, kept, "md5-1")
+	count, err := rs.repointBooruReceipts(removed, kept, 7, "md5-1")
 	if err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 	var got booruDownloadReceipt
 	data, _ := os.ReadFile(filepath.Join(dir, "a.json"))
-	if json.Unmarshal(data, &got) != nil || got.Library.Path != kept || got.OutputMD5 != keptMD5 || got.AssetHash != "h" {
+	if json.Unmarshal(data, &got) != nil || got.Library.Path != kept || got.Library.ID != "7" || got.OutputMD5 != keptMD5 || got.AssetHash != "h" {
 		t.Fatalf("receipt not moved: %+v", got)
 	}
 	data, _ = os.ReadFile(filepath.Join(dir, "b.json"))
@@ -142,11 +142,16 @@ func TestMergeMissingStrings(t *testing.T) {
 }
 
 func TestBooruDuplicateGroupsSkipChangedFiles(t *testing.T) {
-	groups := []booruDuplicateGroup{
-		{Keep: booruDuplicateCopy{ImageID: 1}, Remove: []booruDuplicateCopy{{ImageID: 2, Path: "/a", outputMD5: "x"}}},
-		{Keep: booruDuplicateCopy{ImageID: 3}, Remove: []booruDuplicateCopy{{ImageID: 4, Path: "/b", outputMD5: "y"}, {ImageID: 5, Path: "/c", outputMD5: "z"}}},
+	kept := func(id int, path string) booruDuplicateCopy {
+		return booruDuplicateCopy{ImageID: id, Path: path, outputMD5: "k"}
 	}
-	disk := map[string]string{"/a": "edited", "/b": "y", "/c": "z"}
+	groups := []booruDuplicateGroup{
+		{Keep: kept(1, "/k1"), Remove: []booruDuplicateCopy{{ImageID: 2, Path: "/a", outputMD5: "x"}}},
+		{Keep: kept(3, "/k2"), Remove: []booruDuplicateCopy{{ImageID: 4, Path: "/b", outputMD5: "y"}, {ImageID: 5, Path: "/c", outputMD5: "z"}}},
+		// The kept file changed: its intact copy must not be offered.
+		{Keep: kept(6, "/k3"), Remove: []booruDuplicateCopy{{ImageID: 7, Path: "/b", outputMD5: "y"}}},
+	}
+	disk := map[string]string{"/k1": "k", "/k2": "k", "/k3": "edited", "/a": "edited", "/b": "y", "/c": "z"}
 	got := verifiedBooruDuplicateGroups(groups, func(path string) (string, error) { return disk[path], nil })
 	if len(got) != 1 || got[0].Keep.ImageID != 3 || len(got[0].Remove) != 2 {
 		t.Fatalf("%+v", got)
