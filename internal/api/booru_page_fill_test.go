@@ -3,7 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -144,5 +147,124 @@ func TestBooruFilledRouteAndFilters(t *testing.T) {
 		if post.Format != "png" || strings.Contains(strings.ToLower(post.Tags[0].Name), "ai_generated") {
 			t.Fatalf("hidden media/AI post leaked: %+v", post)
 		}
+	}
+}
+
+// sparseBooruClient has 100 site pages of 50 posts; every fourth is a video.
+type sparseBooruClient struct {
+	booruBrowserClient
+	pages    []int
+	failPage int
+}
+
+func (c *sparseBooruClient) result(page, limit int) (booru.Result, error) {
+	c.pages = append(c.pages, page)
+	if page == c.failPage {
+		return booru.Result{}, &booru.Error{Code: "rate-limited", Message: "slow down", RetryAfter: 5}
+	}
+	result := booru.Result{Page: page, Limit: limit, HasMore: page < 100}
+	for i := (page - 1) * limit; i < page*limit; i++ {
+		format := "png"
+		if i%4 == 0 {
+			format = "webm"
+		}
+		result.Posts = append(result.Posts, booru.Post{ID: strconv.Itoa(i + 1), Format: format})
+	}
+	return result, nil
+}
+
+func (c *sparseBooruClient) Search(_ context.Context, _ booru.Source, _ string, page, limit int) (booru.Result, error) {
+	return c.result(page, limit)
+}
+
+func (c *sparseBooruClient) AccountFavorites(_ context.Context, _ booru.Source, page, limit int) (booru.Result, error) {
+	return c.result(page, limit)
+}
+
+func TestDeepFilteredBooruPageContinues(t *testing.T) {
+	for name, route := range map[string]func(booruBrowserRoutes) http.HandlerFunc{
+		"search":    func(rs booruBrowserRoutes) http.HandlerFunc { return rs.Search },
+		"favorites": func(rs booruBrowserRoutes) http.HandlerFunc { return rs.AccountFavorites },
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &sparseBooruClient{}
+			rs := booruBrowserRoutes{configPath: t.TempDir(), client: client, searches: newBooruSearchCache()}
+			get := func(params string) (booru.Result, int) {
+				t.Helper()
+				w := httptest.NewRecorder()
+				instance := booru.Defaults()[0].Instance()
+				route(rs)(w, httptest.NewRequest("GET", "/?source=danbooru&instance="+url.QueryEscape(instance)+"&fill=1&limit=250&media=images"+params, nil))
+				var result booru.Result
+				if w.Code == 200 {
+					if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return result, w.Code
+			}
+			// Page 5 holds kept posts 1001-1250, on site pages 27-34.
+			first, code := get("&page=5")
+			if code != 200 || first.Scan == nil || first.Scan.Page != 33 || first.Scan.Asked != 32 || !first.HasMore {
+				t.Fatalf("first round: %d %+v", code, first.Scan)
+			}
+			cursor := func(scan *booru.Scan) string { return fmt.Sprintf("&scan=%d.%d", scan.Page, scan.Eligible) }
+			second, code := get("&page=5" + cursor(first.Scan))
+			if code != 200 || second.Scan != nil || !second.HasMore {
+				t.Fatalf("second round: %d %+v", code, second.Scan)
+			}
+			posts := append(first.Posts, second.Posts...)
+			var want, got []string
+			for i, kept := 0, 0; kept < 1250; i++ {
+				if i%4 != 0 {
+					if kept++; kept > 1000 {
+						want = append(want, strconv.Itoa(i+1))
+					}
+				}
+			}
+			for _, post := range posts {
+				got = append(got, post.ID)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("page 5 has %d posts, want %d: %v", len(got), len(want), got)
+			}
+			if len(client.pages) != 34 || client.pages[33] != 34 {
+				t.Fatalf("site pages were read twice: %v", client.pages)
+			}
+			for _, invalid := range []string{"1.0", "751.0", "33.1601", "33.-1", "33", "33.01", "33.1250"} {
+				if _, code := get("&page=5&scan=" + invalid); code != 400 {
+					t.Errorf("accepted cursor %s: %d", invalid, code)
+				}
+			}
+		})
+	}
+}
+
+func TestFilledBooruPageKeepsPostsBeforeAnError(t *testing.T) {
+	client := &sparseBooruClient{failPage: 3}
+	filters := booruPageFilters{media: "videos"}
+	load := func(ctx context.Context, page, limit int) (booru.Result, error) { return client.result(page, limit) }
+	source := booru.Defaults()[0]
+	got, err := fillBooruPage(context.Background(), source, 1, 60, filters, load)
+	if err != nil || len(got.Posts) != 25 || got.Scan == nil || got.Scan.Page != 3 || got.Scan.Eligible != 25 {
+		t.Fatalf("posts before the error were lost: %d %+v %v", len(got.Posts), got.Scan, err)
+	}
+	filters.resume = got.Scan
+	if _, err = fillBooruPage(context.Background(), source, 1, 60, filters, load); err == nil {
+		t.Fatal("the site's error was hidden")
+	}
+	client.failPage = 0
+	if got, err = fillBooruPage(context.Background(), source, 1, 60, filters, load); err != nil || len(got.Posts) != 35 || got.Scan != nil {
+		t.Fatalf("retry did not continue: %d %+v %v", len(got.Posts), got.Scan, err)
+	}
+}
+
+func TestFilledBooruPageEndsAtLastSitePage(t *testing.T) {
+	load := func(_ context.Context, page, limit int) (booru.Result, error) {
+		return booru.Result{HasMore: true, Posts: []booru.Post{{ID: strconv.Itoa(page), Format: "png"}}}, nil
+	}
+	filters := booruPageFilters{media: "videos", resume: &booru.Scan{Page: booru.MaxPage - 1}}
+	got, err := fillBooruPage(context.Background(), booru.Defaults()[0], 1, 24, filters, load)
+	if err != nil || got.HasMore || got.Scan != nil {
+		t.Fatalf("search did not end: %+v %v", got, err)
 	}
 }

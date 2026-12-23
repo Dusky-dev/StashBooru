@@ -110,6 +110,21 @@ func TestBooruSearchReusesProviderPages(t *testing.T) {
 	}
 }
 
+func TestBooruRefillKeepsOlderFirstPage(t *testing.T) {
+	client := &countingBooruClient{}
+	rs := booruBrowserRoutes{configPath: t.TempDir(), client: client, searches: newBooruSearchCache()}
+	searchBooruFixture(t, rs, "&page=1")
+	for _, group := range rs.searches.groups {
+		group.created = group.created.Add(-5 * time.Minute)
+	}
+	if searchBooruFixture(t, rs, "&page=1&keep=1"); len(client.pages) != 1 {
+		t.Fatalf("a refill asked the site again: %v", client.pages)
+	}
+	if searchBooruFixture(t, rs, "&page=1"); len(client.pages) != 2 {
+		t.Fatalf("an old first page was not renewed: %v", client.pages)
+	}
+}
+
 func TestBooruSearchDoesNotRememberErrors(t *testing.T) {
 	client := &countingBooruClient{fail: true}
 	rs := booruBrowserRoutes{configPath: t.TempDir(), client: client, searches: newBooruSearchCache()}
@@ -140,6 +155,18 @@ func TestBooruSearchCacheExpiryAndBounds(t *testing.T) {
 	}
 	if len(cache.groups) != 0 || cache.bytes != 0 {
 		t.Fatal("expired search kept its other pages")
+	}
+	// Reading on keeps a search past 15 minutes, up to an hour.
+	for _, age := range []struct {
+		created, used time.Duration
+		kept          bool
+	}{{40 * time.Minute, 5 * time.Minute, true}, {40 * time.Minute, 20 * time.Minute, false}, {70 * time.Minute, time.Minute, false}} {
+		cache.put("old", "1/50", now, result)
+		cache.groups["old"].created, cache.groups["old"].used = now.Add(-age.created), now.Add(-age.used)
+		if _, ok := cache.get("old", "1/50", now, booruSearchMaxAge); ok != age.kept {
+			t.Fatalf("search made %s ago, used %s ago: kept %v", age.created, age.used, ok)
+		}
+		cache.drop("old")
 	}
 	size := booruSearchGroupBytes + 1 + booruPostsSize(result.Posts)
 	cache.max = size * 4

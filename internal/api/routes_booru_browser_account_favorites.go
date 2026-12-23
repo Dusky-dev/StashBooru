@@ -60,9 +60,19 @@ func (rs booruBrowserRoutes) AccountFavorites(w http.ResponseWriter, r *http.Req
 			}
 		}
 		if err == nil {
+			asked := 0
 			result, err = fillBooruPage(r.Context(), source, page, limit, filters, func(ctx context.Context, providerPage, providerLimit int) (booru.Result, error) {
-				return client.AccountFavorites(ctx, source, providerPage, providerLimit)
+				batch, batchErr := client.AccountFavorites(ctx, source, providerPage, providerLimit)
+				asked++
+				if source.Engine == "gelbooru" {
+					// Gelbooru needs a request for each favorite's details.
+					asked += len(batch.Posts)
+				}
+				return batch, batchErr
 			})
+			if result.Scan != nil {
+				result.Scan.Asked = asked
+			}
 		}
 	} else {
 		result, err = client.AccountFavorites(r.Context(), source, page, limit)
@@ -74,7 +84,7 @@ func (rs booruBrowserRoutes) AccountFavorites(w http.ResponseWriter, r *http.Req
 			return
 		}
 		status := http.StatusBadGateway
-		if failure.Code == "unsupported-query" || failure.Code == "invalid-query" || failure.Code == "invalid-page" || failure.Code == "page-too-deep" {
+		if failure.Code == "unsupported-query" || failure.Code == "invalid-query" || failure.Code == "invalid-page" {
 			status = http.StatusBadRequest
 		}
 		if failure.Code == "rate-limited" {

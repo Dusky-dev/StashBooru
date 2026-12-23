@@ -1,3 +1,18 @@
+## StashBooru 1.71.1: filtered pages past 32 site pages — 2026-12-23
+
+- Baseline ce5542d. Owner hit "Page 5 requires scanning more than 32 provider
+  pages". Pages are numbered after local filters, so page 5 at 250 posts needs
+  1,250 kept posts and failed once filters hid 22% of the site's posts.
+- fillBooruPage returns an unfinished page with a `scan` cursor instead of the
+  error; the UI continues, then pauses with Keep looking. An error after the
+  first site page of a round keeps that round's posts. Works for account
+  favorites, which are not remembered. Site page 750 now ends the results.
+- Remembered searches expire 15 minutes after last use, one hour at most; a
+  refill after Ignore reuses them (`keep=1`).
+- Checks: internal/api and pkg/booru suites, UI unit tests, lint, tsc,
+  booru-browser.mjs and booru-search-tabs.mjs. Not tried: Rule34 and Gelbooru
+  (need keys), X.
+
 ## StashBooru 1.71.0: remember Booru results and thumbnails — 2026-12-23
 
 - Baseline c331d0e. Owner picked this from a loading benchmark.

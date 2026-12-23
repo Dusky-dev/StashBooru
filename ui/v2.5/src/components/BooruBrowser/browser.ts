@@ -85,6 +85,43 @@ export interface BooruResult {
   hasMore: boolean;
   total?: number;
   fetchedAt: string;
+  /** Set when the filters hid so much that more site pages are needed. */
+  scan?: BooruScan;
+}
+
+/** Where the server continues filling an unfinished page. */
+export interface BooruScan {
+  page: number;
+  eligible: number;
+  /** Requests this round sent to the site; remembered pages are free. */
+  asked: number;
+}
+
+/** How many site requests one search may use before asking to go on. */
+export function booruScanBudget(engine: string): number {
+  // X bills or limits each read.
+  return ["twitter", "xweb", "nitter"].includes(engine) ? 8 : 64;
+}
+
+/** Adds the next round of an unfinished page to what was already found. */
+export function mergeBooruRounds(
+  prior: BooruResult | undefined,
+  next: BooruResult
+): BooruResult {
+  if (!prior) return next;
+  const known = new Set(prior.posts.map((post) => post.id));
+  return {
+    ...next,
+    posts: [
+      ...prior.posts,
+      ...next.posts.filter((post) => !known.has(post.id)),
+    ],
+    blacklistedCount:
+      (prior.blacklistedCount ?? 0) + (next.blacklistedCount ?? 0) || undefined,
+    searchNotice: prior.searchNotice ?? next.searchNotice,
+    rewrittenQuery: prior.rewrittenQuery,
+    categoryStatus: next.categoryStatus ?? prior.categoryStatus,
+  };
 }
 
 export interface BrowserSearch {

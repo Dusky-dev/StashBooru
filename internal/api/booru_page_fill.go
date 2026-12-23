@@ -6,12 +6,29 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stashapp/stash/pkg/booru"
 )
 
 const booruDisplayMaxLimit = 250
-const booruFillRequestBudget = 32
+
+// One request looks through at most this many site pages, or this long, and
+// then returns what it found and where to continue.
+const (
+	booruFillRoundPages = 32
+	booruFillRoundTime  = 8 * time.Second
+	// X bills or limits each read, so its rounds stay short.
+	booruFillMeteredRoundPages = 8
+)
+
+func booruFillRound(engine string) int {
+	switch engine {
+	case "twitter", "xweb", "nitter":
+		return booruFillMeteredRoundPages
+	}
+	return booruFillRoundPages
+}
 
 type booruPageFilters struct {
 	media          string
@@ -23,6 +40,8 @@ type booruPageFilters struct {
 	// fewer directory favorites. Creators missing from the directory stay.
 	minFavorites     int
 	creatorFavorites func(booru.Post) (int, bool)
+	// resume continues an unfinished page from an earlier round.
+	resume *booru.Scan
 }
 
 const booruMaxMinFavorites = 1000000
@@ -60,12 +79,18 @@ func booruPostMedia(post booru.Post) string {
 }
 
 // Fill a virtual page after filtering, never repeating borrowed posts on the
-// next page. Providers retain their original 50-post request limit.
+// next page. Providers retain their original 50-post request limit. A page that
+// needs more site pages than one round allows is returned unfinished with Scan
+// set; the next round returns only the posts it adds.
 func fillBooruPage(ctx context.Context, source booru.Source, page, limit int, filters booruPageFilters, load func(context.Context, int, int) (booru.Result, error)) (booru.Result, error) {
 	if page < 1 || page > booru.MaxPage || limit < 1 || limit > booruDisplayMaxLimit {
 		return booru.Result{}, &booru.Error{Code: "invalid-page", Message: "Page must be 1–750 and displayed page size 1–250."}
 	}
 	firstIndex := (page - 1) * limit
+	lastIndex := firstIndex + limit
+	if filters.resume != nil && filters.resume.Eligible >= lastIndex {
+		return booru.Result{}, &booru.Error{Code: "invalid-page", Message: "This page was already filled. Search again."}
+	}
 	upstreamPage, eligible := 1, 0
 	if (!filters.hideBlocked || len(source.BlacklistTags) == 0) && filters.media == "" && !filters.hideAI && !filters.hideIgnored && filters.minFavorites == 0 {
 		upstreamPage = firstIndex/booru.MaxLimit + 1
@@ -74,16 +99,33 @@ func fillBooruPage(ctx context.Context, source booru.Source, page, limit int, fi
 	if upstreamPage > booru.MaxPage {
 		return booru.Result{SourceID: source.ID, Page: page, Limit: limit, Posts: []booru.Post{}}, nil
 	}
+	if filters.resume != nil {
+		upstreamPage, eligible = filters.resume.Page, filters.resume.Eligible
+	}
 	out := booru.Result{SourceID: source.ID, Page: page, Limit: limit, Posts: make([]booru.Post, 0, limit)}
+	unfinished := func() booru.Result {
+		out.HasMore = true
+		out.Scan = &booru.Scan{Page: upstreamPage, Eligible: eligible}
+		return out
+	}
+	started, roundPages := time.Now(), booruFillRound(source.Engine)
 	// New uploads push posts onto the next provider page, so pages read at
 	// different times can repeat one. Show it once.
 	seen := map[string]bool{}
-	for attempts := 0; attempts < booruFillRequestBudget && upstreamPage <= booru.MaxPage; attempts++ {
+	for pages := 0; upstreamPage <= booru.MaxPage; pages++ {
+		if pages >= roundPages || (pages > 0 && time.Since(started) > booruFillRoundTime) {
+			return unfinished(), nil
+		}
 		if err := ctx.Err(); err != nil {
 			return booru.Result{}, err
 		}
 		batch, err := load(ctx, upstreamPage, booru.MaxLimit)
 		if err != nil {
+			// Keep what this round read. The next round asks for the failed
+			// site page first and reports the error if it is still there.
+			if pages > 0 && ctx.Err() == nil {
+				return unfinished(), nil
+			}
 			return booru.Result{}, err
 		}
 		out.FetchedAt = batch.FetchedAt
@@ -112,11 +154,11 @@ func fillBooruPage(ctx context.Context, source booru.Source, page, limit int, fi
 				continue
 			}
 			seen[post.ID] = true
-			if eligible >= firstIndex && len(out.Posts) < limit {
+			if eligible >= firstIndex {
 				out.Posts = append(out.Posts, post)
 			}
 			eligible++
-			if len(out.Posts) == limit {
+			if eligible == lastIndex {
 				out.HasMore = batch.HasMore
 				for _, remaining := range batch.Posts[i+1:] {
 					if filters.keep(remaining) && !seen[remaining.ID] {
@@ -132,7 +174,7 @@ func fillBooruPage(ctx context.Context, source booru.Source, page, limit int, fi
 		}
 		upstreamPage++
 	}
-	return booru.Result{}, &booru.Error{Code: "page-too-deep", Message: fmt.Sprintf("Page %d requires scanning more than %d provider pages. Choose a smaller page or narrow the filters.", page, booruFillRequestBudget)}
+	return out, nil
 }
 
 // Avoid rescanning from provider page 1 when a source has no Ignore marks.
@@ -195,7 +237,7 @@ func (rs booruBrowserRoutes) booruUnignored(ctx context.Context, source booru.So
 // legacy API consumers continue to use the 1–50 upstream page size.
 func booruPageRequestFilters(q url.Values) (bool, booruPageFilters, bool) {
 	fill := q.Get("fill") == "1"
-	if (q.Has("fill") && (!fill || len(q["fill"]) != 1)) || len(q["media"]) > 1 || len(q["ai"]) > 1 || len(q["ignored"]) > 1 || len(q["minfav"]) > 1 || len(q["limit"]) > 1 || len(q["page"]) > 1 {
+	if (q.Has("fill") && (!fill || len(q["fill"]) != 1)) || len(q["media"]) > 1 || len(q["ai"]) > 1 || len(q["ignored"]) > 1 || len(q["minfav"]) > 1 || len(q["limit"]) > 1 || len(q["page"]) > 1 || len(q["scan"]) > 1 {
 		return false, booruPageFilters{}, false
 	}
 	f := booruPageFilters{media: q.Get("media"), hideAI: q.Get("ai") == "hide", hideIgnored: q.Get("ignored") == "hide"}
@@ -212,10 +254,26 @@ func booruPageRequestFilters(q url.Values) (bool, booruPageFilters, bool) {
 		}
 		f.minFavorites = n
 	}
+	if q.Has("scan") {
+		if f.resume = parseBooruScan(q.Get("scan")); f.resume == nil || !fill {
+			return false, f, false
+		}
+	}
 	if !fill && (f.media != "" || f.hideAI || f.hideIgnored || f.minFavorites > 0) {
 		return false, f, false
 	}
 	return fill, f, true
+}
+
+// parseBooruScan reads "sitePage.keptPosts", as sent back by the browser.
+func parseBooruScan(raw string) *booru.Scan {
+	first, second, _ := strings.Cut(raw, ".")
+	page, pageErr := strconv.Atoi(first)
+	eligible, eligibleErr := strconv.Atoi(second)
+	if pageErr != nil || eligibleErr != nil || page < 2 || page > booru.MaxPage || eligible < 0 || eligible > (page-1)*booru.MaxLimit || fmt.Sprintf("%d.%d", page, eligible) != raw {
+		return nil
+	}
+	return &booru.Scan{Page: page, Eligible: eligible}
 }
 
 // archiveFavoritesFilter turns on the minimum-favorites filter for archive
