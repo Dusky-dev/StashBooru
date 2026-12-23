@@ -7,9 +7,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"github.com/stashapp/stash/pkg/job"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -580,4 +582,54 @@ func TestProviderIdentityScanKeepsUnavailableCustomSourceName(t *testing.T) {
 		require.Equal(t, source.ID, rows[1].SourceName, "unknown provider name falls back to the immutable source ID, not the follow label")
 		return nil
 	}))
+}
+
+func TestProviderIdentityRejectingConnectedRecordDisconnectsIt(t *testing.T) {
+	rs, db, _ := identityTestRoutes(t)
+	defer db.Close()
+	source := booru.Defaults()[0]
+	a := identityTestObserve(t, rs, source, "artist", "foo_bar")
+	b := identityTestObserve(t, rs, source, "artist", "someone_else")
+	a = identityTestDecide(t, rs, "create", "artist", []models.IdentityDecision{{ID: a.ID, Version: a.Version}}, "Unrelated Name", 200)[0]
+	other := identityTestDecide(t, rs, "create", "artist", []models.IdentityDecision{{ID: b.ID, Version: b.Version}}, "Other", 200)[0]
+	require.NoError(t, rs.repository.WithReadTxn(context.Background(), func(ctx context.Context) error {
+		// The review page searches with spaces; the site name has underscores.
+		for _, query := range []string{"foo bar", "foo_bar"} {
+			rows, err := rs.repository.ProviderIdentity.Candidates(ctx, "artist", query, 0, false)
+			require.NoError(t, err)
+			require.Len(t, rows, 1, query)
+			require.Equal(t, a.EntityID, rows[0].ID)
+		}
+		return nil
+	}))
+	connected := a.EntityID
+	// Rejecting some other record keeps the connection.
+	a = identityTestDecide(t, rs, "reject", "artist", []models.IdentityDecision{{ID: a.ID, Version: a.Version, EntityID: other.EntityID}}, "", 200)[0]
+	require.Equal(t, connected, a.EntityID)
+	a = identityTestDecide(t, rs, "reject", "artist", []models.IdentityDecision{{ID: a.ID, Version: a.Version, EntityID: connected}}, "", 200)[0]
+	require.Zero(t, a.EntityID)
+}
+
+func TestFavoritesShowCurrentIdentityNames(t *testing.T) {
+	rs, db, _ := identityTestRoutes(t)
+	defer db.Close()
+	source := booru.Defaults()[0]
+	row := identityTestObserve(t, rs, source, "artist", "waligner")
+	row = identityTestDecide(t, rs, "create", "artist", []models.IdentityDecision{{ID: row.ID, Version: row.Version}}, "Current Name", 200)[0]
+	post := booru.Post{ID: "1", SourceID: source.ID, OriginalURL: source.URL + "/one.jpg", Tags: []booru.Tag{{Name: "waligner", Category: "artist", CanonicalName: "Old Name"}}}
+	saved, err := json.Marshal(booruBookmarks{Favorites: []booruFavorite{{Instance: source.Instance(), Post: post, Original: post.OriginalURL}}})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(rs.configPath, "booru-bookmarks.json"), saved, 0600))
+	rs.client = accountFavoritesTestClient{favorites: func(booru.Source, int, int) (booru.Result, error) {
+		live := post
+		live.Tags = []booru.Tag{{Name: "waligner", Category: "artist"}}
+		return booru.Result{Posts: []booru.Post{live}}, nil
+	}}
+	for name, handler := range map[string]http.HandlerFunc{"saved": rs.Favorites, "account": rs.AccountFavorites} {
+		w := httptest.NewRecorder()
+		handler(w, httptest.NewRequest("GET", "/?source="+source.ID+"&instance="+source.Instance()+"&page=1&limit=24", nil))
+		require.Equal(t, 200, w.Code, w.Body.String())
+		require.Contains(t, w.Body.String(), `"canonicalName":"Current Name"`, name)
+		require.Contains(t, w.Body.String(), `"identityID":"`+strconv.FormatInt(row.ID, 10)+`"`, name)
+	}
 }

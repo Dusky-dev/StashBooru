@@ -99,10 +99,11 @@ function postponeForSession(): void {
 // Thrown for a malformed report; shown with the localized "unavailable" text.
 class ReportUnavailable extends Error {}
 
-async function readReport(): Promise<Report> {
-  const data = await fetch(endpoint, { cache: "no-store" }).then(
-    readBooruResponse<Report>
-  );
+// review also asks for pairs that were dismissed.
+async function readReport(review: boolean): Promise<Report> {
+  const data = await fetch(review ? `${endpoint}?review=1` : endpoint, {
+    cache: "no-store",
+  }).then(readBooruResponse<Report>);
   if (!data || !Array.isArray(data.groups)) {
     throw new ReportUnavailable("unavailable");
   }
@@ -171,12 +172,16 @@ export function BooruDownloadDuplicates({
   const [visibleCount, setVisibleCount] = useState(100);
 
   useEffect(() => {
+    // The server re-hashes paired files for this, so outside Settings it is
+    // asked at most once per session.
+    if (!showSettings && postponedThisSession()) return;
     let mounted = true;
-    void readReport()
+    void readReport(showSettings)
       .then((data) => {
         if (!mounted) return;
         setReport(data);
         setSelected(suggestedRemovals(data.groups));
+        if (data.dismissed || data.groups.length === 0) postponeForSession();
         if (
           !data.dismissed &&
           data.groups.length > 0 &&
@@ -191,7 +196,7 @@ export function BooruDownloadDuplicates({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [showSettings]);
 
   const closeForSession = () => {
     postponeForSession();
@@ -203,7 +208,7 @@ export function BooruDownloadDuplicates({
     setError("");
     setNotice("");
     try {
-      const data = await readReport();
+      const data = await readReport(true);
       setReport(data);
       setSelected(suggestedRemovals(data.groups));
       setVisibleCount(100);
@@ -263,7 +268,7 @@ export function BooruDownloadDuplicates({
       problems.unshift(String(cause));
     }
     try {
-      const data = await readReport();
+      const data = await readReport(true);
       setReport(data);
       setSelected(suggestedRemovals(data.groups));
     } catch {

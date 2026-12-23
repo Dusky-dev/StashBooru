@@ -2558,7 +2558,7 @@
     "resolution": {
       "heading": "Connect {count, plural, one {# site name} other {# site names}} to {kind, select, artist {an Artist} character {a Character} other {a Copyright}}",
       "reject": "Not this {kind}",
-      "reject_help": "Hides this suggestion for the selected site name. Show rejected matches to undo."
+      "reject_help": "Hides this suggestion for the selected site name, and disconnects it if it is connected. Show rejected matches to undo."
     },
     "picture_use": "From {site} profile picture",
     "picture_use_named": "From {site} profile picture ({name})",
@@ -2579,6 +2579,30 @@
   "media_card": {
     "implied": "Implied",
     "no_implied_tags": "No Tags, direct or implied."
+  },
+  "job_table": {
+    "about": "Live queue: completed and cancelled jobs leave after about ten seconds. Failed-job notices survive refresh in this tab; closing the tab ends them. Jobs completed while disconnected are not recovered as history.",
+    "copy_error": "Copy error",
+    "dismiss": "Dismiss",
+    "dismiss_all": "Dismiss all failures",
+    "error_copied": "Error copied.",
+    "failed_kept": "Failed jobs stay here until dismissed in this browser tab.",
+    "no_details": "No error details supplied.",
+    "refresh": "Refresh jobs",
+    "status": {
+      "cancelled": "Cancelled",
+      "completed": "Completed",
+      "completed_with_errors": "Completed with errors",
+      "failed": "Failed",
+      "queued": "Queued",
+      "running": "Running",
+      "stopping": "Stopping"
+    },
+    "stop": "Stop {description}",
+    "stop_requested": "Stop requested; waiting for a job update.",
+    "stop_requesting": "Requesting stop…",
+    "storage_unavailable": "Browser storage is unavailable. Failed jobs will be kept until you leave or refresh this application.",
+    "unavailable": "Job updates are unavailable. Server work may continue; Refresh jobs retries."
   },
   "processing_queue": {
     "conversion_empty": "No conversions are queued or running.",

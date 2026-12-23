@@ -78,10 +78,9 @@ func (s *ProviderIdentityStore) Observe(ctx context.Context, input []models.Iden
 	if len(input) > 2000 {
 		return nil, models.ErrIdentityInvalid
 	}
-	var count int
-	if err := dbWrapper.Get(ctx, &count, "SELECT COUNT(*) FROM provider_identities"); err != nil {
-		return nil, err
-	}
+	// Counted only when something new is added: a saved-metadata scan calls
+	// this once per post, mostly for identities that already exist.
+	count := -1
 	rows := make([]models.ProviderIdentity, 0, len(input))
 	for _, o := range input {
 		source := booru.Source{ID: o.SourceID, Name: o.SourceName, URL: o.SourceURL, Engine: o.Engine}
@@ -95,6 +94,11 @@ func (s *ProviderIdentityStore) Observe(ctx context.Context, input []models.Iden
 			return nil, err
 		}
 		if existing == nil {
+			if count < 0 {
+				if err := dbWrapper.Get(ctx, &count, "SELECT COUNT(*) FROM provider_identities"); err != nil {
+					return nil, err
+				}
+			}
 			if count >= models.MaxProviderIdentities {
 				return nil, models.ErrIdentityLimit
 			}
@@ -201,7 +205,8 @@ func (s *ProviderIdentityStore) Decide(ctx context.Context, action string, input
 		assignment += "," + column + "=?"
 		args = append(args, input.EntityID)
 	}
-	if action == "unlink" {
+	// Rejecting the record it is connected to also disconnects it.
+	if action == "unlink" || (action == "reject" && row.EntityID == input.EntityID) {
 		assignment += "," + column + "=NULL"
 	}
 	args = append(args, input.ID, input.Version)
@@ -244,9 +249,9 @@ func (s *ProviderIdentityStore) Candidates(ctx context.Context, kind, query stri
  EXISTS(SELECT 1 FROM provider_identity_rejections r WHERE r.identity_id=? AND r.entity_id=n.id) AS rejected
  FROM %s n WHERE (replace(%s,'_',' ') LIKE ? ESCAPE '!'
  OR EXISTS(SELECT 1 FROM %s a WHERE a.%s=n.id AND replace(a.alias,'_',' ') LIKE ? ESCAPE '!')
- OR EXISTS(SELECT 1 FROM provider_identities p WHERE p.%s=n.id AND (p.target LIKE ? ESCAPE '!' OR p.label LIKE ? ESCAPE '!')))`,
+ OR EXISTS(SELECT 1 FROM provider_identities p WHERE p.%s=n.id AND (replace(p.target,'_',' ') LIKE ? ESCAPE '!' OR replace(p.label,'_',' ') LIKE ? ESCAPE '!')))`,
 		disambiguation, table, candidateName, aliases, aliasColumn, column)
-	q := identityLike(query)
+	q := identityLike(strings.ReplaceAll(query, "_", " "))
 	args := []any{identityID, q, q, q, q}
 	if !includeRejected {
 		sqlQuery += " AND NOT EXISTS(SELECT 1 FROM provider_identity_rejections r WHERE r.identity_id=? AND r.entity_id=n.id)"

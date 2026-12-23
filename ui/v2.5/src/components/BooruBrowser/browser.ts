@@ -380,6 +380,8 @@ const maxRewrites = 50;
 // Mirrors sessionStorage so later pages still find the rewrite when the
 // storage write fails (full or unavailable).
 const rewriteMemory = new Map<string, string>();
+// Set while the last write failed: storage is then out of date and not read.
+let rewriteStorageStale = false;
 
 function readQueryRewrites(): Record<string, string> {
   try {
@@ -408,7 +410,9 @@ export function readQueryRewrite(
   // still in storage because clearing it failed.
   const to = rewriteMemory.has(id)
     ? rewriteMemory.get(id)
-    : readQueryRewrites()[id];
+    : rewriteStorageStale
+      ? undefined
+      : readQueryRewrites()[id];
   return to ? { from: query, to } : undefined;
 }
 
@@ -421,23 +425,30 @@ export function saveQueryRewrite(
   const id = `${instance}\n${query}`;
   rewriteMemory.delete(id);
   rewriteMemory.set(id, to ?? "");
-  for (const old of [...rewriteMemory.keys()].slice(
-    0,
-    Math.max(0, rewriteMemory.size - maxRewrites)
-  ))
-    rewriteMemory.delete(old);
-  const all = readQueryRewrites();
-  if (!to && !(id in all)) return;
-  delete all[id];
-  if (to) all[id] = to;
+  // Writes everything remembered here, so one success also brings storage up
+  // to date with outcomes whose own write failed.
+  const all: Record<string, string> = rewriteStorageStale
+    ? {}
+    : readQueryRewrites();
+  for (const [key, value] of rewriteMemory) {
+    delete all[key];
+    if (value) all[key] = value;
+  }
   const keys = Object.keys(all);
   for (const old of keys.slice(0, Math.max(0, keys.length - maxRewrites)))
     delete all[old];
   try {
     sessionStorage.setItem(rewriteKey, JSON.stringify(all));
+    rewriteStorageStale = false;
   } catch {
     /* The in-memory copy still serves later pages in this tab. */
+    rewriteStorageStale = true;
   }
+  for (const old of [...rewriteMemory.keys()].slice(
+    0,
+    Math.max(0, rewriteMemory.size - maxRewrites)
+  ))
+    rewriteMemory.delete(old);
 }
 
 export function postMediaKind(
