@@ -8,6 +8,7 @@ import { FormattedMessage } from "react-intl";
 import { Icon } from "src/components/Shared/Icon";
 import { BooruDownload } from "./BooruDownload";
 import { type BooruPost, readBooruResponse } from "./browser";
+import { type SavedDownload, savedArchiveFile } from "./downloadMemory";
 
 interface ArchiveFile {
   index: number;
@@ -40,6 +41,7 @@ export function BooruArchive({
   target,
   selected,
   onSelect,
+  downloads,
 }: {
   post: BooruPost;
   scrollBody: RefObject<HTMLDivElement | null>;
@@ -47,6 +49,7 @@ export function BooruArchive({
   target: string;
   selected?: string;
   onSelect: (target: string) => void;
+  downloads?: SavedDownload[];
 }) {
   const [open, setOpen] = useState(true);
   const [listing, setListing] = useState<ArchiveListing>();
@@ -165,6 +168,7 @@ export function BooruArchive({
                       post={post}
                       instance={instance}
                       archiveFile={file.index}
+                      saved={savedArchiveFile(file, downloads)}
                     />
                     {broken ? (
                       <Alert variant="secondary">

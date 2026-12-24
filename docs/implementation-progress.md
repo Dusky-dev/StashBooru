@@ -1,3 +1,21 @@
+## StashBooru 1.71.3: remembered Booru downloads — 2026-12-24
+
+- Baseline 1355116. Owner: "booru browser keeps forgetting what is downloaded".
+- Cause: nothing the browser reads recorded a finished download. The card relied
+  on the job kept for an hour in sessionStorage and on hashing the library file
+  against the site's MD5, which fails after conversion or edits, above 64 MiB,
+  and on sites without MD5s (Pawchive, X).
+- The durable receipts in booru-download-history are now indexed by post page
+  address (booru_download_memory.go) and returned by `/review/read`. All receipt
+  writes go through writeDownloadReceipt, which keeps the index current.
+- Archive members get an ID that no longer depends on the per-run media key.
+- Repeating a download that then fails keeps the earlier result
+  (`previousLibrary`); posts sharing one linked file are all marked.
+- Checks: internal/api suite, UI unit tests, lint, tsc, booru-browser.mjs,
+  booru-search-tabs.mjs. Not tried: the owner's real download records.
+- Not covered: SWF downloads to this computer leave no receipt; Following's
+  "Hide marked downloaded" still uses manual marks only.
+
 ## StashBooru 1.71.2: tag types after posts, suggestions that yield — 2026-12-23
 
 - Baseline 2b3528d. Owner: Rule34 and Gelbooru searches and next pages are slow

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -202,6 +203,10 @@ func (rs booruBrowserRoutes) mediaURLs(ctx context.Context, kind string, id int)
 // eachDownloadReceipt visits saved download records (the same records the
 // Identities scan reads), stopping when ctx is cancelled.
 func (rs booruBrowserRoutes) eachDownloadReceipt(ctx context.Context, visit func(booruDownloadReceipt)) error {
+	return rs.eachDownloadReceiptUpTo(ctx, 100000, visit)
+}
+
+func (rs booruBrowserRoutes) eachDownloadReceiptUpTo(ctx context.Context, limit int, visit func(booruDownloadReceipt)) error {
 	directory := filepath.Join(rs.configPath, "booru-download-history")
 	info, err := os.Lstat(directory)
 	if errors.Is(err, os.ErrNotExist) {
@@ -224,8 +229,8 @@ func (rs booruBrowserRoutes) eachDownloadReceipt(ctx context.Context, visit func
 			return errors.New("cannot list saved download records")
 		}
 		for _, file := range files {
-			if entries++; entries > 100000 {
-				return errors.New("more than 100,000 download records; the rest were not read")
+			if entries++; entries > limit {
+				return fmt.Errorf("more than %d download records; the rest were not read", limit)
 			}
 			if !strings.HasSuffix(file.Name(), ".json") {
 				continue

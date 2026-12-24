@@ -97,6 +97,7 @@ import {
 import { BooruReview, ReviewEvidence, type ReviewState } from "./BooruReview";
 import { TagAutocomplete } from "./TagAutocomplete";
 import { BooruDownload } from "./BooruDownload";
+import { savedAsset } from "./downloadMemory";
 import { BooruFilenameMigration } from "./BooruFilenameMigration";
 import { BooruDownloadDuplicates } from "./BooruDownloadDuplicates";
 import { BooruArchive } from "./BooruArchive";
@@ -948,6 +949,7 @@ function PostInspection({
                               target={`archive:${index}`}
                               selected={selected}
                               onSelect={select}
+                              downloads={review?.downloads}
                             />
                           ) : (
                             <MotionPreview post={asset}>
@@ -1056,6 +1058,7 @@ function PostInspection({
                             key={`download:${asset.id}:${asset.mediaKey}`}
                             post={asset}
                             instance={source.instance}
+                            saved={savedAsset(asset, review?.downloads)}
                           />
                         </div>
                       )}
@@ -1068,7 +1071,9 @@ function PostInspection({
                               MD5: <code>{asset.md5}</code>
                             </span>
                           )}
-                          {index === 0 && <ReviewEvidence state={review} />}
+                          {index === 0 && (
+                            <ReviewEvidence state={review} post={post} />
+                          )}
                         </div>
                       )}
                     </section>
@@ -2244,6 +2249,11 @@ function SourceResults({
                       <BooruDownload
                         post={item}
                         instance={source.instance}
+                        saved={savedAsset(
+                          item,
+                          review.find((state) => state.id === item.id)
+                            ?.downloads
+                        )}
                         compact
                       />
                     )}
@@ -3392,8 +3402,8 @@ function BooruSearchPage({
             onTag={searchTag}
           />
           <p className="small text-muted booru-library-note">
-            Manual marks are history. Local links require current-file MD5
-            verification.
+            Downloads made here stay marked. Other library links need a matching
+            MD5 verification.
           </p>
         </aside>
         {showArtists && selectedSource && (

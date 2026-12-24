@@ -669,6 +669,9 @@
 }
 
 .booru-browser-inspection .booru-review-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
   margin-bottom: 1rem;
 }
 
@@ -1278,4 +1281,8 @@
     gap: 1rem;
     justify-content: space-between;
   }
+}
+
+.booru-downloaded {
+  color: #90ce9a;
 }

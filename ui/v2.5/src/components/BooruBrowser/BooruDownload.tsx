@@ -1,10 +1,11 @@
 import { useConversionEnabled } from "src/components/Shared/conversionSwitch";
 import { type Ref, useEffect, useRef, useState } from "react";
 import { Alert, Button } from "react-bootstrap";
-import { FormattedMessage } from "react-intl";
+import { FormattedMessage, FormattedDate } from "react-intl";
 import { Link } from "react-router-dom";
 import { type BooruPost, readBooruResponse } from "./browser";
 import {
+  faCircleCheck,
   faDownload,
   faFolderOpen,
   faRotateRight,
@@ -15,6 +16,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { Icon } from "../Shared/Icon";
 import { FolderPicker } from "./FolderPicker";
+import { type SavedDownload, downloadedEvent } from "./downloadMemory";
 import { loadDownloadPreferences } from "./downloadPreferences";
 interface DownloadState {
   jobID: number;
@@ -22,6 +24,7 @@ interface DownloadState {
   status: string;
   error?: string;
   savedPath?: string;
+  expired?: boolean;
   url?: string;
   filename?: string;
   library?: {
@@ -58,19 +61,25 @@ export function BooruDownload({
   compact = false,
   downloadRef,
   archiveFile,
+  saved,
 }: {
   post: BooruPost;
   instance: string;
   compact?: boolean;
   downloadRef?: Ref<HTMLButtonElement>;
   archiveFile?: number;
+  /** Set when this file was downloaded before, in any session. */
+  saved?: SavedDownload;
 }) {
   const identity = `booru-download:${instance}:${post.id}${archiveFile === undefined ? "" : `:archive:${archiveFile}`}`;
   const flash =
     archiveFile === undefined && post.format?.toLowerCase() === "swf";
-  const [state, setState] = useState<DownloadState | undefined>(() =>
+  const [job, setState] = useState<DownloadState | undefined>(() =>
     rememberedJob(identity)
   );
+  // The server forgot the job (restart, or an hour passed), but its records
+  // say the file was saved: that is not a failure.
+  const state = job?.expired && saved ? undefined : job;
   const [savedConvert, setConvert] = useState(false);
   // While conversion is turned off the saved choice is kept but not used.
   const conversionOn = useConversionEnabled();
@@ -150,6 +159,7 @@ export function BooruDownload({
               jobID,
               token,
               status: "failed",
+              expired: true,
               error:
                 "Job expired or the server restarted. Retry; saved files are retained.",
             });
@@ -159,6 +169,8 @@ export function BooruDownload({
         if (!controller.signal.aborted) {
           setState(value);
           setError("");
+          if (value.status === "complete" && value.library)
+            window.dispatchEvent(new CustomEvent(downloadedEvent));
           timer = window.setTimeout(() => void poll(), 1000);
         }
       } catch (cause) {
@@ -242,7 +254,11 @@ export function BooruDownload({
         : state.library.kind === "scene"
           ? `/scenes/${state.library.id}`
           : undefined
-      : undefined;
+      : !state && saved?.status === "library"
+        ? `/${saved.kind === "image" ? "images" : "scenes"}/${saved.libraryID}`
+        : undefined;
+  // A finished job of this session already shows its own result.
+  const remembered = !state && !flash ? saved : undefined;
   return (
     <section
       className={`booru-download ${compact ? "booru-download-compact" : "mb-3"}`}
@@ -317,11 +333,16 @@ export function BooruDownload({
         onClick={() => void start(directory)}
       >
         {compact ? (
-          <Icon icon={terminal ? faRotateRight : faDownload} />
+          <Icon icon={terminal || remembered ? faRotateRight : faDownload} />
         ) : flash ? (
           "Prepare SWF download"
         ) : terminal ? (
           "Retry download to Stash"
+        ) : remembered ? (
+          <FormattedMessage
+            id="booru_browser.downloads.again"
+            defaultMessage="Download again"
+          />
         ) : (
           "Download to Stash"
         )}
@@ -388,6 +409,30 @@ export function BooruDownload({
         >
           {compact ? <Icon icon={faArrowUpRightFromSquare} /> : "Open in Stash"}
         </Link>
+      )}
+      {!compact && remembered && (
+        <small className="d-block booru-downloaded">
+          <Icon icon={faCircleCheck} />{" "}
+          <FormattedMessage
+            id="booru_browser.downloads.complete"
+            defaultMessage="Downloaded"
+          />
+          {remembered.at && (
+            <>
+              {" · "}
+              <FormattedDate value={remembered.at} dateStyle="medium" />
+            </>
+          )}
+          {remembered.status === "removed" && (
+            <>
+              {" · "}
+              <FormattedMessage
+                id="booru_browser.downloads.removed"
+                defaultMessage="no longer in your library"
+              />
+            </>
+          )}
+        </small>
       )}
       {!compact && (state?.library?.path || state?.savedPath) && (
         <small className="d-block">
