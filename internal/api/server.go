@@ -232,11 +232,14 @@ func Initialize() (*Server, error) {
 		uiConfig:     cfg.GetUIConfiguration,
 		importFile:   booruImportFile,
 		searches:     newBooruSearchCache(),
+
+		downloadIndex: newBooruDownloadIndex(),
 	}
 	if cachePath := cfg.GetCachePath(); cachePath != "" {
 		booruRoutes.iconDir = filepath.Join(cachePath, "site-icons")
 	}
 	go booruRoutes.runFollowScheduler(context.Background())
+	go booruRoutes.loadDownloadIndex(context.Background())
 	r.Get("/booru-browser/sources", booruRoutes.Sources)
 	r.Get("/booru-browser/icon", booruRoutes.SiteIcon)
 	r.Get("/booru-browser/creators", booruRoutes.Creators)

@@ -21,6 +21,8 @@ var booruReviewMD5 = regexp.MustCompile(`^[a-fA-F0-9]{32}$`)
 type booruReviewPost struct {
 	ID  string `json:"id"`
 	MD5 string `json:"md5"`
+	// URL is the post's page, shared by its attachments' downloads.
+	URL string `json:"url,omitempty"`
 }
 type booruReviewRead struct {
 	Source   string            `json:"source"`
@@ -43,6 +45,10 @@ type booruReviewItem struct {
 	Matches     []booruReviewMatch `json:"matches"`
 	MatchStatus string             `json:"matchStatus"`
 	CheckedAt   string             `json:"checkedAt"`
+	// Downloads lists the post's files saved through the Booru browser.
+	Downloads []booruSavedDownload `json:"downloads"`
+	// DownloadsPending is set while saved downloads are still being read.
+	DownloadsPending bool `json:"downloadsPending,omitempty"`
 }
 
 func readBooruReviewJSON(w http.ResponseWriter, r *http.Request, value any) bool {
@@ -99,7 +105,7 @@ func (rs booruBrowserRoutes) reviewSource(w http.ResponseWriter, id, instance st
 
 func (rs booruBrowserRoutes) ReadReview(w http.ResponseWriter, r *http.Request) {
 	var input booruReviewRead
-	if !readBooruReviewJSON(w, r, &input) {
+	if !readBooruJSON(w, r, &input, 256<<10) {
 		return
 	}
 	if len(input.Posts) > 50 {
@@ -109,8 +115,8 @@ func (rs booruBrowserRoutes) ReadReview(w http.ResponseWriter, r *http.Request) 
 	ids := make([]string, len(input.Posts))
 	seen := map[string]bool{}
 	for i, post := range input.Posts {
-		if !validBooruReviewID(post.ID) || seen[post.ID] || (post.MD5 != "" && !booruReviewMD5.MatchString(post.MD5)) {
-			writeBooruError(w, 400, "review", "Invalid post IDs or MD5 values.")
+		if !validBooruReviewID(post.ID) || seen[post.ID] || len(post.URL) > 2048 || (post.MD5 != "" && !booruReviewMD5.MatchString(post.MD5)) {
+			writeBooruError(w, 400, "review", "Invalid post IDs, addresses or MD5 values.")
 			return
 		}
 		seen[post.ID] = true
@@ -140,6 +146,7 @@ func (rs booruBrowserRoutes) ReadReview(w http.ResponseWriter, r *http.Request) 
 		rows[i] = booruReviewItem{BooruReviewState: state, Matches: []booruReviewMatch{}, MatchStatus: "no-remote-md5"}
 	}
 	rs.matchBooruLocal(r.Context(), input.Posts, rows)
+	rs.attachSavedDownloads(r.Context(), *source, input.Posts, rows)
 	writeVisualSimilarityJSON(w, rows)
 }
 

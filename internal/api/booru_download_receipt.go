@@ -29,6 +29,15 @@ type booruDownloadReceipt struct {
 	AutoTagged             bool                `json:"autoTagged,omitempty"`
 	LegacyFilenameMigrated bool                `json:"legacyFilenameMigrated,omitempty"`
 	Library                *booruLibraryResult `json:"library,omitempty"`
+	// DownloadedAt is empty in receipts written before 1.71.3.
+	DownloadedAt string `json:"downloadedAt,omitempty"`
+	// PreviousLibrary keeps an earlier download's result until a repeated
+	// download is imported, so a failed repeat does not forget the first.
+	// Retries never use it: Library alone describes this receipt's file.
+	PreviousLibrary *booruLibraryResult `json:"previousLibrary,omitempty"`
+	// OtherPages are further posts with the same file, such as Pawchive
+	// posts that share one Dropbox or MEGA link.
+	OtherPages []string `json:"otherPages,omitempty"`
 }
 
 func receiptName(instance, id string) string { return instance + "-" + id + ".json" }
@@ -48,6 +57,31 @@ func receiptMatchesAsset(assetHash, originalURL string) bool {
 		return assetHash == booruAssetHash(value)
 	})
 }
+
+const booruReceiptPageLimit = 50
+
+func (r *booruDownloadReceipt) addPage(page string) {
+	if page != "" && page != r.Post.PostURL && !slices.Contains(r.OtherPages, page) && len(r.OtherPages) < booruReceiptPageLimit {
+		r.OtherPages = append(r.OtherPages, page)
+	}
+}
+
+// keepHistory carries over what a receipt about to be replaced remembers.
+func (r *booruDownloadReceipt) keepHistory(old booruDownloadReceipt) {
+	r.OtherPages = slices.Clone(r.OtherPages)
+	for _, page := range append([]string{old.Post.PostURL}, old.OtherPages...) {
+		r.addPage(page)
+	}
+	switch {
+	case r.Library.registered():
+		r.PreviousLibrary = nil
+	case old.Library.registered():
+		r.PreviousLibrary = old.Library
+	case r.PreviousLibrary == nil:
+		r.PreviousLibrary = old.PreviousLibrary
+	}
+}
+
 func (rs booruBrowserRoutes) saveDownloadReceipt(value booruDownloadReceipt) error {
 	dir := filepath.Join(rs.configPath, "booru-download-history")
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -56,11 +90,15 @@ func (rs booruBrowserRoutes) saveDownloadReceipt(value booruDownloadReceipt) err
 	if value.Post.OriginalURL != "" {
 		value.AssetHash = booruAssetHash(booru.MediaIdentityURL(value.Post.OriginalURL))
 	}
+	name := receiptName(value.Source.Instance, value.Post.ID)
+	if old, ok := readIdentityReceipt(filepath.Join(dir, name)); ok {
+		value.keepHistory(old)
+	}
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	return writeBooruAtomic(dir, receiptName(value.Source.Instance, value.Post.ID), data)
+	return rs.writeDownloadReceipt(name, data)
 }
 
 // A receipt is written as soon as the original is saved, before native scan.

@@ -69,7 +69,7 @@ type Post struct {
 	AIDisclosed bool `json:"aiDisclosed,omitempty"`
 	// PreviousIDs are IDs this asset had before its source changed how it
 	// names files; download receipts saved under them still count.
-	PreviousIDs []string `json:"-"`
+	PreviousIDs []string `json:"previousIDs,omitempty"`
 }
 
 type Result struct {

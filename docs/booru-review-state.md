@@ -72,6 +72,15 @@ context budget and two concurrent verification requests. ZIP members, oversized
 files and unavailable files remain unverified. No persistent checksum cache hides
 file changes, and no large library rehash or model inference starts automatically.
 
+## Remembered downloads
+
+**Downloaded** comes from the receipts that finished Booru browser downloads leave
+in `booru-download-history`, not from the MD5 check, so it survives conversion,
+edits and restarts. Receipts are matched by the post's page address (shared by its
+attachments and archive files) or its own ID. The Image or Video is linked while
+it exists; after deletion the post stays marked as downloaded, "no longer in your
+library". A download whose import failed is not counted. Manual marks are separate.
+
 ## Identity and persistence
 
 Marks are keyed by the normalized API engine + instance URL and the exact remote

@@ -35,6 +35,8 @@ export interface BooruPost {
     canonicalName?: string;
   }[];
   attachments?: BooruPost[];
+  /** IDs this file had before its site changed how it names files. */
+  previousIDs?: string[];
   remoteID?: string;
   title?: string;
   /** Upload time from the site: RFC 3339 UTC, or YYYY-MM-DD for a day. */

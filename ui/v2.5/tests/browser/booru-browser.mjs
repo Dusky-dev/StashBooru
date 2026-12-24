@@ -379,6 +379,8 @@ try {
     let filenameTemplate = "";
     let tagDatabase = { count: 0, revision: "" };
     let downloadState;
+    // Finished downloads the server still knows about.
+    const rememberedDownloads = {};
     let motionKind = "webm";
     const motionRequests = [];
     let holdNextPreferences = false;
@@ -877,6 +879,8 @@ try {
             ...reviewState(payload.source, payload.instance, post.id),
             checkedAt: "2026-10-17T23:30:00Z",
             matchStatus: "no-indexed-match",
+            downloads:
+              rememberedDownloads[`${payload.source}:${post.id}`] ?? [],
             matches:
               payload.source === "danbooru" && post.id === "101"
                 ? [
@@ -1816,6 +1820,75 @@ try {
       "inspection overflow"
     );
     await page.keyboard.press("Escape");
+    // A download from an earlier session is still known after a reload, even
+    // though its converted file no longer matches the site's MD5.
+    rememberedDownloads["danbooru:101"] = [
+      {
+        id: "101",
+        at: "2026-12-01T10:00:00Z",
+        kind: "image",
+        libraryID: "77",
+        status: "library",
+      },
+    ];
+    await page.evaluate(() => {
+      for (const key of Object.keys(sessionStorage))
+        if (key.startsWith("booru-download:")) sessionStorage.removeItem(key);
+    });
+    await page.reload();
+    await dan.getByLabel("Downloaded", { exact: true }).waitFor();
+    assert.equal(
+      await dan
+        .getByRole("link", { name: "In library · Image #77", exact: true })
+        .getAttribute("href"),
+      "/images/77"
+    );
+    await dan
+      .getByRole("button", { name: "Inspect Danbooru post 101", exact: true })
+      .click();
+    const rememberedDialog = page.getByRole("dialog");
+    await rememberedDialog
+      .getByRole("button", { name: "Download again", exact: true })
+      .waitFor();
+    if (process.env.STASH_BROWSER_SCREENSHOTS)
+      await page.screenshot({
+        path: path.join(
+          process.env.STASH_BROWSER_SCREENSHOTS,
+          `booru-remembered-dialog-${viewport.width}.png`
+        ),
+      });
+    await page.keyboard.press("Escape");
+    await rememberedDialog.waitFor({ state: "hidden" });
+    if (process.env.STASH_BROWSER_SCREENSHOTS)
+      await page.screenshot({
+        path: path.join(
+          process.env.STASH_BROWSER_SCREENSHOTS,
+          `booru-remembered-${viewport.width}.png`
+        ),
+      });
+    // A finished download marks its post without a new search.
+    rememberedDownloads["danbooru:101"] = [];
+    await page.reload();
+    await dan
+      .getByRole("button", { name: "Mark downloaded", exact: true })
+      .waitFor();
+    assert.equal(
+      await dan.getByLabel("Downloaded", { exact: true }).count(),
+      0
+    );
+    rememberedDownloads["danbooru:101"] = [
+      { id: "101", kind: "image", libraryID: "42", status: "library" },
+    ];
+    await dan
+      .getByRole("button", { name: "Download danbooru post 101", exact: true })
+      .click();
+    await dan.getByLabel("Downloaded", { exact: true }).waitFor();
+    delete rememberedDownloads["danbooru:101"];
+    await page.evaluate(() => {
+      for (const key of Object.keys(sessionStorage))
+        if (key.startsWith("booru-download:")) sessionStorage.removeItem(key);
+    });
+    await page.reload();
     // B02 states are independent, persisted and filtered only within this provider page.
     await dan
       .getByRole("button", { name: "Mark downloaded", exact: true })

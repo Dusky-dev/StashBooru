@@ -7,6 +7,7 @@ import {
 } from "react";
 import { Alert, Button, Form } from "react-bootstrap";
 import Gallery from "react-photo-gallery";
+import { FormattedMessage, useIntl } from "react-intl";
 import { Link } from "react-router-dom";
 import {
   faBan,
@@ -14,11 +15,23 @@ import {
   faRotateRight,
   faXmark,
   faCheckDouble,
+  faCircleCheck,
   faArrowUpRightFromSquare,
 } from "@fortawesome/free-solid-svg-icons";
 import { BooruIconButton } from "./BooruControls";
 import { Icon } from "../Shared/Icon";
-import { type BooruPost, type BooruSource, readBooruResponse } from "./browser";
+import {
+  type DownloadSummary,
+  type SavedDownload,
+  downloadSummary,
+  downloadedEvent,
+} from "./downloadMemory";
+import {
+  type BooruPost,
+  type BooruSource,
+  inspectionMedia,
+  readBooruResponse,
+} from "./browser";
 
 export interface ReviewState {
   id: string;
@@ -34,6 +47,8 @@ export interface ReviewState {
     evidence: string;
   }[];
   matchStatus?: string;
+  downloads?: SavedDownload[];
+  downloadsPending?: boolean;
 }
 interface ReviewChange {
   id: string;
@@ -42,13 +57,69 @@ interface ReviewChange {
   downloaded?: boolean;
 }
 
+const libraryPath = (saved: SavedDownload) =>
+  `/${saved.kind === "image" ? "images" : "scenes"}/${saved.libraryID}`;
+
+function useDownloadLabel() {
+  const intl = useIntl();
+  return (summary: DownloadSummary) => {
+    const label = summary.complete
+      ? intl.formatMessage({
+          id: "booru_browser.downloads.complete",
+          defaultMessage: "Downloaded",
+        })
+      : summary.total !== undefined
+        ? intl.formatMessage(
+            {
+              id: "booru_browser.downloads.partial",
+              defaultMessage: "Downloaded {saved} of {total} files",
+            },
+            { saved: summary.saved, total: summary.total }
+          )
+        : intl.formatMessage(
+            {
+              id: "booru_browser.downloads.some",
+              defaultMessage:
+                "Downloaded {saved, plural, one {# file} other {# files}}",
+            },
+            { saved: summary.saved }
+          );
+    return summary.at
+      ? {
+          label,
+          title: `${label} · ${intl.formatDate(summary.at, { dateStyle: "medium" })}`,
+        }
+      : { label, title: label };
+  };
+}
+
 export function ReviewEvidence({
   state,
+  post,
   compact = false,
 }: {
   state?: ReviewState;
+  post: BooruPost;
   compact?: boolean;
 }) {
+  const downloadLabel = useDownloadLabel();
+  const media = inspectionMedia(post);
+  // The inspector's download row already tells this for a single file.
+  const summary =
+    compact || media.length > 1
+      ? downloadSummary(media, state?.downloads)
+      : undefined;
+  const downloaded = summary && downloadLabel(summary);
+  // The MD5 check may have found the same Image or Video already.
+  const library =
+    summary?.library &&
+    !state?.matches?.some(
+      (match) =>
+        match.kind === summary.library?.kind &&
+        String(match.id) === summary.library.libraryID
+    )
+      ? summary.library
+      : undefined;
   if (compact)
     return (
       <div className="booru-review-evidence booru-evidence-compact">
@@ -61,7 +132,28 @@ export function ReviewEvidence({
             <Icon icon={faBan} />
           </span>
         )}
-        {state?.downloadedAt && (
+        {summary && downloaded && (
+          <span
+            role="img"
+            className="booru-downloaded"
+            aria-label={downloaded.label}
+            title={downloaded.title}
+          >
+            <Icon icon={faCircleCheck} />
+            {!summary.complete &&
+              ` ${summary.saved}${summary.total === undefined ? "" : `/${summary.total}`}`}
+          </span>
+        )}
+        {library && (
+          <Link
+            to={libraryPath(library)}
+            aria-label={`In library · ${library.kind === "image" ? "Image" : "Video"} #${library.libraryID}`}
+            title={`Downloaded here · ${library.kind} #${library.libraryID}`}
+          >
+            <Icon icon={faArrowUpRightFromSquare} />
+          </Link>
+        )}
+        {state?.downloadedAt && !summary?.complete && (
           <span
             role="img"
             aria-label="Marked downloaded · manual"
@@ -87,6 +179,27 @@ export function ReviewEvidence({
   return (
     <div className="booru-review-evidence">
       {state.ignoredAt && <span title={state.ignoredAt}>Ignored</span>}
+      {summary && downloaded && (
+        <span className="booru-downloaded" title={downloaded.title}>
+          <Icon icon={faCircleCheck} /> {downloaded.title}
+          {!summary.library &&
+            state.downloads?.every((saved) => saved.status === "removed") && (
+              <>
+                {" · "}
+                <FormattedMessage
+                  id="booru_browser.downloads.removed"
+                  defaultMessage="no longer in your library"
+                />
+              </>
+            )}
+        </span>
+      )}
+      {library && (
+        <Link to={libraryPath(library)}>
+          In library · {library.kind === "image" ? "Image" : "Video"} #
+          {library.libraryID}
+        </Link>
+      )}
       {state.downloadedAt && (
         <span title={state.downloadedAt}>Marked downloaded · manual</span>
       )}
@@ -99,7 +212,7 @@ export function ReviewEvidence({
           In library · {match.kind === "image" ? "Image" : "Video"} #{match.id}
         </Link>
       ))}
-      {!state.matches?.length && (
+      {!state.matches?.length && !state.downloads?.length && (
         <small className="text-muted">
           {state.matchStatus === "no-remote-md5"
             ? "Local match unknown · no remote MD5"
@@ -157,6 +270,8 @@ export function BooruReview({
   const saving = useRef(false);
   const changed = useRef(false);
   const mounted = useRef(true);
+  // The next read only updates download marks: it keeps the controls usable.
+  const quiet = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -170,8 +285,12 @@ export function BooruReview({
     const controller = new AbortController();
     request.current?.abort();
     request.current = controller;
-    setBusy(true);
-    setError("");
+    const silent = quiet.current && !!states && !error && !busy;
+    quiet.current = false;
+    if (!silent) {
+      setBusy(true);
+      setError("");
+    }
     // The review API accepts at most 50 posts per read.
     const chunks = [];
     for (let i = 0; i < reviewPosts.length; i += 50) {
@@ -186,7 +305,11 @@ export function BooruReview({
           body: JSON.stringify({
             source: source.id,
             instance: source.instance,
-            posts: batch.map((post) => ({ id: post.id, md5: post.md5 ?? "" })),
+            posts: batch.map((post) => ({
+              id: post.id,
+              md5: post.md5 ?? "",
+              url: post.postURL,
+            })),
           }),
         });
         return readBooruResponse<ReviewState[]>(response);
@@ -200,7 +323,7 @@ export function BooruReview({
         }
       })
       .catch((cause: unknown) => {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && !silent) {
           setError(cause instanceof Error ? cause.message : String(cause));
           setStates(undefined);
           onStates([]);
@@ -216,8 +339,34 @@ export function BooruReview({
       if (!saving.current) setAttempt((value) => value + 1);
     };
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
+    let timer: number;
+    // Several downloads often finish together: read once for all of them.
+    const downloaded = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        quiet.current = true;
+        refresh();
+      }, 400);
+    };
+    window.addEventListener(downloadedEvent, downloaded);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearTimeout(timer);
+      window.removeEventListener(downloadedEvent, downloaded);
+    };
   }, []);
+  // Just after a server start its download records are still being read.
+  const pending = !!states?.some((state) => state.downloadsPending);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each answer that is still pending asks once more.
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setTimeout(() => {
+      if (saving.current) return;
+      quiet.current = true;
+      setAttempt((value) => value + 1);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [pending, states]);
   const visible = posts.filter(
     (post) =>
       showIgnored || !states?.find((state) => state.id === post.id)?.ignoredAt
@@ -369,7 +518,7 @@ export function BooruReview({
             disabled={busy || !!error || !state}
             onClick={() => mark([post.id], "downloaded", !state?.downloadedAt)}
           />
-          <ReviewEvidence state={state} compact />
+          <ReviewEvidence state={state} post={post} compact />
         </div>
       </>,
       targets.includes(post.id),

@@ -2358,6 +2358,13 @@
   },
   "booru_browser": {
     "refresh_results": "Refresh results",
+    "downloads": {
+      "complete": "Downloaded",
+      "partial": "Downloaded {saved} of {total} files",
+      "some": "Downloaded {saved, plural, one {# file} other {# files}}",
+      "removed": "no longer in your library",
+      "again": "Download again"
+    },
     "search_tabs": {
       "label": "Search tabs",
       "new": "New search tab",

@@ -228,6 +228,14 @@ func writeBooruAtomic(dir, name string, data []byte) error {
 	return os.Rename(f.Name(), filepath.Join(dir, name))
 }
 
+// booruArchiveMemberID identifies one file inside a post's archive. It must not
+// depend on the media key, which changes when the server restarts: the same
+// file would then be saved a second time.
+func booruArchiveMemberID(source booru.Source, archiveID string, file booruArchiveFile) string {
+	identity := sha256.Sum256([]byte("archive\x00" + source.Instance() + "\x00" + archiveID + "\x00" + strconv.Itoa(file.Index) + "\x00" + file.Name))
+	return "a" + hex.EncodeToString(identity[:16])
+}
+
 type booruDownloadRequest struct {
 	Key         string `json:"key"`
 	Convert     bool   `json:"convert"`
@@ -458,8 +466,7 @@ func (rs booruBrowserRoutes) StartDownload(w http.ResponseWriter, r *http.Reques
 			archiveBytes = data
 			// A distinct stable receipt and output name for each archive member,
 			// rather than overwriting or deduplicating against the parent archive.
-			identity := sha256.Sum256([]byte(input.Key + ":" + strconv.Itoa(selected.Index)))
-			post.ID = "a" + hex.EncodeToString(identity[:16])
+			post.ID = booruArchiveMemberID(source, post.ID, selected)
 			post.Filename = filepath.Base(selected.Name)
 			post.Bytes = int64(selected.Bytes)
 			post.MD5 = ""
@@ -488,6 +495,7 @@ func (rs booruBrowserRoutes) StartDownload(w http.ResponseWriter, r *http.Reques
 					receipt.AutoTagged = rs.autoTagDownloadedImage(ctx, preferences, &imported)
 				}
 				receipt.Library = &imported
+				receipt.addPage(post.PostURL)
 				receipt.Convert = input.Convert
 				if imported.Path != "" {
 					receipt.OutputMD5, _ = mediaconvert.MD5(imported.Path)
@@ -577,7 +585,7 @@ func (rs booruBrowserRoutes) StartDownload(w http.ResponseWriter, r *http.Reques
 			booruDownloads.Lock()
 			state.SavedPath = saved
 			booruDownloads.Unlock()
-			receipt := booruDownloadReceipt{Source: source.Public(), Post: post, OriginalMD5: info.MD5, SavedPath: saved, Convert: input.Convert, Directory: destination, Template: preferences.FilenameTemplate}
+			receipt := booruDownloadReceipt{Source: source.Public(), Post: post, OriginalMD5: info.MD5, SavedPath: saved, Convert: input.Convert, Directory: destination, Template: preferences.FilenameTemplate, DownloadedAt: time.Now().UTC().Format(time.RFC3339)}
 			if err := rs.saveDownloadReceipt(receipt); err != nil {
 				return fmt.Errorf("file saved, but receipt could not be written; retry native scan for %s", saved)
 			}

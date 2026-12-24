@@ -297,7 +297,7 @@ func (rs booruBrowserRoutes) repointBooruReceipts(removedPath, keptPath string, 
 	undo := func() error {
 		var errs []error
 		for name, data := range previous {
-			errs = append(errs, writeBooruAtomic(dir, name, data))
+			errs = append(errs, rs.writeDownloadReceipt(name, data))
 		}
 		return errors.Join(errs...)
 	}
@@ -331,7 +331,7 @@ func (rs booruBrowserRoutes) repointBooruReceipts(removedPath, keptPath string, 
 			return count, undo, err
 		}
 		// Rewritten in place: the receipt keeps its name and asset hash.
-		if err := writeBooruAtomic(dir, entry.Name(), updated); err != nil {
+		if err := rs.writeDownloadReceipt(entry.Name(), updated); err != nil {
 			return count, undo, err
 		}
 		previous[entry.Name()] = data
