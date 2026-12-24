@@ -807,7 +807,8 @@
 
       > :not(.booru-downloaded-badge, .card-check) {
         filter: grayscale(0.7) opacity(0.35);
-        transition: filter 120ms ease;
+        // The wall fades the controls in and out with opacity.
+        transition: filter 120ms ease, opacity 120ms ease;
       }
 
       // Some of the post's files are still missing.
