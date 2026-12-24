@@ -8,7 +8,14 @@ import { FormattedMessage } from "react-intl";
 import { Icon } from "src/components/Shared/Icon";
 import { BooruDownload } from "./BooruDownload";
 import { type BooruPost, readBooruResponse } from "./browser";
-import { type SavedDownload, savedArchiveFile } from "./downloadMemory";
+import {
+  type SavedDownload,
+  localArchiveFile,
+  localPictureURL,
+  localLastResortURL,
+  localVideoURL,
+  savedArchiveFile,
+} from "./downloadMemory";
 
 interface ArchiveFile {
   index: number;
@@ -55,7 +62,7 @@ export function BooruArchive({
   const [listing, setListing] = useState<ArchiveListing>();
   const [error, setError] = useState("");
   const [visibleCount, setVisibleCount] = useState(3);
-  const [failed, setFailed] = useState<number[]>([]);
+  const [failed, setFailed] = useState<string[]>([]);
   const sentinel = useRef<HTMLDivElement>(null);
   const key = post.mediaKey ?? "";
 
@@ -149,9 +156,14 @@ export function BooruArchive({
                 </Alert>
               )}
               {listing.files.slice(0, visibleCount).map((file) => {
-                const src = archiveURL(key, file.index);
-                const broken = failed.includes(file.index);
                 const video = ["mp4", "webm", "mov"].includes(file.format);
+                const local = localArchiveFile(file, downloads);
+                // The library's copy needs no archive read and never expires.
+                const src = [
+                  video ? localVideoURL(local) : localPictureURL(local),
+                  archiveURL(key, file.index),
+                  video ? undefined : localLastResortURL(local),
+                ].find((url) => url && !failed.includes(url));
                 const fileTarget = `${target}:file:${file.index}`;
                 return (
                   <section
@@ -170,7 +182,7 @@ export function BooruArchive({
                       archiveFile={file.index}
                       saved={savedArchiveFile(file, downloads)}
                     />
-                    {broken ? (
+                    {!src ? (
                       <Alert variant="secondary">
                         Media cannot be decoded or exceeds the preview
                         constraints.
@@ -182,9 +194,7 @@ export function BooruArchive({
                         controls
                         preload="none"
                         aria-label={file.name}
-                        onError={() =>
-                          setFailed((prev) => [...prev, file.index])
-                        }
+                        onError={() => setFailed((prev) => [...prev, src])}
                       />
                     ) : (
                       <img
@@ -192,9 +202,7 @@ export function BooruArchive({
                         src={src}
                         alt={file.name}
                         loading="lazy"
-                        onError={() =>
-                          setFailed((prev) => [...prev, file.index])
-                        }
+                        onError={() => setFailed((prev) => [...prev, src])}
                       />
                     )}
                   </section>

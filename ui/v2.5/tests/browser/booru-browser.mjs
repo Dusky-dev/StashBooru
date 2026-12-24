@@ -466,6 +466,10 @@ try {
         },
       });
     });
+    // The library's copy of a downloaded post.
+    await page.route("**/image/77/**", (route) =>
+      route.fulfill({ contentType: "image/gif", body: animatedGIF })
+    );
     await page.route("**/booru-browser/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/download-duplicates")) {
@@ -1837,6 +1841,20 @@ try {
     });
     await page.reload();
     await dan.getByLabel("Downloaded", { exact: true }).waitFor();
+    // Its preview is the library's copy, so the site's broken one is not used.
+    const localPreview = (root, picture) =>
+      root.locator(`img[src="image/77/${picture}"]`);
+    await page.waitForFunction(
+      () =>
+        document.querySelector(
+          'img[src="image/77/thumbnail?placeholder=false"]'
+        )?.naturalWidth > 0
+    );
+    assert.equal(
+      await dan.getByText(/Remote preview could not be loaded\./).count(),
+      0
+    );
+    await dan.locator(".booru-post-downloaded.complete").waitFor();
     assert.equal(
       await dan
         .getByRole("link", { name: "In library · Image #77", exact: true })
@@ -1850,6 +1868,7 @@ try {
     await rememberedDialog
       .getByRole("button", { name: "Download again", exact: true })
       .waitFor();
+    await localPreview(rememberedDialog, "image").waitFor();
     if (process.env.STASH_BROWSER_SCREENSHOTS)
       await page.screenshot({
         path: path.join(

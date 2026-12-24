@@ -2363,7 +2363,8 @@
       "partial": "Downloaded {saved} of {total} files",
       "some": "Downloaded {saved, plural, one {# file} other {# files}}",
       "removed": "no longer in your library",
-      "again": "Download again"
+      "again": "Download again",
+      "plays_copy": "Plays your downloaded copy · video starts muted"
     },
     "search_tabs": {
       "label": "Search tabs",

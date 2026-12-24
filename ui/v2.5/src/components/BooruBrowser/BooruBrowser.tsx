@@ -35,6 +35,7 @@ import {
   faArrowRight,
   faChevronDown,
   faChevronRight,
+  faCircleCheck,
   faBan,
   faGear,
   faStar,
@@ -66,12 +67,12 @@ import {
   hiddenRun,
   mediaListWindow,
   mediaReviewIDs,
-  motionPreviewURL,
   booruScanBudget,
   applyTagTypes,
   type BooruTagType,
   untypedTags,
   mergeBooruRounds,
+  motionPreviewURL,
 } from "./browser";
 import { ExternalLink } from "../Shared/ExternalLink";
 import {
@@ -97,7 +98,19 @@ import {
 import { BooruReview, ReviewEvidence, type ReviewState } from "./BooruReview";
 import { TagAutocomplete } from "./TagAutocomplete";
 import { BooruDownload } from "./BooruDownload";
-import { savedAsset } from "./downloadMemory";
+import {
+  type LocalMedia,
+  type MotionSource,
+  type PostLibrary,
+  anyLocalMedia,
+  downloadTint,
+  localLastResortURL,
+  localMedia,
+  localPictureURL,
+  localThumbnailURL,
+  motionSources,
+  savedAsset,
+} from "./downloadMemory";
 import { BooruFilenameMigration } from "./BooruFilenameMigration";
 import { BooruDownloadDuplicates } from "./BooruDownloadDuplicates";
 import { BooruArchive } from "./BooruArchive";
@@ -842,6 +855,7 @@ function PostInspection({
                 assets={assets}
                 selected={selected}
                 isIgnored={isMediaIgnored}
+                library={review}
                 onShow={(index) => {
                   setListShown(identity);
                   showMedia(index);
@@ -873,6 +887,7 @@ function PostInspection({
                 if (index >= visibleCount && !(windowed && shownRows[index]))
                   return gap;
                 const sample = booruMediaURL(asset, "sample");
+                const local = localMedia(asset, review);
                 const archive = isArchiveFormat(asset.format);
                 const assetTarget = `asset:${index}`;
                 const open =
@@ -952,12 +967,17 @@ function PostInspection({
                               downloads={review?.downloads}
                             />
                           ) : (
-                            <MotionPreview post={asset}>
-                              {sample ? (
+                            <MotionPreview post={asset} local={local}>
+                              {sample || local ? (
                                 <RemoteImage
                                   key={`${sample}:${refreshes}`}
                                   className="booru-sample"
+                                  localSrc={localPictureURL(
+                                    local,
+                                    asset.format
+                                  )}
                                   src={sample}
+                                  lastSrc={localLastResortURL(local)}
                                   fallbackSrc={remoteURL(asset.directSampleURL)}
                                   alt={`${source.name} #${post.id} media ${index + 1}`}
                                 />
@@ -1224,11 +1244,13 @@ function MediaGallery({
   assets,
   selected,
   isIgnored,
+  library,
   onShow,
 }: {
   assets: BooruPost[];
   selected: string;
   isIgnored: (index: number) => boolean;
+  library?: PostLibrary;
   onShow: (index: number) => void;
 }) {
   return (
@@ -1258,13 +1280,11 @@ function MediaGallery({
             title={`Media ${index + 1}${asset.format ? ` · ${asset.format.toUpperCase()}` : ""}${ignored ? " · Ignored" : ""}`}
             onClick={() => onShow(index)}
           >
-            {thumbnail ? (
-              <img src={thumbnail} alt="" loading="lazy" decoding="async" />
-            ) : (
-              <span className="booru-media-thumb-placeholder">
-                {asset.format?.toUpperCase() ?? "?"}
-              </span>
-            )}
+            <GalleryThumbnail
+              localSrc={localThumbnailURL(localMedia(asset, library))}
+              src={thumbnail}
+              format={asset.format}
+            />
             <span className="booru-media-thumb-index">{index + 1}</span>
             {ignored && (
               <span className="booru-media-thumb-ignored">
@@ -1278,17 +1298,42 @@ function MediaGallery({
   );
 }
 
+function GalleryThumbnail({
+  localSrc,
+  src,
+  format,
+}: {
+  localSrc?: string;
+  src?: string;
+  format?: string;
+}) {
+  const [url, onError] = useFirstWorking([localSrc, src]);
+  return url ? (
+    <img src={url} alt="" loading="lazy" decoding="async" onError={onError} />
+  ) : (
+    <span className="booru-media-thumb-placeholder">
+      {format?.toUpperCase() ?? "?"}
+    </span>
+  );
+}
+
 function MotionPreview({
   post,
+  local,
   children,
 }: {
   post: BooruPost;
+  local?: LocalMedia;
   children: ReactNode;
 }) {
   const [playing, setPlaying] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string[]>([]);
   const video = useRef<HTMLVideoElement>(null);
-  const motion = motionPreviewURL(post);
+  const sources = motionSources(post, motionPreviewURL(post), local);
+  const sourceKey = ({ url, video }: MotionSource) => `${video}:${url}`;
+  const motion = sources.find((item) => !failed.includes(sourceKey(item)));
+  const fail = (item: MotionSource) =>
+    setFailed((keys) => [...keys, sourceKey(item)]);
   useEffect(() => {
     if (!playing) return;
     const player = video.current;
@@ -1300,7 +1345,7 @@ function MotionPreview({
       }
     };
   }, [playing]);
-  if (!motion) return <>{children}</>;
+  if (!sources.length) return <>{children}</>;
   return (
     <section className="booru-motion-preview" aria-label="Animated preview">
       <Button
@@ -1308,30 +1353,30 @@ function MotionPreview({
         size="sm"
         onClick={() => {
           setPlaying((value) => !value);
-          setFailed(false);
+          setFailed([]);
         }}
       >
         <Icon icon={playing ? faStop : faPlay} />{" "}
         {playing ? "Stop animated preview" : "Play animated preview"}
       </Button>
       {playing &&
-        (failed ? (
+        (!motion ? (
           <Alert variant="warning">
             Animated preview could not be played. Stop and retry, download the
             file, or open the remote post.
           </Alert>
-        ) : ["gif", "apng"].includes(post.format?.toLowerCase() ?? "") ? (
+        ) : !motion.video ? (
           <img
-            src={motion}
+            src={motion.url}
             className="booru-sample"
             alt={`Animated ${post.sourceID} #${post.id}`}
-            onError={() => setFailed(true)}
+            onError={() => fail(motion)}
           />
         ) : (
           <video
             ref={video}
             className="booru-sample"
-            src={motion}
+            src={motion.url}
             controls
             autoPlay
             muted
@@ -1339,13 +1384,20 @@ function MotionPreview({
             playsInline
             preload="none"
             aria-label={`Video preview ${post.sourceID} #${post.id}`}
-            onError={() => setFailed(true)}
+            onError={() => fail(motion)}
           />
         ))}
       {!playing && (
         <>
           <small className="d-block text-muted">
-            On-demand preview · up to 24 MiB · video starts muted
+            {local ? (
+              <FormattedMessage
+                id="booru_browser.downloads.plays_copy"
+                defaultMessage="Plays your downloaded copy · video starts muted"
+              />
+            ) : (
+              "On-demand preview · up to 24 MiB · video starts muted"
+            )}
           </small>
           {children}
         </>
@@ -1400,30 +1452,53 @@ function PostMeta({ post }: { post: BooruPost }) {
 // response, so the next try uses a new address.
 const failedPreviews = new Set<string>();
 
+// The first address that has not failed. An address that turns up later, such
+// as the library's copy once the review answers, takes its place in the order.
+function useFirstWorking(
+  addresses: (string | undefined)[]
+): [string | undefined, () => string | undefined] {
+  const [failed, setFailed] = useState<string[]>([]);
+  const works = (address?: string) => address && !failed.includes(address);
+  const current = addresses.find(works);
+  return [
+    current,
+    () => {
+      if (current) setFailed((urls) => [...urls, current]);
+      return addresses.find((address) => works(address) && address !== current);
+    },
+  ];
+}
+
+// Shows the library's copy when there is one, then the site's preview through
+// the server, then the site's own address.
 function RemoteImage({
+  localSrc,
   src,
+  fallbackSrc,
+  lastSrc,
   alt,
   className,
-  fallbackSrc,
   onFailure,
 }: {
-  src: string;
+  localSrc?: string;
+  src?: string;
+  fallbackSrc?: string;
+  /** Local picture that is only better than an error. */
+  lastSrc?: string;
   alt: string;
   className?: string;
-  fallbackSrc?: string;
   onFailure?: () => void;
 }) {
-  const [address] = useState(() =>
-    failedPreviews.delete(src)
+  const [retry] = useState(() =>
+    src && failedPreviews.delete(src)
       ? { src, url: `${src}&retry=${Date.now()}` }
       : undefined
   );
-  const [direct, setDirect] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [url, fail] = useFirstWorking([localSrc, src, fallbackSrc, lastSrc]);
   const [reason, setReason] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    if (failed)
+    if (!url && src)
       void fetch(src, { signal: controller.signal })
         .then(async (response) => {
           if (!response.ok) await readBooruResponse(response);
@@ -1432,27 +1507,22 @@ function RemoteImage({
           if (!controller.signal.aborted) setReason(cause.message);
         });
     return () => controller.abort();
-  }, [failed, src]);
-  return failed ? (
+  }, [url, src]);
+  return !url ? (
     <span>
       Remote preview could not be loaded.{" "}
       {reason || "Use Refresh previews or open the remote post."}
     </span>
   ) : (
     <img
-      src={direct ? fallbackSrc : address?.src === src ? address.url : src}
+      src={retry && retry.src === url ? retry.url : url}
       alt={alt}
       className={className}
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => {
-        if (!direct) failedPreviews.add(src);
-        if (!direct && fallbackSrc) {
-          setDirect(true);
-        } else {
-          setFailed(true);
-          onFailure?.();
-        }
+        if (url === src) failedPreviews.add(url);
+        if (!fail()) onFailure?.();
       }}
     />
   );
@@ -1527,6 +1597,7 @@ function SourceResults({
   ) => void;
 }) {
   const [result, setResult] = useState<BooruResult>();
+  const [review, setReview] = useState<ReviewState[]>([]);
   const [failures, setFailures] = useState<{
     result: BooruResult;
     urls: Set<string>;
@@ -1571,9 +1642,13 @@ function SourceResults({
   const visiblePosts = useMemo(
     () =>
       hideMissingPreview
-        ? matchingPosts.filter(pawchiveThumbnail)
+        ? matchingPosts.filter(
+            (post) =>
+              pawchiveThumbnail(post) ||
+              anyLocalMedia(review.find((state) => state.id === post.id))
+          )
         : matchingPosts,
-    [hideMissingPreview, matchingPosts, pawchiveThumbnail]
+    [hideMissingPreview, matchingPosts, pawchiveThumbnail, review]
   );
   const hiddenWithoutPreview = matchingPosts.length - visiblePosts.length;
   // "Mark followed posts seen once shown": posts on this page that a follow
@@ -1612,7 +1687,6 @@ function SourceResults({
     filters.showBlacklisted,
     archiveMinFavorites
   );
-  const [review, setReview] = useState<ReviewState[]>([]);
   const [retry, setRetry] = useState(0);
   // Only an explicit refresh skips the server's remembered results; refills
   // after Ignore or Blacklist reuse them.
@@ -2164,10 +2238,17 @@ function SourceResults({
               const thumbnail = isPawchive ? pawchiveThumbnail(item) : item;
               const previewURL =
                 thumbnail && booruMediaURL(thumbnail, "preview");
+              const library = review.find((state) => state.id === item.id);
+              const localSrc = localThumbnailURL(
+                localMedia(thumbnail ?? item, library)
+              );
+              // Another saved file of the post beats having no picture.
+              const lastSrc = localLastResortURL(anyLocalMedia(library));
+              const tint = downloadTint(inspectionMedia(item), library);
               return (
                 <article
                   key={`${source.id}:${item.id}`}
-                  className={`booru-post ${isSelected ? "selected" : ""}`}
+                  className={`booru-post${tint ? ` booru-post-downloaded ${tint}` : ""}${isSelected ? " selected" : ""}`}
                   onClickCapture={(event) => {
                     if (
                       selection.active &&
@@ -2187,16 +2268,18 @@ function SourceResults({
                   >
                     {!thumbnails ? (
                       <span>Thumbnails hidden</span>
-                    ) : previewURL ? (
+                    ) : previewURL || lastSrc ? (
                       <RemoteImage
                         // Addresses are stable, so a refresh needs a new
                         // key to try a failed thumbnail again.
                         key={`${previewURL}:${refreshes}`}
+                        localSrc={localSrc}
                         src={previewURL}
+                        lastSrc={lastSrc}
                         fallbackSrc={remoteURL(thumbnail?.directPreviewURL)}
                         alt={`${source.name} #${item.id}`}
                         onFailure={
-                          isPawchive
+                          isPawchive && previewURL
                             ? () => recordThumbnailFailure(previewURL)
                             : undefined
                         }
@@ -2210,6 +2293,14 @@ function SourceResults({
                         ) : (
                           message("missing_thumbnail", "Preview unavailable")
                         )}
+                      </span>
+                    )}
+                    {tint && (
+                      <span
+                        className="booru-downloaded-badge"
+                        aria-hidden="true"
+                      >
+                        <Icon icon={faCircleCheck} />
                       </span>
                     )}
                   </Button>
@@ -2249,11 +2340,7 @@ function SourceResults({
                       <BooruDownload
                         post={item}
                         instance={source.instance}
-                        saved={savedAsset(
-                          item,
-                          review.find((state) => state.id === item.id)
-                            ?.downloads
-                        )}
+                        saved={savedAsset(item, library?.downloads)}
                         compact
                       />
                     )}

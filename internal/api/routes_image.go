@@ -347,6 +347,12 @@ func (rs imageRoutes) Image(w http.ResponseWriter, r *http.Request) {
 	rs.serveImage(w, r, i, useDefault)
 }
 
+// placeholderAllowed is false for callers with a preview of their own to show
+// (the Booru browser) when an Image's or Video's file or cover is missing.
+func placeholderAllowed(r *http.Request) bool {
+	return r.URL.Query().Get("placeholder") != "false"
+}
+
 func (rs imageRoutes) serveImage(w http.ResponseWriter, r *http.Request, i *models.Image, useDefault bool) {
 	if i.Files.Primary() != nil {
 		err := i.Files.Primary().Base().Serve(&file.OsFS{}, w, r)
@@ -364,6 +370,11 @@ func (rs imageRoutes) serveImage(w http.ResponseWriter, r *http.Request, i *mode
 	}
 
 	if !useDefault {
+		http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
+		return
+	}
+
+	if !placeholderAllowed(r) {
 		http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
 		return
 	}

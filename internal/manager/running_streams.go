@@ -94,6 +94,12 @@ func (s *SceneServer) ServeScreenshot(scene *models.Scene, w http.ResponseWriter
 			}
 		}
 
+		// The caller has a preview of its own to show instead.
+		if r.URL.Query().Get("placeholder") == "false" {
+			http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
+			return
+		}
+
 		// fallback to default cover if none found
 		cover = static.ReadAll(static.DefaultSceneImage)
 	}
