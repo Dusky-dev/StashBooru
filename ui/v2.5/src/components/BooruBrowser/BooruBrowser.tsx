@@ -35,7 +35,6 @@ import {
   faArrowRight,
   faChevronDown,
   faChevronRight,
-  faCircleCheck,
   faBan,
   faGear,
   faStar,
@@ -95,7 +94,12 @@ import {
   inspectionMedia,
   sharedLinkCount,
 } from "./browser";
-import { BooruReview, ReviewEvidence, type ReviewState } from "./BooruReview";
+import {
+  BooruReview,
+  DownloadBadge,
+  ReviewEvidence,
+  type ReviewState,
+} from "./BooruReview";
 import { TagAutocomplete } from "./TagAutocomplete";
 import { BooruDownload } from "./BooruDownload";
 import {
@@ -2300,15 +2304,8 @@ function SourceResults({
                         )}
                       </span>
                     )}
-                    {tint && (
-                      <span
-                        className="booru-downloaded-badge"
-                        aria-hidden="true"
-                      >
-                        <Icon icon={faCircleCheck} />
-                      </span>
-                    )}
                   </Button>
+                  <DownloadBadge post={item} state={library} />
                   <div className="booru-post-caption">
                     <Button
                       variant="link"
