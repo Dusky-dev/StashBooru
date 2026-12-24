@@ -4,11 +4,20 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Alert, Button, Collapse } from "react-bootstrap";
+import { Link } from "react-router-dom";
 import { FormattedMessage } from "react-intl";
 import { Icon } from "src/components/Shared/Icon";
 import { BooruDownload } from "./BooruDownload";
 import { type BooruPost, readBooruResponse } from "./browser";
-import { type SavedDownload, savedArchiveFile } from "./downloadMemory";
+import {
+  type SavedDownload,
+  localArchiveFile,
+  localPictureURL,
+  localLastResortURL,
+  libraryPath,
+  localVideoURL,
+  savedArchiveFile,
+} from "./downloadMemory";
 
 interface ArchiveFile {
   index: number;
@@ -20,6 +29,51 @@ interface ArchiveFile {
 interface ArchiveListing {
   files: ArchiveFile[];
   skipped: number;
+}
+
+/** A downloaded file, shown without asking the site for its archive. */
+function SavedArchiveFile({ saved }: { saved: SavedDownload }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const local = { kind: saved.kind, id: saved.libraryID };
+  const name = saved.filename ?? `#${saved.libraryID}`;
+  const video = saved.kind === "scene" || /\.(mp4|webm|mov)$/i.test(name);
+  const src = [
+    video ? localVideoURL(local) : localPictureURL(local),
+    video ? undefined : localLastResortURL(local),
+  ].find((url) => url && !failed.includes(url));
+  const fail = () => src && setFailed((urls) => [...urls, src]);
+  return (
+    <section className="booru-archive-file">
+      <div className="booru-archive-filename">
+        <Link to={libraryPath(saved)}>{name}</Link>
+      </div>
+      {!src ? (
+        <Alert variant="secondary">
+          <FormattedMessage
+            id="booru_browser.downloads.not_shown"
+            defaultMessage="Your browser cannot show this file. Open it in your library instead."
+          />
+        </Alert>
+      ) : video ? (
+        <video
+          className="booru-sample"
+          src={src}
+          controls
+          preload="none"
+          aria-label={name}
+          onError={fail}
+        />
+      ) : (
+        <img
+          className="booru-sample"
+          src={src}
+          alt={name}
+          loading="lazy"
+          onError={fail}
+        />
+      )}
+    </section>
+  );
 }
 
 const archiveURL = (key: string, file?: number) =>
@@ -42,6 +96,7 @@ export function BooruArchive({
   selected,
   onSelect,
   downloads,
+  savedFiles,
 }: {
   post: BooruPost;
   scrollBody: RefObject<HTMLDivElement | null>;
@@ -50,12 +105,14 @@ export function BooruArchive({
   selected?: string;
   onSelect: (target: string) => void;
   downloads?: SavedDownload[];
+  /** Files of the post's archives that are in the library. */
+  savedFiles: SavedDownload[];
 }) {
   const [open, setOpen] = useState(true);
   const [listing, setListing] = useState<ArchiveListing>();
   const [error, setError] = useState("");
   const [visibleCount, setVisibleCount] = useState(3);
-  const [failed, setFailed] = useState<number[]>([]);
+  const [failed, setFailed] = useState<string[]>([]);
   const sentinel = useRef<HTMLDivElement>(null);
   const key = post.mediaKey ?? "";
 
@@ -135,6 +192,20 @@ export function BooruArchive({
           </p>
           {!listing && !error && <p role="status">Reading archive contents…</p>}
           {error && <Alert variant="warning">{error}</Alert>}
+          {error && savedFiles.length > 0 && (
+            <>
+              <p className="small">
+                <FormattedMessage
+                  id="booru_browser.downloads.archive_files"
+                  defaultMessage="{count, plural, one {The file} other {The # files}} you downloaded from this post's archives:"
+                  values={{ count: savedFiles.length }}
+                />
+              </p>
+              {savedFiles.map((saved) => (
+                <SavedArchiveFile key={saved.id} saved={saved} />
+              ))}
+            </>
+          )}
           {listing && (
             <>
               <p className="small">
@@ -149,9 +220,14 @@ export function BooruArchive({
                 </Alert>
               )}
               {listing.files.slice(0, visibleCount).map((file) => {
-                const src = archiveURL(key, file.index);
-                const broken = failed.includes(file.index);
                 const video = ["mp4", "webm", "mov"].includes(file.format);
+                const local = localArchiveFile(file, downloads);
+                // The library's copy needs no archive read and never expires.
+                const src = [
+                  video ? localVideoURL(local) : localPictureURL(local),
+                  archiveURL(key, file.index),
+                  video ? undefined : localLastResortURL(local),
+                ].find((url) => url && !failed.includes(url));
                 const fileTarget = `${target}:file:${file.index}`;
                 return (
                   <section
@@ -170,7 +246,7 @@ export function BooruArchive({
                       archiveFile={file.index}
                       saved={savedArchiveFile(file, downloads)}
                     />
-                    {broken ? (
+                    {!src ? (
                       <Alert variant="secondary">
                         Media cannot be decoded or exceeds the preview
                         constraints.
@@ -182,9 +258,7 @@ export function BooruArchive({
                         controls
                         preload="none"
                         aria-label={file.name}
-                        onError={() =>
-                          setFailed((prev) => [...prev, file.index])
-                        }
+                        onError={() => setFailed((prev) => [...prev, src])}
                       />
                     ) : (
                       <img
@@ -192,9 +266,7 @@ export function BooruArchive({
                         src={src}
                         alt={file.name}
                         loading="lazy"
-                        onError={() =>
-                          setFailed((prev) => [...prev, file.index])
-                        }
+                        onError={() => setFailed((prev) => [...prev, src])}
                       />
                     )}
                   </section>

@@ -24,6 +24,8 @@ import {
   type DownloadSummary,
   type SavedDownload,
   downloadSummary,
+  downloadTint,
+  libraryPath,
   downloadedEvent,
 } from "./downloadMemory";
 import {
@@ -57,9 +59,6 @@ interface ReviewChange {
   downloaded?: boolean;
 }
 
-const libraryPath = (saved: SavedDownload) =>
-  `/${saved.kind === "image" ? "images" : "scenes"}/${saved.libraryID}`;
-
 function useDownloadLabel() {
   const intl = useIntl();
   return (summary: DownloadSummary) => {
@@ -91,6 +90,37 @@ function useDownloadLabel() {
         }
       : { label, title: label };
   };
+}
+
+/** The mark on a downloaded post's picture, with "2/5" when files are missing. */
+export function DownloadBadge({
+  post,
+  state,
+}: {
+  post: BooruPost;
+  state?: ReviewState;
+}) {
+  const downloadLabel = useDownloadLabel();
+  const media = inspectionMedia(post);
+  if (!downloadTint(media, state)) return null;
+  const summary = downloadSummary(media, state?.downloads);
+  // Manual marks and MD5 matches are named below the picture.
+  return (
+    <span
+      className="booru-downloaded-badge"
+      {...(summary
+        ? { role: "img", "aria-label": downloadLabel(summary).label }
+        : { "aria-hidden": true })}
+    >
+      <Icon icon={faCircleCheck} />
+      {summary && !summary.complete && (
+        <span>
+          {summary.saved}
+          {summary.total !== undefined && `/${summary.total}`}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export function ReviewEvidence({
@@ -130,18 +160,6 @@ export function ReviewEvidence({
             title={`Ignored ${state.ignoredAt}`}
           >
             <Icon icon={faBan} />
-          </span>
-        )}
-        {summary && downloaded && (
-          <span
-            role="img"
-            className="booru-downloaded"
-            aria-label={downloaded.label}
-            title={downloaded.title}
-          >
-            <Icon icon={faCircleCheck} />
-            {!summary.complete &&
-              ` ${summary.saved}${summary.total === undefined ? "" : `/${summary.total}`}`}
           </span>
         )}
         {library && (

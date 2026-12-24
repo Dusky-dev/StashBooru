@@ -1,3 +1,19 @@
+## StashBooru 1.72.0: local previews for downloaded Booru posts — 2026-12-24
+
+- Baseline 739934e. Owner: downloaded posts should show the local file so the
+  "Preview expired" error goes away, and should be tinted.
+- Cards, the inspector, its gallery and archive pages try the library's copy, then
+  the site's preview through the server, then the site's own address. Downloaded
+  videos play from the library. The local copy replaces the site's preview once
+  `/review/read` answers, since its MD5 check can take seconds.
+- A post with no working preview of its own shows another saved file of it.
+- Complete, manually marked and MD5-matched posts are greyed out; partly
+  downloaded ones less so (the owner asked for grey over a first green version).
+- Archive members were already logged; when an archive's list cannot be read, the
+  logged files still in the library are shown instead.
+- Checks: UI unit tests, lint, tsc, booru-browser.mjs, internal/api Booru tests.
+  Not tried: the owner's library, a real JXL library copy.
+
 ## StashBooru 1.71.3: remembered Booru downloads — 2026-12-24
 
 - Baseline 1355116. Owner: "booru browser keeps forgetting what is downloaded".

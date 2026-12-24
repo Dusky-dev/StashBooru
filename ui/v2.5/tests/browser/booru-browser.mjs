@@ -381,6 +381,7 @@ try {
     let downloadState;
     // Finished downloads the server still knows about.
     const rememberedDownloads = {};
+    let archiveExpired = false;
     let motionKind = "webm";
     const motionRequests = [];
     let holdNextPreferences = false;
@@ -466,6 +467,10 @@ try {
         },
       });
     });
+    // The library's copy of a downloaded post.
+    await page.route("**/image/77/**", (route) =>
+      route.fulfill({ contentType: "image/gif", body: animatedGIF })
+    );
     await page.route("**/booru-browser/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/download-duplicates")) {
@@ -488,7 +493,12 @@ try {
         return;
       }
       if (url.pathname.endsWith("/archive")) {
-        if (url.searchParams.has("file")) {
+        if (archiveExpired) {
+          await route.fulfill({
+            status: 410,
+            json: { error: "Preview expired. Refresh the search." },
+          });
+        } else if (url.searchParams.has("file")) {
           const png = Buffer.from(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lU8AAAAASUVORK5CYII=",
             "base64"
@@ -1837,6 +1847,20 @@ try {
     });
     await page.reload();
     await dan.getByLabel("Downloaded", { exact: true }).waitFor();
+    // Its preview is the library's copy, so the site's broken one is not used.
+    const localPreview = (root, picture) =>
+      root.locator(`img[src="image/77/${picture}"]`);
+    await page.waitForFunction(
+      () =>
+        document.querySelector(
+          'img[src="image/77/thumbnail?placeholder=false"]'
+        )?.naturalWidth > 0
+    );
+    assert.equal(
+      await dan.getByText(/Remote preview could not be loaded\./).count(),
+      0
+    );
+    await dan.locator(".booru-post-downloaded.complete").waitFor();
     assert.equal(
       await dan
         .getByRole("link", { name: "In library · Image #77", exact: true })
@@ -1850,6 +1874,7 @@ try {
     await rememberedDialog
       .getByRole("button", { name: "Download again", exact: true })
       .waitFor();
+    await localPreview(rememberedDialog, "image").waitFor();
     if (process.env.STASH_BROWSER_SCREENSHOTS)
       await page.screenshot({
         path: path.join(
@@ -3425,6 +3450,33 @@ try {
       .locator(".modal-footer")
       .getByRole("button", { name: "Close", exact: true })
       .click();
+    // Once the site's file list expired, downloaded files come from the library.
+    archiveExpired = true;
+    rememberedDownloads["danbooru:101"] = [
+      {
+        id: "member",
+        filename: "page-1.png",
+        kind: "image",
+        libraryID: "77",
+        status: "library",
+      },
+    ];
+    await page.goto(`${baseURL}/booru?source=danbooru&q=zip-archive`);
+    await dan
+      .getByRole("button", { name: "Inspect Danbooru post 101", exact: true })
+      .click();
+    await archiveDialog
+      .getByText("Preview expired", { exact: false })
+      .waitFor();
+    await archiveDialog.locator('img[src="image/77/image"]').waitFor();
+    assert.equal(
+      await archiveDialog
+        .getByRole("link", { name: "page-1.png", exact: true })
+        .getAttribute("href"),
+      "/images/77"
+    );
+    archiveExpired = false;
+    delete rememberedDownloads["danbooru:101"];
     await page.goto(`${baseURL}/booru?source=danbooru&q=gallery`);
     await dan.locator(".booru-post").first().waitFor();
     // Native controls and compact cards expose details only in inspection.

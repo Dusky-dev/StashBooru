@@ -81,6 +81,10 @@ attachments and archive files) or its own ID. The Image or Video is linked while
 it exists; after deletion the post stays marked as downloaded, "no longer in your
 library". A download whose import failed is not counted. Manual marks are separate.
 
+Previews of a downloaded or MD5-matched file come from the library (`/image`,
+`/scene`), then the site. `placeholder=false` makes those routes answer 404
+instead of a placeholder drawing, so a missing file falls back to the site.
+
 ## Identity and persistence
 
 Marks are keyed by the normalized API engine + instance URL and the exact remote
