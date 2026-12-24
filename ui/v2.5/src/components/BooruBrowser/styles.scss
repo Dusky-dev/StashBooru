@@ -798,44 +798,29 @@
   .booru-post {
     position: relative;
 
-    // Downloaded posts: a green frame and wash that show in the grid and the
-    // wall. Pointing at a post clears the wash to show the picture itself.
+    // Downloaded posts are greyed out, in the grid and the wall. Pointing at a
+    // post shows its picture normally.
     &.booru-post-downloaded {
-      --booru-downloaded: 15 153 96;
-
-      background: rgb(var(--booru-downloaded) / 22%);
-      border-color: rgb(var(--booru-downloaded));
-
-      .booru-preview-button::after {
-        background: rgb(var(--booru-downloaded) / 20%);
-        box-shadow: inset 0 0 0 3px rgb(var(--booru-downloaded));
-        content: "";
-        inset: 0;
-        pointer-events: none;
-        position: absolute;
-        transition: background-color 120ms ease;
+      .booru-preview-button img {
+        filter: grayscale(1);
+        opacity: 0.35;
+        transition: filter 120ms ease, opacity 120ms ease;
       }
 
-      &:hover .booru-preview-button::after,
-      .booru-preview-button:focus-visible::after {
-        background-color: transparent;
+      // Some of the post's files are still missing.
+      &.partial .booru-preview-button img {
+        filter: grayscale(0.6);
+        opacity: 0.65;
       }
 
-      // Some of the post's files are still missing: the frame only.
-      &.partial {
-        background: rgb(var(--booru-downloaded) / 8%);
-
-        .booru-preview-button::after { background-color: transparent; }
+      &:hover .booru-preview-button img,
+      .booru-preview-button:focus-visible img {
+        filter: none;
+        opacity: 1;
       }
     }
 
-    &.selected {
-      border-color: var(--primary);
-
-      &.booru-post-downloaded .booru-preview-button::after {
-        box-shadow: inset 0 0 0 3px var(--primary);
-      }
-    }
+    &.selected { border-color: var(--primary); }
 
     .booru-downloaded-badge {
       background: rgb(0 0 0 / 65%);

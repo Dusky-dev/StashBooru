@@ -24,6 +24,7 @@ import {
   type DownloadSummary,
   type SavedDownload,
   downloadSummary,
+  libraryPath,
   downloadedEvent,
 } from "./downloadMemory";
 import {
@@ -56,9 +57,6 @@ interface ReviewChange {
   ignored?: boolean;
   downloaded?: boolean;
 }
-
-const libraryPath = (saved: SavedDownload) =>
-  `/${saved.kind === "image" ? "images" : "scenes"}/${saved.libraryID}`;
 
 function useDownloadLabel() {
   const intl = useIntl();

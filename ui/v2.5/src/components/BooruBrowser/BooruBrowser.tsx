@@ -104,6 +104,7 @@ import {
   type PostLibrary,
   anyLocalMedia,
   downloadTint,
+  localArchiveFiles,
   localLastResortURL,
   localMedia,
   localPictureURL,
@@ -965,6 +966,10 @@ function PostInspection({
                               selected={selected}
                               onSelect={select}
                               downloads={review?.downloads}
+                              savedFiles={localArchiveFiles(
+                                assets,
+                                review?.downloads
+                              )}
                             />
                           ) : (
                             <MotionPreview post={asset} local={local}>

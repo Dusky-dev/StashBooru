@@ -13,6 +13,9 @@ export interface SavedDownload {
   status: "library" | "removed" | "unknown";
 }
 
+export const libraryPath = (saved: SavedDownload) =>
+  `/${saved.kind === "image" ? "images" : "scenes"}/${saved.libraryID}`;
+
 const archives = ["zip", "cbz", "7z", "rar", "cbr"];
 
 /** Sent on window when a download finishes, so its marks are read again. */
@@ -140,6 +143,20 @@ export const localArchiveFile = (
   downloads: SavedDownload[] | undefined
 ) => localDownload(savedArchiveFile(file, downloads));
 
+/**
+ * Downloads in the library that are none of the post's own files: they came
+ * from its archives, and can be shown when the site's file list cannot.
+ */
+export const localArchiveFiles = (
+  assets: BooruPost[],
+  downloads: SavedDownload[] | undefined
+): SavedDownload[] =>
+  downloads?.filter(
+    (saved) =>
+      saved.status === "library" &&
+      !assets.some((asset) => isAsset(saved, asset))
+  ) ?? [];
+
 /** Any file of the post that is in the library, such as an archive's page. */
 export function anyLocalMedia(
   library: PostLibrary | undefined
@@ -218,7 +235,7 @@ export function motionSources(
   return sources;
 }
 
-/** Whether a post's card is tinted, fully or as partly downloaded. */
+/** Whether a post's card is greyed out, fully or as partly downloaded. */
 export function downloadTint(
   media: BooruPost[],
   library: PostLibrary | undefined

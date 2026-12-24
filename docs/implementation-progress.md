@@ -7,8 +7,10 @@
   videos play from the library. The local copy replaces the site's preview once
   `/review/read` answers, since its MD5 check can take seconds.
 - A post with no working preview of its own shows another saved file of it.
-- Green tint for complete, manually marked and MD5-matched posts; frame only for
-  partly downloaded ones.
+- Complete, manually marked and MD5-matched posts are greyed out; partly
+  downloaded ones less so (the owner asked for grey over a first green version).
+- Archive members were already logged; when an archive's list cannot be read, the
+  logged files still in the library are shown instead.
 - Checks: UI unit tests, lint, tsc, booru-browser.mjs, internal/api Booru tests.
   Not tried: the owner's library, a real JXL library copy.
 

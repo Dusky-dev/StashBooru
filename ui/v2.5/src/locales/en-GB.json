@@ -2364,7 +2364,9 @@
       "some": "Downloaded {saved, plural, one {# file} other {# files}}",
       "removed": "no longer in your library",
       "again": "Download again",
-      "plays_copy": "Plays your downloaded copy · video starts muted"
+      "plays_copy": "Plays your downloaded copy · video starts muted",
+      "archive_files": "{count, plural, one {The file} other {The # files}} you downloaded from this post's archives:",
+      "not_shown": "Your browser cannot show this file. Open it in your library instead."
     },
     "search_tabs": {
       "label": "Search tabs",

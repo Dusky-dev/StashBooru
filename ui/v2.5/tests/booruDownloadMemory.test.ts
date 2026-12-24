@@ -5,6 +5,7 @@ import {
   anyLocalMedia,
   downloadSummary,
   downloadTint,
+  localArchiveFiles,
   localLastResortURL,
   localMedia,
   localPictureURL,
@@ -185,7 +186,21 @@ test("animations play from the library first, then the site", () => {
   );
 });
 
-test("a post is tinted when all or some of it was downloaded", () => {
+test("files saved from an archive are found without its list", () => {
+  const assets = [asset("a1", { format: "zip" }), asset("1")];
+  const page = saved("member", { filename: "01.png" });
+  assert.deepEqual(
+    localArchiveFiles(assets, [
+      saved("1"),
+      page,
+      saved("gone", { status: "removed" }),
+    ]),
+    [page]
+  );
+  assert.deepEqual(localArchiveFiles(assets, undefined), []);
+});
+
+test("a post is greyed out when all or some of it was downloaded", () => {
   const post = [asset("1"), asset("1b")];
   assert.equal(downloadTint(post, undefined), undefined);
   assert.equal(downloadTint(post, { id: "1" }), undefined);

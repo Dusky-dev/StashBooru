@@ -381,6 +381,7 @@ try {
     let downloadState;
     // Finished downloads the server still knows about.
     const rememberedDownloads = {};
+    let archiveExpired = false;
     let motionKind = "webm";
     const motionRequests = [];
     let holdNextPreferences = false;
@@ -492,7 +493,12 @@ try {
         return;
       }
       if (url.pathname.endsWith("/archive")) {
-        if (url.searchParams.has("file")) {
+        if (archiveExpired) {
+          await route.fulfill({
+            status: 410,
+            json: { error: "Preview expired. Refresh the search." },
+          });
+        } else if (url.searchParams.has("file")) {
           const png = Buffer.from(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lU8AAAAASUVORK5CYII=",
             "base64"
@@ -3444,6 +3450,33 @@ try {
       .locator(".modal-footer")
       .getByRole("button", { name: "Close", exact: true })
       .click();
+    // Once the site's file list expired, downloaded files come from the library.
+    archiveExpired = true;
+    rememberedDownloads["danbooru:101"] = [
+      {
+        id: "member",
+        filename: "page-1.png",
+        kind: "image",
+        libraryID: "77",
+        status: "library",
+      },
+    ];
+    await page.goto(`${baseURL}/booru?source=danbooru&q=zip-archive`);
+    await dan
+      .getByRole("button", { name: "Inspect Danbooru post 101", exact: true })
+      .click();
+    await archiveDialog
+      .getByText("Preview expired", { exact: false })
+      .waitFor();
+    await archiveDialog.locator('img[src="image/77/image"]').waitFor();
+    assert.equal(
+      await archiveDialog
+        .getByRole("link", { name: "page-1.png", exact: true })
+        .getAttribute("href"),
+      "/images/77"
+    );
+    archiveExpired = false;
+    delete rememberedDownloads["danbooru:101"];
     await page.goto(`${baseURL}/booru?source=danbooru&q=gallery`);
     await dan.locator(".booru-post").first().waitFor();
     // Native controls and compact cards expose details only in inspection.
