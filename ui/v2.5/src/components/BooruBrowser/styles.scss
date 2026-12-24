@@ -798,25 +798,30 @@
   .booru-post {
     position: relative;
 
-    // Downloaded posts are greyed out, in the grid and the wall. Pointing at a
-    // post shows its picture normally.
+    // Downloaded posts are greyed out: the whole card fades, except its check
+    // mark and checkbox. Pointing at a card shows it normally. A filter, since
+    // the wall already uses opacity to hide the controls.
     &.booru-post-downloaded {
-      .booru-preview-button img {
-        filter: grayscale(1);
-        opacity: 0.35;
+      background: rgb(138 155 168 / 16%);
+      border-color: transparent;
+
+      > :not(.booru-downloaded-badge, .card-check) {
+        filter: grayscale(0.7) opacity(0.35);
+        // The wall fades the controls in and out with opacity.
         transition: filter 120ms ease, opacity 120ms ease;
       }
 
       // Some of the post's files are still missing.
-      &.partial .booru-preview-button img {
-        filter: grayscale(0.6);
-        opacity: 0.65;
+      &.partial {
+        background: rgb(138 155 168 / 8%);
+
+        > :not(.booru-downloaded-badge, .card-check) {
+          filter: grayscale(0.35) opacity(0.65);
+        }
       }
 
-      &:hover .booru-preview-button img,
-      .booru-preview-button:focus-visible img {
-        filter: none;
-        opacity: 1;
+      &:hover, &:has(:focus-visible), &:has(.show) {
+        > :not(.booru-downloaded-badge, .card-check) { filter: none; }
       }
     }
 

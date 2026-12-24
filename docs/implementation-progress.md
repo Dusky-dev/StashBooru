@@ -1,3 +1,11 @@
+## StashBooru 1.72.1: grey out the whole downloaded card — 2026-12-24
+
+- Baseline 3964196. Owner: 1.72.0's grey looked like a black and white picture.
+- The whole card fades (picture, text, controls, frame) except its check mark and
+  checkbox; hover, keyboard focus or an open menu shows it normally.
+- Checks: stylelint, screenshots and a hover check on desktop and phone sizes
+  with stand-in pictures; the browser suites run in CI.
+
 ## StashBooru 1.72.0: local previews for downloaded Booru posts — 2026-12-24
 
 - Baseline 739934e. Owner: downloaded posts should show the local file so the
