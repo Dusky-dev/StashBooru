@@ -25,6 +25,9 @@ type purgeMissingJob struct {
 	imageService ImageService
 	scanSubs     *subscriptionManager
 
+	// scanFirst runs before missing files are purged; an error stops the purge
+	scanFirst scanFirstFunc
+
 	// cleanNoGalleryFolders also cleans folder galleries containing .nogallery.
 	// Only set by verify with purge, since those galleries are not marked missing.
 	cleanNoGalleryFolders bool
@@ -46,7 +49,23 @@ func (j *purgeMissingJob) Execute(ctx context.Context, progress *job.Progress) e
 		logger.Infof("Running in Dry Mode")
 	}
 
-	j.purger.PurgeMissing(ctx, j.options, progress)
+	options := j.options
+	if options.DryRun {
+		// a dry run must not change the database, so it cannot scan
+		options.PurgeGuard = newMissingGuard(instance.Config, nil)
+	} else {
+		guard, err := j.scanFirst(ctx, progress)
+		if err != nil {
+			return err
+		}
+		if job.IsCancelled(ctx) {
+			logger.Info("Stopping due to user request")
+			return nil
+		}
+		options.PurgeGuard = guard
+	}
+
+	j.purger.PurgeMissing(ctx, options, progress)
 
 	if job.IsCancelled(ctx) {
 		logger.Info("Stopping due to user request")

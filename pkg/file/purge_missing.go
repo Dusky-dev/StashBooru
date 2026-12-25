@@ -23,6 +23,7 @@ type purgeMissingJob struct {
 
 	progress *job.Progress
 	options  PurgeMissingOptions
+	kept     keptEntries
 }
 
 // PurgeMissingOptions provides options for purging missing files.
@@ -34,6 +35,9 @@ type PurgeMissingOptions struct {
 
 	// MissingSinceBefore is an optional filter to only purge files and folders that have been marked as missing since before the specified time.
 	MissingSinceBefore *time.Time
+
+	// PurgeGuard, if set, picks missing entries that must stay in the database.
+	PurgeGuard PurgeGuard
 }
 
 // PurgeMissing starts the purge missing process.
@@ -42,6 +46,7 @@ func (s *MissingPurger) PurgeMissing(ctx context.Context, options PurgeMissingOp
 		purger:   purger{Repository: s.Repository, PurgeHandlers: s.PurgeHandlers, TrashPath: s.TrashPath},
 		progress: progress,
 		options:  options,
+		kept:     keptEntries{guard: options.PurgeGuard},
 	}
 
 	if err := j.execute(ctx); err != nil {
@@ -101,7 +106,8 @@ func (j *purgeMissingJob) purgeMissingFiles(ctx context.Context) error {
 	}, func(files []models.File) (int, error) {
 		failed := 0
 		for _, f := range files {
-			if !j.purge("file", f.Base().Path, func() bool { return j.deleteFile(ctx, f.Base().ID, f.Base().Path) }) {
+			// kept rows stay in the results, so page past them like failed ones
+			if j.kept.keepFile(ctx, f) || !j.purge("file", f.Base().Path, func() bool { return j.deleteFile(ctx, f.Base().ID, f.Base().Path) }) {
 				failed++
 			}
 			j.progress.Increment()
@@ -121,7 +127,7 @@ func (j *purgeMissingJob) purgeMissingFolders(ctx context.Context) error {
 	}, func(folders []*models.Folder) (int, error) {
 		failed := 0
 		for _, f := range folders {
-			if !j.purge("folder", f.Path, func() bool { return j.deleteFolder(ctx, f.ID, f.Path) }) {
+			if j.kept.keepFolder(ctx, f) || j.kept.holdsKept(f.Path) || !j.purge("folder", f.Path, func() bool { return j.deleteFolder(ctx, f.ID, f.Path) }) {
 				failed++
 			}
 			j.progress.Increment()

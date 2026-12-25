@@ -159,8 +159,8 @@
     "tasks": {
       "dry_mode_selected": "Dry Mode selected. No changes to the database will be made, only logging.",
       "import_warning": "Are you sure you want to import? This will delete the database and re-import from your exported metadata.",
-      "purge_missing_confirm_message": "Are you sure you want to purge files and folders marked missing? This will delete database information and generated content for all files and folders that are marked as missing in the database.",
-      "verify_purge_confirm_message": "Are you sure you want to purge files and folders found missing? This will delete database information and generated content for all files and folders that are no longer found in the filesystem."
+      "purge_missing_confirm_message": "Are you sure you want to purge files and folders marked missing? This will delete database information and generated content for all files and folders that are marked as missing in the database. The whole library is scanned first, so files you moved within it keep their entries. Nothing is removed if the scan fails or is cancelled, and library folders that cannot be reached are skipped.",
+      "verify_purge_confirm_message": "Are you sure you want to purge files and folders found missing? This will delete database information and generated content for all files and folders that are no longer found in the filesystem. The whole library is scanned first, so files you moved within it keep their entries. Nothing is removed if the scan fails or is cancelled, and library folders that cannot be reached are skipped."
     },
     "temp_disable": "Disable temporarily…",
     "temp_enable": "Enable temporarily…",
@@ -910,7 +910,7 @@
       "optimise_database_warning": "Warning: while this task is running, any operations that modify the database will fail, and depending on your database size, it could take several minutes to complete. It also requires at the very minimum as much free disk space as your database is large, but 1.5x is recommended.",
       "plugin_tasks": "Plugin Tasks",
       "purge_missing": "Purge missing",
-      "purge_missing_desc": "Permanently remove files and folders marked missing from the database. Removes associated objects and generated files. This is a destructive action.",
+      "purge_missing_desc": "Permanently remove files and folders marked missing from the database. Removes associated objects and generated files. This is a destructive action. Scans the library first to find moved files.",
       "rescan": "Rescan files",
       "rescan_tooltip": "Rescan every file in the path. Used to force update file metadata and rescan zip files.",
       "scan": {
@@ -947,7 +947,7 @@
       "verify_check_zip_contents": "Verify zip file contents",
       "verify_check_zip_contents_desc": "Include files inside zip files when verifying. Only required if files within zip files have been deleted in place.",
       "verify_files_desc": "Verify files in the database against file system, marking any missing files.",
-      "verify_purge_missing": "Permanently remove missing files from the database."
+      "verify_purge_missing": "Permanently remove missing files from the database. Scans the library first to find moved files."
     },
     "tools": {
       "graphql_playground": "GraphQL playground",

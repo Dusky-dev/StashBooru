@@ -1,3 +1,23 @@
+## StashBooru 1.73.0: scan before missing files are removed — 2026-12-25
+
+- Baseline d08487e. Owner: destructive actions like Clean should run a scan first.
+- `verifyPaths` with `purgeMissing`, `purgeMissing` and `metadataClean` scan every
+  reachable library folder first (`internal/manager/scan_before_purge.go`), with the
+  saved scan options and never a forced rescan. A failed, cancelled or incomplete
+  scan removes nothing; an incomplete one fails the job with the reason.
+- `file.PurgeGuard` keeps missing entries whose library folder is missing, unreadable
+  or empty, that are behind a broken link, or whose size matches a file the scan
+  could not process. Before, an unplugged drive lost every entry on it.
+- Also kept: entries whose path is there again and not excluded, contents of zip
+  files that cannot be opened, and entries on a drive mounted inside a library folder
+  (an empty folder older than the entry). Moved zips now clear their contents' missing flag.
+- An unreadable folder stops the purge, except system folders such as lost+found.
+- Marking files missing without removing them, and dry runs, do not scan.
+- Checks: integration tests with a real database and files; most fail without the
+  scan. Not tried: real unplugged or network drives, Windows, a large library.
+- Not covered: a file moved to an unreachable library folder; a file renamed onto the
+  path of another tracked file, which Scan treats as that file changing in place.
+
 ## StashBooru 1.72.1: grey out the whole downloaded card — 2026-12-24
 
 - Baseline 3964196. Owner: 1.72.0's grey looked like a black and white picture.

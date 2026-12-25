@@ -41,6 +41,8 @@ type ScanJob struct {
 	count     int
 
 	unmatchedCaptionFiles utils.MutexField[[]string]
+
+	problems scanProblems
 }
 
 func (j *ScanJob) Execute(ctx context.Context, progress *job.Progress) error {
@@ -97,6 +99,7 @@ func (j *ScanJob) runJob(ctx context.Context, paths []string, nTasks int, progre
 			// handle panics in goroutine
 			if p := recover(); p != nil {
 				logger.Errorf("panic while queuing files for scan: %v", p)
+				j.problems.incomplete(fmt.Errorf("panic while queuing files: %v", p))
 				logger.Errorf(string(debug.Stack()))
 			}
 		}()
@@ -107,6 +110,7 @@ func (j *ScanJob) runJob(ctx context.Context, paths []string, nTasks int, progre
 			}
 
 			logger.Errorf("error queuing files for scan: %v", err)
+			j.problems.incomplete(err)
 			return
 		}
 
@@ -217,6 +221,9 @@ func (j *ScanJob) queueFileFunc(ctx context.Context, f models.FS, zipFile *file.
 		if err != nil {
 			// don't let errors prevent scanning
 			logger.Errorf("error scanning %s: %v", path, err)
+			if zipFile == nil {
+				j.problems.walkError(path, err)
+			}
 			return nil
 		}
 
@@ -227,6 +234,9 @@ func (j *ScanJob) queueFileFunc(ctx context.Context, f models.FS, zipFile *file.
 		info, err := d.Info()
 		if err != nil {
 			logger.Errorf("reading info for %q: %v", path, err)
+			if zipFile == nil {
+				j.problems.walkError(path, err)
+			}
 			return nil
 		}
 
@@ -271,6 +281,9 @@ func (j *ScanJob) queueFileFunc(ctx context.Context, f models.FS, zipFile *file.
 			if err := j.handleFolder(ctx, *ff, progress); err != nil {
 				if !errors.Is(err, context.Canceled) {
 					logger.Errorf("error processing %q: %v", path, err)
+					if zipFile == nil {
+						j.problems.incomplete(fmt.Errorf("%s: %w", path, err))
+					}
 				}
 
 				// skip the directory since we won't be able to process the files anyway
@@ -287,6 +300,7 @@ func (j *ScanJob) queueFileFunc(ctx context.Context, f models.FS, zipFile *file.
 				if err := j.handleFile(ctx, *ff, nil); err != nil {
 					if !errors.Is(err, context.Canceled) {
 						logger.Errorf("error processing %q: %v", path, err)
+						j.problems.unreadFile(ff.Size)
 					}
 					// don't return an error, just skip the file
 				}
@@ -318,6 +332,7 @@ func (j *ScanJob) processQueue(ctx context.Context, parallelTasks int, progress 
 			// handle panics in goroutine
 			if p := recover(); p != nil {
 				logger.Errorf("panic while scanning files: %v", p)
+				j.problems.incomplete(fmt.Errorf("panic while scanning files: %v", p))
 				logger.Errorf(string(debug.Stack()))
 			}
 		}()
@@ -351,6 +366,7 @@ func (j *ScanJob) processQueueItem(ctx context.Context, f file.ScannedFile, prog
 
 		if err != nil && !errors.Is(err, context.Canceled) {
 			logger.Errorf("error processing %q: %v", f.Path, err)
+			j.problems.unreadFile(f.Size)
 		}
 	})
 }

@@ -28,6 +28,9 @@ type verifyJob struct {
 	sceneService SceneService
 	imageService ImageService
 	scanSubs     *subscriptionManager
+
+	// scanFirst runs before missing files are purged; an error stops the purge
+	scanFirst scanFirstFunc
 }
 
 func (j *verifyJob) Execute(ctx context.Context, progress *job.Progress) error {
@@ -44,6 +47,18 @@ func (j *verifyJob) Execute(ctx context.Context, progress *job.Progress) error {
 
 	options := j.options
 	options.PathFilter = newVerifyFilter(instance.Config)
+
+	if options.PurgeMissing && !options.DryRun {
+		guard, err := j.scanFirst(ctx, progress)
+		if err != nil {
+			return err
+		}
+		if job.IsCancelled(ctx) {
+			logger.Info("Stopping due to user request")
+			return nil
+		}
+		options.PurgeGuard = guard
+	}
 
 	j.verifier.Verify(ctx, options, progress)
 
