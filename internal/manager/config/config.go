@@ -39,14 +39,16 @@ const (
 	Stash               = "stash"
 	Cache               = "cache"
 	BackupDirectoryPath = "backup_directory_path"
-	Generated           = "generated"
-	Metadata            = "metadata"
-	BlobsPath           = "blobs_path"
-	Downloads           = "downloads"
-	ApiKey              = "api_key"
-	Username            = "username"
-	Password            = "password"
-	MaxSessionAge       = "max_session_age"
+	// BackupBeforeMaintenance saves entries before maintenance tasks remove them.
+	BackupBeforeMaintenance = "backup_before_maintenance"
+	Generated               = "generated"
+	Metadata                = "metadata"
+	BlobsPath               = "blobs_path"
+	Downloads               = "downloads"
+	ApiKey                  = "api_key"
+	Username                = "username"
+	Password                = "password"
+	MaxSessionAge           = "max_session_age"
 
 	SignedURLExpiry        = "signed_url_expiry"
 	signedURLExpiryDefault = 60 * 60 * 4 // 4 hours in seconds
@@ -839,6 +841,12 @@ func (i *Config) GetBackupDirectoryPathOrDefault() string {
 	}
 
 	return ret
+}
+
+// GetBackupBeforeMaintenance returns true if maintenance tasks save the entries
+// that they remove from the database.
+func (i *Config) GetBackupBeforeMaintenance() bool {
+	return i.getBoolDefault(BackupBeforeMaintenance, true)
 }
 
 // GetFFMpegPath returns the path to the FFMpeg executable.

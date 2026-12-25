@@ -90,6 +90,12 @@ models:
     model: github.com/stashapp/stash/internal/manager/task.CleanGeneratedOptions
   AutoTagMetadataOptions:
     model: github.com/stashapp/stash/internal/manager/config.AutoTagMetadataOptions
+  MaintenanceBackup:
+    model: github.com/stashapp/stash/internal/manager.MaintenanceBackup
+  MaintenanceBackupCheck:
+    model: github.com/stashapp/stash/internal/manager.MaintenanceBackupCheck
+  MaintenanceBackupRestore:
+    model: github.com/stashapp/stash/internal/manager.MaintenanceBackupRestore
   SystemStatus:
     model: github.com/stashapp/stash/internal/manager.SystemStatus
   SystemStatusEnum:

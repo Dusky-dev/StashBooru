@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -14,6 +15,12 @@ import (
 	"github.com/stashapp/stash/pkg/plugin"
 	"github.com/stashapp/stash/pkg/plugin/hook"
 	"github.com/stashapp/stash/pkg/scene"
+)
+
+// These name the task that a maintenance backup was made by.
+const (
+	maintenanceTaskVerify       = "verify"
+	maintenanceTaskPurgeMissing = "purge_missing"
 )
 
 type purgeMissingJob struct {
@@ -39,7 +46,7 @@ type galleryCleanCandidate struct {
 	path string
 }
 
-func (j *purgeMissingJob) Execute(ctx context.Context, progress *job.Progress) error {
+func (j *purgeMissingJob) Execute(ctx context.Context, progress *job.Progress) (err error) {
 	if err := GetInstance().RecoverMediaConversions(ctx); err != nil {
 		return err
 	}
@@ -54,6 +61,13 @@ func (j *purgeMissingJob) Execute(ctx context.Context, progress *job.Progress) e
 		// a dry run must not change the database, so it cannot scan
 		options.PurgeGuard = newMissingGuard(instance.Config, nil)
 	} else {
+		var saved *removedEntries
+		ctx, saved, err = instance.saveRemovedEntries(ctx, maintenanceTaskPurgeMissing)
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, saved.finish()) }()
+
 		guard, err := j.scanFirst(ctx, progress)
 		if err != nil {
 			return err
@@ -208,6 +222,10 @@ func (j *purgeMissingJob) deleteGallery(ctx context.Context, id int) {
 			return fmt.Errorf("gallery with id %d not found", id)
 		}
 
+		if err := saveRemovedGallery(ctx, id); err != nil {
+			return err
+		}
+
 		if err := g.LoadPrimaryFile(ctx, r.File); err != nil {
 			return err
 		}
@@ -230,6 +248,9 @@ func (j *purgeMissingJob) deleteGallery(ctx context.Context, id int) {
 type purgeHandler struct{}
 
 func (h *purgeHandler) HandleFile(ctx context.Context, fileDeleter *file.Deleter, fileID models.FileID) error {
+	if err := saveRemovedFile(ctx, fileID); err != nil {
+		return err
+	}
 	if err := h.handleRelatedScenes(ctx, fileDeleter, fileID); err != nil {
 		return err
 	}
@@ -244,6 +265,9 @@ func (h *purgeHandler) HandleFile(ctx context.Context, fileDeleter *file.Deleter
 }
 
 func (h *purgeHandler) HandleFolder(ctx context.Context, fileDeleter *file.Deleter, folderID models.FolderID) error {
+	if err := saveRemovedFolder(ctx, folderID); err != nil {
+		return err
+	}
 	return h.deleteRelatedFolderGalleries(ctx, folderID)
 }
 

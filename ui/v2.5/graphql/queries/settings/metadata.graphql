@@ -1,3 +1,27 @@
+query MaintenanceBackups {
+  maintenanceBackups {
+    id
+    task
+    createdAt
+    fullBackup
+    files
+    images
+    scenes
+    galleries
+    check {
+      checkedAt
+      fullBackup
+      error
+    }
+    restored {
+      restoredAt
+      restored
+      present
+      replaced
+    }
+  }
+}
+
 query SystemStatus {
   systemStatus {
     databaseSchema

@@ -349,6 +349,12 @@ func (db *Database) Reset() error {
 // Backup the database. If db is nil, then uses the existing database
 // connection.
 func (db *Database) Backup(backupPath string) (err error) {
+	return db.BackupChecked(backupPath, nil)
+}
+
+// BackupChecked is Backup, but calls check with the path of the new file before
+// it is moved to its final location, which may be a network share.
+func (db *Database) BackupChecked(backupPath string, check func(path string)) (err error) {
 	thisDB := db.writeDB
 	if thisDB == nil {
 		thisDB, err = sqlx.Connect(sqlite3Driver, "file:"+db.dbPath+"?_fk=true")
@@ -372,6 +378,10 @@ func (db *Database) Backup(backupPath string) (err error) {
 	_, err = thisDB.Exec(`VACUUM INTO "` + vacuumOut + `"`)
 	if err != nil {
 		return fmt.Errorf("vacuum failed: %w", err)
+	}
+
+	if check != nil {
+		check(vacuumOut)
 	}
 
 	if moveAfter {

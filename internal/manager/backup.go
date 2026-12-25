@@ -74,7 +74,10 @@ func (s *Manager) BackupDatabase(download bool, includeBlobs bool) (string, stri
 		return "", "", fmt.Errorf("could not remove temporary backup file %v: %w", backupPath, err)
 	}
 
-	if err := s.Database.Backup(backupPath); err != nil {
+	var checkErr error
+	if err := s.Database.BackupChecked(backupPath, func(path string) {
+		checkErr = s.checkFullBackup(path, backupName+".zip")
+	}); err != nil {
 		return "", "", err
 	}
 
@@ -140,6 +143,10 @@ func (s *Manager) BackupDatabase(download bool, includeBlobs bool) (string, stri
 		return "", "", fmt.Errorf("error walking blobs directory: %w", err)
 	}
 
+	if checkErr != nil {
+		return "", "", failedCheckError(zipFilePath, checkErr)
+	}
+
 	return zipFilePath, zipFileName, nil
 }
 
@@ -176,10 +183,23 @@ func (s *Manager) backupDatabaseOnly(download bool) (string, string, error) {
 		backupName = filepath.Base(backupPath)
 	}
 
-	err := s.Database.Backup(backupPath)
+	var checkErr error
+	err := s.Database.BackupChecked(backupPath, func(path string) {
+		checkErr = s.checkFullBackup(path, backupName)
+	})
 	if err != nil {
 		return "", "", err
 	}
 
+	if checkErr != nil {
+		return "", "", failedCheckError(backupPath, checkErr)
+	}
+
 	return backupPath, backupName, nil
+}
+
+// failedCheckError reports a backup that did not pass its check. The backup is
+// kept, since a damaged one can still be the best there is.
+func failedCheckError(path string, err error) error {
+	return fmt.Errorf("the backup was saved to %s, but its check failed, and the database itself may be damaged too: %w", path, err)
 }

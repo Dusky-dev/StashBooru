@@ -187,6 +187,14 @@ func (r *mutationResolver) BackupDatabase(ctx context.Context, input BackupDatab
 	return nil, nil
 }
 
+func (r *mutationResolver) RestoreMaintenanceBackup(ctx context.Context, id string) (string, error) {
+	jobID, err := manager.GetInstance().RestoreMaintenanceBackup(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return strconv.Itoa(jobID), nil
+}
+
 func (r *mutationResolver) AnonymiseDatabase(ctx context.Context, input AnonymiseDatabaseInput) (*string, error) {
 	// if download is true, then save to temporary file and return a link
 	download := input.Download != nil && *input.Download

@@ -34,6 +34,10 @@ import {
   faTrashAlt,
 } from "@fortawesome/free-solid-svg-icons";
 import { CleanGeneratedDialog } from "./CleanGeneratedDialog";
+import {
+  MaintenanceBackups,
+  MaintenanceBackupNotice,
+} from "./MaintenanceBackups";
 import { useSettings } from "../context";
 
 interface IPathSelectDialog {
@@ -149,7 +153,8 @@ const VerifyDialog: React.FC<IVerifyDialog> = ({
       <p>
         {intl.formatMessage({
           id: "actions.tasks.verify_purge_confirm_message",
-        })}
+        })}{" "}
+        <MaintenanceBackupNotice />
       </p>
     );
   }
@@ -235,7 +240,12 @@ const PurgeMissingDialog: React.FC<IPurgeMissingDialog> = ({
     <PathSelectDialog
       pathSelection={pathSelection}
       headerID="config.tasks.purge_missing"
-      message={<p>{intl.formatMessage({ id: msgID })}</p>}
+      message={
+        <p>
+          {intl.formatMessage({ id: msgID })}{" "}
+          {!dryRun && <MaintenanceBackupNotice />}
+        </p>
+      }
       onClose={onClose}
     />
   );
@@ -974,6 +984,7 @@ export const DataManagementTasks: React.FC<IDataManagementTasks> = ({
             <FormattedMessage id="actions.backup" />…
           </Button>
         </Setting>
+        <MaintenanceBackups isBackupRunning={isBackupRunning} />
       </SettingSection>
 
       <SettingSection headingID="actions.anonymise">

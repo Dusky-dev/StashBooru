@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -33,7 +34,7 @@ type verifyJob struct {
 	scanFirst scanFirstFunc
 }
 
-func (j *verifyJob) Execute(ctx context.Context, progress *job.Progress) error {
+func (j *verifyJob) Execute(ctx context.Context, progress *job.Progress) (err error) {
 	// An interrupted conversion can leave a file briefly away from its path;
 	// put it back before it is judged missing, as scan and purge do.
 	if err := GetInstance().RecoverMediaConversions(ctx); err != nil {
@@ -49,6 +50,13 @@ func (j *verifyJob) Execute(ctx context.Context, progress *job.Progress) error {
 	options.PathFilter = newVerifyFilter(instance.Config)
 
 	if options.PurgeMissing && !options.DryRun {
+		var saved *removedEntries
+		ctx, saved, err = instance.saveRemovedEntries(ctx, maintenanceTaskVerify)
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, saved.finish()) }()
+
 		guard, err := j.scanFirst(ctx, progress)
 		if err != nil {
 			return err
