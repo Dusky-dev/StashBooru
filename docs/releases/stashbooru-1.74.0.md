@@ -14,8 +14,14 @@ There is no database migration.
 
 ## Upgrading from 1.72.1
 
-This release also includes 1.72.2 and 1.73.0, which were not published separately.
+This release also includes 1.72.2, 1.73.0 and 1.73.1, which were not published
+separately.
 
+- **Renaming a file to another file's name no longer mixes up their details.** If you
+  delete `1.png` and rename `2.png` to `1.png`, swap two names or renumber a folder,
+  a scan now keeps each picture's own tags and ratings. The entry of a file that was
+  replaced stays, with "(replaced …)" in its file name, until you remove missing files.
+  Details that an earlier scan already mixed up are not repaired. (1.73.1)
 - **Files you moved are no longer lost when you remove missing files.** Purge missing,
   and Verify files with removal turned on, now scan the whole library first, so a
   moved file keeps its entry, tags and ratings. If the scan fails or is cancelled,

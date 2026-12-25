@@ -121,6 +121,9 @@ func TestScannerScanFileMatchesCaseOnlyRenameOnCaseInsensitiveFilesystem(t *test
 
 	db.File.On("FindByPath", mock.Anything, scanned.Path, true).Return(nil, nil).Once()
 	db.File.On("FindByPath", mock.Anything, scanned.Path, false).Return(existing, nil).Once()
+	// the contents changed too, so it looks for another file that was moved here
+	db.File.On("FindByPath", mock.Anything, existing.Path, true).Return(existing, nil).Once()
+	db.File.On("FindByFingerprint", mock.Anything, mock.Anything).Return([]models.File{existing}, nil)
 	db.File.On("Update", mock.Anything, mock.MatchedBy(func(f models.File) bool {
 		base := f.Base()
 		return base.ID == existing.ID &&

@@ -167,7 +167,7 @@ Purge missing, and Verify files with removal turned on, scan the whole library b
 - Missing files are also kept if they are behind a link whose target is missing, or if a file of the same size could not be read during the scan.
 - A dry run does not scan, because it must not change the database. It can list moved files that a real run would keep.
 - A file that moved to a folder outside the library, or to a library folder that cannot be reached, cannot be found by the scan. Its entry is removed.
-- A file renamed to the name of another file in the library is treated as new contents for that file. The other file's details then apply to it, and its own entry is removed.
+- If you rename a file to the name of another file in the library, it keeps its own details. The entry of the file it replaced is shown with "(replaced …)" in its file name until missing files are removed, unless a scan finds that file elsewhere.
 
 ## Putting removed entries back
 
