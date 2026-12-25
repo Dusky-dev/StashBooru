@@ -11,3 +11,23 @@
   damaged, and every saved run is tried against it to see if it can still be put back.
 
 There is no database migration.
+
+## Upgrading from 1.72.1
+
+This release also includes 1.72.2 and 1.73.0, which were not published separately.
+
+- **Files you moved are no longer lost when you remove missing files.** Purge missing,
+  and Verify files with removal turned on, now scan the whole library first, so a
+  moved file keeps its entry, tags and ratings. If the scan fails or is cancelled,
+  nothing is removed. These tasks take longer on a large library, and add new files
+  they find. (1.73.0)
+- **Drives that are not connected are left alone.** If a library folder cannot be
+  reached or is empty, its entries stay. Before, they were removed. (1.73.0)
+- **Downloading a Booru post again finds its file after you move or rename it**,
+  instead of saving a second copy. Run a Scan after moving files, and keep them
+  inside your Stash library. (1.72.2)
+
+### Not tested
+
+Putting entries back was not tested on Windows, network shares or very large
+libraries.
