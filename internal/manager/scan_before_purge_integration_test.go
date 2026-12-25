@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -326,27 +327,12 @@ func TestCleanKeepsDriveMountedInsideLibraryFolder(t *testing.T) {
 func TestPurgeMissingKeepsContentsOfMovedAndReturnedZips(t *testing.T) {
 	l := newPurgeLibrary(t)
 	l.mgr.Config.SetInterface(config.GalleryExtensions, []string{"zip"})
-	writeZip := func(path string, seed int) {
-		src := filepath.Join(t.TempDir(), "x.png")
-		l.write(src, seed)
-		data, err := os.ReadFile(src)
-		require.NoError(t, err)
-		f, err := os.Create(path)
-		require.NoError(t, err)
-		w := zip.NewWriter(f)
-		e, err := w.Create("in/x.png")
-		require.NoError(t, err)
-		_, err = e.Write(data)
-		require.NoError(t, err)
-		require.NoError(t, w.Close())
-		require.NoError(t, f.Close())
-	}
 	moved, touched, broken := filepath.Join(l.a, "moved.zip"), filepath.Join(l.a, "touched.zip"), filepath.Join(l.a, "broken.zip")
 	deleted := filepath.Join(l.a, "deleted.zip")
 	inside := func(p string) string { return filepath.Join(p, "in", "x.png") }
 	ids := map[string]int{}
 	for i, p := range []string{moved, touched, broken, deleted} {
-		writeZip(p, 10+i)
+		l.writeZip(p, 10+i)
 	}
 	l.scan()
 	for _, p := range []string{moved, touched, broken, deleted} {
@@ -455,4 +441,190 @@ func TestScanProblems(t *testing.T) {
 	require.NoError(t, p.err)
 	p.walkError(filepath.Join(dir, "private"), os.ErrPermission)
 	require.ErrorIs(t, p.err, os.ErrPermission)
+}
+
+// rename moves files as if at once, so that they can swap names.
+func (l *purgeLibrary) rename(renames map[string]string) {
+	l.t.Helper()
+	for from := range renames {
+		l.move(from, from+".tmp")
+	}
+	for from, to := range renames {
+		l.move(from+".tmp", to)
+	}
+}
+
+func TestScanFollowsFilesRenamedOntoOtherNames(t *testing.T) {
+	const files = 4
+	for name, tc := range map[string]struct {
+		deleted []int
+		renames map[int]int
+	}{
+		"onto a deleted file":   {deleted: []int{1}, renames: map[int]int{2: 1}},
+		"over an existing file": {renames: map[int]int{2: 1}},
+		"renumbered down":       {deleted: []int{1}, renames: map[int]int{2: 1, 3: 2, 4: 3}},
+		"renumbered up":         {renames: map[int]int{1: 2, 2: 3, 3: 4, 4: 5}},
+		"swapped":               {renames: map[int]int{1: 2, 2: 1}},
+		"rotated":               {renames: map[int]int{1: 2, 2: 3, 3: 1}},
+	} {
+		for _, sameTime := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, same time %v", name, sameTime), func(t *testing.T) {
+				l := newPurgeLibrary(t)
+				path := func(i int) string { return filepath.Join(l.a, fmt.Sprintf("%d.png", i)) }
+				start := time.Now().Add(-time.Hour).Truncate(time.Second)
+				for i := 1; i <= files; i++ {
+					l.write(path(i), i*20)
+					at := start
+					if !sameTime {
+						at = at.Add(time.Duration(i) * time.Minute)
+					}
+					require.NoError(t, os.Chtimes(path(i), at, at))
+				}
+				l.scan()
+				ids := map[int]int{}
+				for i := 1; i <= files; i++ {
+					ids[i] = l.imageAt(path(i))
+					require.NotZero(t, ids[i])
+				}
+
+				want := map[string]int{}
+				gone := map[int]bool{}
+				for _, i := range tc.deleted {
+					require.NoError(t, os.Remove(path(i)))
+					gone[i] = true
+				}
+				moves := map[string]string{}
+				for from, to := range tc.renames {
+					moves[path(from)] = path(to)
+					want[path(to)] = ids[from]
+					if _, moved := tc.renames[to]; !moved {
+						gone[to] = true
+					}
+				}
+				for i := 1; i <= files; i++ {
+					if _, moved := tc.renames[i]; !moved && !gone[i] {
+						want[path(i)] = ids[i]
+					}
+				}
+				l.rename(moves)
+
+				l.scan()
+				for p, id := range want {
+					require.Equal(t, id, l.imageAt(p), p)
+				}
+				// replaced entries stay until missing files are removed
+				require.Equal(t, files, l.imageCount()-2)
+				require.NoError(t, l.clean())
+				for p, id := range want {
+					require.Equal(t, id, l.imageAt(p), p)
+				}
+				require.Equal(t, len(want), l.imageCount()-2)
+			})
+		}
+	}
+}
+
+func (l *purgeLibrary) imageCount() (n int) {
+	l.t.Helper()
+	require.NoError(l.t, l.mgr.Repository.WithReadTxn(context.Background(), func(ctx context.Context) (err error) {
+		n, err = l.mgr.Repository.Image.Count(ctx)
+		return err
+	}))
+	return n
+}
+
+func TestScanKeepsEntryOfFileEditedInPlace(t *testing.T) {
+	l := newPurgeLibrary(t)
+	path, backup, other := filepath.Join(l.a, "x.png"), filepath.Join(l.a, "a-backup.png"), filepath.Join(l.a, "other.png")
+	l.write(path, 10)
+	l.write(other, 40)
+	l.scan()
+	id, otherID := l.imageAt(path), l.imageAt(other)
+
+	// a copy is kept before the edit
+	l.write(backup, 10)
+	l.write(path, 20)
+	l.scan()
+	require.Equal(t, id, l.imageAt(path))
+	require.Equal(t, otherID, l.imageAt(other))
+
+	// overwritten with a copy of a file that is still there
+	l.write(path, 40)
+	l.scan()
+	require.Equal(t, id, l.imageAt(path))
+	require.Equal(t, otherID, l.imageAt(other))
+}
+
+// Copying a file over another one only looks like a move if the source cannot be seen.
+func TestScanKeepsEntryWhenSourceMayStillExist(t *testing.T) {
+	for name, hide := range map[string]func(l *purgeLibrary, source string) (show func()){
+		"unplugged": func(l *purgeLibrary, _ string) func() {
+			l.move(l.b, l.b+"-unplugged")
+			return func() { l.move(l.b+"-unplugged", l.b) }
+		},
+		"excluded": func(l *purgeLibrary, _ string) func() {
+			l.mgr.Config.SetInterface(config.ImageExclude, []string{"source"})
+			return func() { l.mgr.Config.SetInterface(config.ImageExclude, []string{}) }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newPurgeLibrary(t)
+			path, source := filepath.Join(l.a, "x.png"), filepath.Join(l.b, "source.png")
+			l.write(path, 10)
+			l.write(source, 40)
+			l.scan()
+			id, sourceID := l.imageAt(path), l.imageAt(source)
+
+			l.write(path, 40)
+			show := hide(l, source)
+			l.scan()
+			show()
+			l.scan()
+			require.NoError(t, l.clean())
+			require.Equal(t, id, l.imageAt(path))
+			require.Equal(t, sourceID, l.imageAt(source))
+		})
+	}
+}
+
+func TestScanFollowsReplacedZips(t *testing.T) {
+	l := newPurgeLibrary(t)
+	l.mgr.Config.SetInterface(config.GalleryExtensions, []string{"zip"})
+	one, two := filepath.Join(l.a, "1.zip"), filepath.Join(l.a, "2.zip")
+	inside := func(p string) string { return filepath.Join(p, "in", "x.png") }
+	l.writeZip(one, 10)
+	l.writeZip(two, 30)
+	l.scan()
+	oneID, twoID := l.imageAt(inside(one)), l.imageAt(inside(two))
+
+	l.rename(map[string]string{one: two, two: one})
+	l.scan()
+	require.Equal(t, twoID, l.imageAt(inside(one)))
+	require.Equal(t, oneID, l.imageAt(inside(two)))
+
+	require.NoError(t, os.Remove(one))
+	l.move(two, one)
+	l.scan()
+	require.Equal(t, oneID, l.imageAt(inside(one)))
+	require.NoError(t, l.run(l.verifyJob(file.VerifyOptions{PurgeMissing: true, IgnoreZipFileContents: true})))
+	require.Equal(t, oneID, l.imageAt(inside(one)))
+	require.Equal(t, 3, l.imageCount())
+}
+
+func (l *purgeLibrary) writeZip(path string, seed int) {
+	t := l.t
+	t.Helper()
+	src := filepath.Join(t.TempDir(), "x.png")
+	l.write(src, seed)
+	data, err := os.ReadFile(src)
+	require.NoError(t, err)
+	f, err := os.Create(path)
+	require.NoError(t, err)
+	w := zip.NewWriter(f)
+	e, err := w.Create("in/x.png")
+	require.NoError(t, err)
+	_, err = e.Write(data)
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	require.NoError(t, f.Close())
 }
