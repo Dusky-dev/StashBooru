@@ -104,6 +104,18 @@ AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%embedding%' AND name != 'schema
 	return strings.Join(ret, "\n")
 }
 
+// keepTime runs remove, and then gives the library folder its old modification
+// time. The folder stays, so the scan would record the new one.
+func (l *backupLibrary) keepTime(remove func()) {
+	l.t.Helper()
+	info, err := os.Stat(l.a)
+	require.NoError(l.t, err)
+	// so that everything a run changes gets a different time
+	time.Sleep(1100 * time.Millisecond)
+	remove()
+	require.NoError(l.t, os.Chtimes(l.a, info.ModTime(), info.ModTime()))
+}
+
 func (l *backupLibrary) backups() []*MaintenanceBackup {
 	l.t.Helper()
 	ret, err := l.mgr.MaintenanceBackups()
@@ -205,11 +217,17 @@ func TestMaintenanceBackupRestoresEverything(t *testing.T) {
 
 	away := filepath.Join(filepath.Dir(l.a), "away")
 	require.NoError(t, os.Mkdir(away, 0755))
-	l.move(filepath.Dir(inFolder), filepath.Join(away, "set"))
-	for _, p := range []string{copyOfKept, zipPath, video} {
-		l.move(p, filepath.Join(away, filepath.Base(p)))
-	}
+	l.keepTime(func() {
+		l.move(filepath.Dir(inFolder), filepath.Join(away, "set"))
+		for _, p := range []string{copyOfKept, zipPath, video} {
+			l.move(p, filepath.Join(away, filepath.Base(p)))
+		}
+	})
+	keptID := l.imageAt(kept)
+	keptUpdated := l.value("SELECT CAST(updated_at AS TEXT) FROM images WHERE id = ?", keptID)
 	require.NoError(t, l.clean())
+	// this one stays, but was updated since it lost a copy
+	l.exec("UPDATE images SET updated_at = ? WHERE id = ?", keptUpdated, keptID)
 	require.Zero(t, l.imageAt(inFolder))
 	require.Equal(t, "0", l.value("SELECT COUNT(*) FROM visual_stacks"))
 	require.Equal(t, "0", l.value("SELECT COUNT(*) FROM scenes"))
@@ -507,7 +525,7 @@ func TestMaintenanceBackupRestoreCanBeInterrupted(t *testing.T) {
 	l.write(p, 10)
 	l.scan()
 	before := l.dump()
-	require.NoError(t, os.RemoveAll(filepath.Dir(p)))
+	l.keepTime(func() { require.NoError(t, os.RemoveAll(filepath.Dir(p))) })
 	require.NoError(t, l.clean())
 	b := l.backups()[0]
 
