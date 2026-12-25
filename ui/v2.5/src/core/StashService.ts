@@ -3115,6 +3115,12 @@ export const mutateBackupDatabase = (input: GQL.BackupDatabaseInput) =>
     variables: { input },
   });
 
+export const mutateRestoreMaintenanceBackup = (id: string) =>
+  client.mutate<GQL.RestoreMaintenanceBackupMutation>({
+    mutation: GQL.RestoreMaintenanceBackupDocument,
+    variables: { id },
+  });
+
 export const mutateAnonymiseDatabase = (input: GQL.AnonymiseDatabaseInput) =>
   client.mutate<GQL.AnonymiseDatabaseMutation>({
     mutation: GQL.AnonymiseDatabaseDocument,

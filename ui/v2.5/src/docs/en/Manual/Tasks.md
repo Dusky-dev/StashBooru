@@ -169,6 +169,21 @@ Purge missing, and Verify files with removal turned on, scan the whole library b
 - A file that moved to a folder outside the library, or to a library folder that cannot be reached, cannot be found by the scan. Its entry is removed.
 - If you rename a file to the name of another file in the library, it keeps its own details. The entry of the file it replaced is shown with "(replaced …)" in its file name until missing files are removed, unless a scan finds that file elsewhere.
 
+## Putting removed entries back
+
+Before Purge missing, or Verify files with removal turned on, removes an entry, it is saved to a maintenance backup, with its tags, ratings, artists, characters, copyrights, galleries, markers, history, video cover and file details. If it cannot be saved, it is not removed. Each run has its own file in the backup directory, which only holds what that run removed. The last five are kept, and a run that removed nothing leaves none.
+
+To undo a run, choose **Put back** next to it under `Settings > Tasks > Backup`.
+
+- Entries come back marked as missing. Put the files back where they were and run a scan. If they stay missing, the next purge removes them again.
+- Nothing in the library is overwritten. If a scan already made new entries for the same files, also in another folder, the old details are added to those, and what you changed since then stays.
+- An entry is left out if a different file has its path now.
+- Links to tags, artists and other items that you deleted since then are left out.
+- Generated files, such as previews, are not saved. Generate them again.
+- The scan that runs first is not undone, and neither are other tasks, such as Full import. Make a full backup before those.
+
+Turn off **Save entries before maintenance removes them** in the same place to remove entries without saving them.
+
 ## Exporting and importing
 
 The import and export tasks read and write JSON files to the configured metadata directory. Import from file will merge your database with a file.
@@ -188,6 +203,8 @@ When including filesystem blob storage, the backup is stored as a zip file, with
 > **⚠️ Backup scope:** Neither backup option includes your media files, conversion/upscaling original-file restore caches, generated files, or configuration. Back up media, restore caches, and configuration separately. Generated files can be backed up or regenerated after restoring. A database backup alone cannot recover missing media or cached originals.
 
 **Original media backup** is available in **Settings → Tasks → Backup & maintenance**. It creates SHA-256-verified reusable snapshots of media files and can verify or restore them to a separate directory. The same feature also has a command-line helper, `scripts/media_library_backup.py`. It is experimental and does not replace database, configuration, conversion/upscaling-cache, or off-device backups. The P12/P13 workflows under **Settings → Experimental** link back to this backup tool as a prerequisite. See the [media library backup guide](https://github.com/Dusky-dev/StashBooru/blob/develop/docs/media-library-backup.md).
+
+Every new backup is checked. If it is damaged, the task shows an error and keeps the file, and the database itself may be damaged too. StashBooru also tries to put every saved maintenance run back onto it, without changing it, and shows the result next to the run. An update that changes the database layout can make an old run stop fitting. A maintenance backup only holds the entries that were removed, so it does not replace a full backup.
 
 For database-only backups, only the database file is copied into the destination. This is useful for quick backups before performing risky operations, or for users who do not use filesystem blob storage.
 

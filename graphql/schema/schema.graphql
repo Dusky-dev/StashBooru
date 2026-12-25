@@ -256,6 +256,9 @@ type Query {
   # System status
   systemStatus: SystemStatus!
 
+  "Lists the saved entries that maintenance tasks removed from the database, newest first"
+  maintenanceBackups: [MaintenanceBackup!]!
+
   # Job status
   jobQueue: [Job!]
   findJob(input: FindJobInput!): Job
@@ -591,6 +594,9 @@ type Mutation {
 
   "Backup the database. Optionally returns a link to download the database file"
   backupDatabase(input: BackupDatabaseInput!): String
+
+  "Puts the entries of a maintenance backup back into the database. Entries that are there already are not overwritten. Returns the job ID"
+  restoreMaintenanceBackup(id: ID!): ID!
 
   "DANGEROUS: Execute an arbitrary SQL statement that returns rows."
   querySQL(sql: String!, args: [Any]): SQLQueryResult!

@@ -412,6 +412,13 @@ jobs:
         PLAYWRIGHT_MODULE: ${{ runner.temp }}/first-library-tools/node_modules/playwright/index.mjs
         STASH_BROWSER_SCREENSHOTS: ${{ runner.temp }}/first-library-artifacts/backups
       run: node tests/browser/database-backups.mjs
+    - name: Maintenance backups on a real library
+      working-directory: ui/v2.5
+      env:
+        STASH_BROWSER_BINARY: ${{ runner.temp }}/first-library-binary/stash-linux
+        PLAYWRIGHT_MODULE: ${{ runner.temp }}/first-library-tools/node_modules/playwright/index.mjs
+        STASH_BROWSER_SCREENSHOTS: ${{ runner.temp }}/first-library-artifacts/maintenance-backups
+      run: node tests/browser/maintenance-backups.mjs
     - name: Native Artist Save and New and hierarchy retry
       working-directory: ui/v2.5
       env:

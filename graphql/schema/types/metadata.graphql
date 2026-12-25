@@ -209,6 +209,46 @@ input PurgeMissingInput {
   dryRun: Boolean
 }
 
+"The entries that one maintenance task removed from the database, saved so that they can be restored"
+type MaintenanceBackup {
+  "The name of its file in the backup directory"
+  id: ID!
+  "verify or purge_missing"
+  task: String!
+  createdAt: Time!
+  schemaVersion: Int!
+  "The newest full database backup in the backup directory at the time"
+  fullBackup: String
+
+  files: Int!
+  images: Int!
+  scenes: Int!
+  galleries: Int!
+
+  "The result of the last time it was checked against a new full database backup"
+  check: MaintenanceBackupCheck
+  "The result of the last time it was restored"
+  restored: MaintenanceBackupRestore
+}
+
+type MaintenanceBackupCheck {
+  checkedAt: Time!
+  "The full database backup that it was checked against"
+  fullBackup: String!
+  "Why it cannot be restored onto that backup, or null if it can"
+  error: String
+}
+
+type MaintenanceBackupRestore {
+  restoredAt: Time!
+  "Entries that were put back"
+  restored: Int!
+  "Entries that were in the library already"
+  present: Int!
+  "Entries that were left out, because a different file has their path now"
+  replaced: Int!
+}
+
 input CleanMetadataInput {
   paths: [String!]
 

@@ -1,3 +1,21 @@
+## StashBooru 1.74.0: undo for maintenance — 2026-12-25
+
+- On top of 1.73.0 (PR 532). Owner: back up before maintenance modifies the database,
+  save only what changes, keep about five, and check them against each new full backup.
+- `verifyPaths` with `purgeMissing`, `purgeMissing` and `metadataClean` write each
+  entry to `<database>.maintenance.<time>.jsonl.gz` in the backup directory, inside the
+  transaction that removes it (`internal/manager/maintenance_backup.go`). A failed
+  write rolls the removal back and stops the run.
+- `pkg/sqlite/removed_entries.go` reads and restores entries, on top of the trash
+  snapshots. A restore only adds and fills in, and can be repeated.
+- New full backups get `PRAGMA quick_check` and a trial restore of every saved run in a
+  transaction that is rolled back. The result is recorded and shown.
+- Setting `backup_before_maintenance`, on by default.
+- Checks: integration tests compare every table before a removal and after its restore;
+  browser test `maintenance-backups.mjs` on a real server.
+- Not covered: changes by the scan that runs first, Full import, generated files. The
+  check runs on backups from the Backup task, not on automatic pre-upgrade ones.
+
 ## StashBooru 1.73.1: files renamed onto other names keep their details — 2026-12-25
 
 - Baseline: 1.73.0. Owner asked for this fix after 1.73.0 listed it as a gap.

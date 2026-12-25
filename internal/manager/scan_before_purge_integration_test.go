@@ -56,9 +56,10 @@ func newPurgeLibrary(t *testing.T) *purgeLibrary {
 
 	db := sqlite.NewDatabase()
 	require.NoError(t, db.Open(filepath.Join(base, "purge.sqlite")))
+	cfg.SetInterface(config.Database, filepath.Join(base, "purge.sqlite"))
 	jobs := job.NewManager()
 	l.mgr = &Manager{
-		Config: cfg, Repository: db.Repository(), JobManager: jobs,
+		Config: cfg, Database: db, Repository: db.Repository(), JobManager: jobs,
 		FFMpeg: ffmpeg.NewEncoder(ffmpegPath), FFProbe: ffmpeg.NewFFProbe(probePath),
 		PluginCache: plugin.NewCache(cfg), Paths: &paths.Paths{}, scanSubs: &subscriptionManager{},
 		ImageService: &stashimage.Service{File: db.File, Repository: db.Image},

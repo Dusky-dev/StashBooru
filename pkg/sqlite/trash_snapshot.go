@@ -120,6 +120,8 @@ var imageTrashReferences = map[string]string{
 	"stack_id":       "visual_stacks",
 	"group_id":       "groups",
 	"primary_tag_id": "tags",
+	"image_id":       "images",
+	"scene_id":       "scenes",
 }
 
 // imageTrashRestoredColumns are the Image row columns written back; the ID,
@@ -296,7 +298,14 @@ func RestoreSceneFromTrash(ctx context.Context, sceneID int, snapshot *TrashSnap
 	if _, err := dbWrapper.Exec(ctx, "DELETE FROM scene_markers WHERE scene_id = ?", sceneID); err != nil {
 		return nil, fmt.Errorf("clearing markers: %w", err)
 	}
-	for _, m := range snapshot.Markers {
+	more, err := insertTrashMarkers(ctx, sceneID, snapshot.Markers)
+	return append(skipped, more...), err
+}
+
+// insertTrashMarkers adds markers to a Video, skipping those whose Tag is gone.
+func insertTrashMarkers(ctx context.Context, sceneID int, markers []TrashMarker) ([]string, error) {
+	var skipped []string
+	for _, m := range markers {
 		if ok, err := trashReferenceExists(ctx, "primary_tag_id", m.Marker["primary_tag_id"]); err != nil {
 			return nil, err
 		} else if !ok {

@@ -764,6 +764,26 @@
         "warning_blobs": "Blob files will not be included in the backup. This means that to successfully restore from the backup, the blob files must be present in the blob storage location.",
         "zip": "SQLite database file and blob files will be zipped into a single file, with the filename {filename_format}"
       },
+      "maintenance_backups": {
+        "check_failed": "Cannot be put back onto the full backup {backup}: {error}",
+        "check_ok": "Checked against the full backup {backup} on {date}: can be put back.",
+        "counts": "{images, plural, one {# image} other {# images}}, {videos, plural, one {# video} other {# videos}}, {galleries, plural, one {# gallery} other {# galleries}}",
+        "counts_files": "{files, plural, one {# file without its own entry} other {# files without their own entry}}",
+        "dialog_off": "Saving removed entries first is off, so this cannot be undone.",
+        "dialog_on": "The removed entries are saved first, so you can put them back from the Backup section.",
+        "empty": "Nothing saved yet.",
+        "enabled": "Save entries before maintenance removes them",
+        "enabled_desc": "Verify files with removal turned on, and Purge missing, save the entries they remove, with their tags, ratings and other details. The last five runs are kept in the backup directory. If entries cannot be saved, they are not removed.",
+        "heading": "Removed entries",
+        "heading_desc": "Put back what a maintenance run removed. Nothing that is in the library now is overwritten. Your media files are not part of this: entries come back as missing until a scan finds their files.",
+        "no_full_backup": "No full backup was made before it.",
+        "previous_full_backup": "Full backup before it: {backup}",
+        "restore": "Put back",
+        "restore_confirm": "Put the entries removed on {date} back into the library? Changes you made since then are kept.",
+        "restored": "Put back on {date}: {restored} restored, {present} already in the library, {replaced} left out because a different file has their path now.",
+        "task_purge_missing": "Purge missing",
+        "task_verify": "Verify files"
+      },
       "character_dedup": {
         "checked": "{scanned} Characters checked · {groups} eligible groups · {skipped} skipped Characters",
         "column_copyrights": "Copyrights",

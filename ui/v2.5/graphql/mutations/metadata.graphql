@@ -54,6 +54,10 @@ mutation BackupDatabase($input: BackupDatabaseInput!) {
   backupDatabase(input: $input)
 }
 
+mutation RestoreMaintenanceBackup($id: ID!) {
+  restoreMaintenanceBackup(id: $id)
+}
+
 mutation AnonymiseDatabase($input: AnonymiseDatabaseInput!) {
   anonymiseDatabase(input: $input)
 }

@@ -293,6 +293,8 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 		c.SetInterface(config.VideoFileNamingAlgorithm, *input.VideoFileNamingAlgorithm)
 	}
 
+	r.setConfigBool(config.BackupBeforeMaintenance, input.BackupBeforeMaintenance)
+
 	r.setConfigBool(config.CalculateMD5, input.CalculateMd5)
 	r.setConfigInt(config.ParallelTasks, input.ParallelTasks)
 	r.setConfigBool(config.PreviewAudio, input.PreviewAudio)
