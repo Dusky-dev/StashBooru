@@ -1,3 +1,17 @@
+## StashBooru 1.72.2: find moved Booru downloads — 2026-12-25
+
+- Baseline d08487e. Owner: a moved file should be found, not downloaded again.
+- Cause: a download record only counted while its file was at the recorded path
+  and inside the chosen folder.
+- When that path has no matching file, the record's library item is looked up by
+  ID, then by MD5 (Clean before the Scan gives the file a new item). The file must
+  be in a library and still have the downloaded bytes. The record is updated, so
+  later downloads find it directly.
+- Choosing a different folder still saves a copy there, unless that folder or one
+  below it already holds the file. Records of files between 256 and 512 MiB are now reused too.
+- Checks: new integration tests on a real SQLite library, full internal/api suite.
+- Not covered: a file moved but not scanned yet, or converted or edited later.
+
 ## StashBooru 1.72.1: grey out the whole downloaded card — 2026-12-24
 
 - Baseline 3964196. Owner: 1.72.0's grey looked like a black and white picture.
