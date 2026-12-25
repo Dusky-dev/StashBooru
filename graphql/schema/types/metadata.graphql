@@ -195,7 +195,7 @@ input VerifyPathsInput {
   "If true, only logs missing files to the log file and does not make any changes"
   dryRun: Boolean
 
-  "If true, removes any missing files from the database"
+  "If true, removes any missing files from the database. Scans the whole library first, so that moved files keep their entries"
   purgeMissing: Boolean
 }
 

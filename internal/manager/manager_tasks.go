@@ -526,6 +526,7 @@ func (s *Manager) VerifyPaths(ctx context.Context, options file.VerifyOptions) i
 		imageService: s.ImageService,
 		options:      options,
 		scanSubs:     s.scanSubs,
+		scanFirst:    s.scanBeforePurge,
 	}
 
 	return s.JobManager.Add(ctx, "Verifying paths...", &j)
@@ -547,6 +548,7 @@ func (s *Manager) PurgeMissing(ctx context.Context, options file.PurgeMissingOpt
 		imageService: s.ImageService,
 		options:      options,
 		scanSubs:     s.scanSubs,
+		scanFirst:    s.scanBeforePurge,
 	}
 
 	return s.JobManager.Add(ctx, "Purging missing files and folders...", &j)

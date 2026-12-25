@@ -117,6 +117,8 @@ func (m zipHierarchyMover) transferZipFolderHierarchy(ctx context.Context, zipFi
 		// add ZipFileID to new folder
 		logger.Debugf("adding zip file %s to folder %s", zipFileID, newFolder.Path)
 		newFolder.ZipFileID = &zipFileID
+		// the zip file was found, so its contents are not missing either
+		newFolder.MissingSince = nil
 		if err = m.folderStore.Update(ctx, newFolder); err != nil {
 			return err
 		}
@@ -162,6 +164,7 @@ func (m zipHierarchyMover) transferZipFileEntries(ctx context.Context, zipFileID
 
 		// update file parent folder
 		zfBase.ParentFolderID = newZfFolder.ID
+		zfBase.MissingSince = nil
 		logger.Debugf("moving %s to folder %s", zfBase.Path, newZfFolder.Path)
 		if err := m.files.Update(ctx, zf); err != nil {
 			return fmt.Errorf("updating file %s: %w", oldZfPath, err)

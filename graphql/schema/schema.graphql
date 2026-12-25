@@ -492,7 +492,7 @@ type Mutation {
   metadataClean(input: CleanMetadataInput!): ID! @deprecated(reason: "Use verifyPaths and purgeMissing instead")
   "Verifies the existence of files and folders in library, marking any missing items. Returns the job ID"
   verifyPaths(input: VerifyPathsInput!): ID!
-  "Cleans up any missing files and folders from the library. Returns the job ID"
+  "Cleans up any missing files and folders from the library. Unless it is a dry run, scans the whole library first, so that moved files keep their entries. Returns the job ID"
   purgeMissing(input: PurgeMissingInput!): ID!
   "Clean generated files. Returns the job ID"
   metadataCleanGenerated(input: CleanGeneratedInput!): ID!

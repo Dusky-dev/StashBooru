@@ -34,6 +34,7 @@ type verifyJob struct {
 	options  VerifyOptions
 
 	toDelete deleteSet
+	kept     keptEntries
 
 	missingFileHandler   missingFileFn
 	missingFolderHandler missingFolderFn
@@ -54,6 +55,9 @@ type VerifyOptions struct {
 	// PurgeMissing indicates if missing files should be purged. If true, missing files will be deleted from the database and any associated objects will be deleted as well.
 	// No effect if DryRun is true.
 	PurgeMissing bool
+
+	// PurgeGuard, if set, picks missing entries that must stay in the database when PurgeMissing is true.
+	PurgeGuard PurgeGuard
 
 	// PathFilter are used to determine if a file should be included.
 	// Excluded files are marked for cleaning.
@@ -124,6 +128,9 @@ func (s *deleteSet) len() int {
 
 func (j *verifyJob) init() {
 	j.toDelete = newDeleteSet()
+	if j.options.PurgeMissing && !j.options.DryRun {
+		j.kept.guard = j.options.PurgeGuard
+	}
 
 	switch {
 	case j.options.DryRun:
@@ -226,7 +233,7 @@ func (j *verifyJob) execute(ctx context.Context) error {
 			if ff.fileID != 0 {
 				j.purger.deleteFile(ctx, ff.fileID, j.toDelete.fileIDSet[ff.fileID])
 			}
-			if ff.folderID != 0 {
+			if ff.folderID != 0 && !j.kept.holdsKept(j.toDelete.folderIDSet[ff.folderID]) {
 				j.purger.deleteFolder(ctx, ff.folderID, j.toDelete.folderIDSet[ff.folderID])
 			}
 
@@ -268,7 +275,7 @@ func (j *verifyJob) assessFiles(ctx context.Context) error {
 
 			var err error
 			progress.ExecuteTask(fmt.Sprintf("Verifying file %s", path), func() {
-				if j.shouldClean(ctx, f) {
+				if j.shouldClean(ctx, f) && !j.kept.keepFile(ctx, f) {
 					err = j.handleMissingFile(ctx, f)
 				} else {
 					// increment progress, no further processing
@@ -374,7 +381,7 @@ func (j *verifyJob) assessFolders(ctx context.Context) error {
 
 			var err error
 			progress.ExecuteTask(fmt.Sprintf("Verifying folder %s", path), func() {
-				if j.shouldCleanFolder(ctx, f) {
+				if j.shouldCleanFolder(ctx, f) && !j.kept.keepFolder(ctx, f) {
 					err = j.handleMissingFolder(ctx, f)
 				} else {
 					// increment progress, no further processing
@@ -402,6 +409,10 @@ func (j *verifyJob) handleMissingFolder(ctx context.Context, folder *models.Fold
 		}
 
 		for _, cf := range containedFiles {
+			if j.kept.keepFile(ctx, cf) {
+				continue
+			}
+
 			logger.Infof("Marking contained file %q to clean", cf.Base().Path)
 			// progress is not incremented: assessFiles runs afterwards and counts these files
 			if _, err := j.missingFileHandler(ctx, cf); err != nil {

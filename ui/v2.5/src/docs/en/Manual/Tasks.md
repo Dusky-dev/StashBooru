@@ -157,6 +157,18 @@ Files marked as missing may be removed by the Purge missing task. Files and fold
 
 This task will remove files and folders marked as missing from the database, along with their associated metadata objects (e.g., scenes, images, and galleries) and generated files.
 
+## Scanning before files are removed
+
+Purge missing, and Verify files with removal turned on, scan the whole library before they remove anything. A file that you moved to another library folder is recognised by its contents and keeps its entry, with its tags, ratings and other details. The scan also adds any new files it finds, using the default options saved for the Scan task.
+
+- Nothing is removed if the scan is cancelled or cannot finish. The task then shows the reason. A folder that StashBooru may not read stops it too: fix its permissions or exclude it from the library.
+- Missing files are kept if their library folder cannot be reached or is empty, as when a drive is not connected. The log names the folder. If a library folder is gone for good, remove it from the library in the settings, and the next run removes its entries.
+- The same applies to a drive connected inside a library folder, if it leaves an empty folder behind. If it leaves no folder, StashBooru cannot tell it from a deleted folder, so add such a drive as its own library folder.
+- Missing files are also kept if they are behind a link whose target is missing, or if a file of the same size could not be read during the scan.
+- A dry run does not scan, because it must not change the database. It can list moved files that a real run would keep.
+- A file that moved to a folder outside the library, or to a library folder that cannot be reached, cannot be found by the scan. Its entry is removed.
+- A file renamed to the name of another file in the library is treated as new contents for that file. The other file's details then apply to it, and its own entry is removed.
+
 ## Exporting and importing
 
 The import and export tasks read and write JSON files to the configured metadata directory. Import from file will merge your database with a file.
