@@ -2,6 +2,7 @@ package file
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -39,6 +40,9 @@ import (
 // system. If one is, then the file is treated as renamed and its path is updated. If none are missing,
 // or many are, then the file is treated as a new file.
 //
+// If the contents at an existing path were replaced by those of another file that was moved there,
+// then the other file's entry takes over the path. See replacedByMove.
+//
 // If the file is not a renamed file, then the decorators are fired and the file is created, then
 // the applicable handlers are fired.
 type Scanner struct {
@@ -70,6 +74,10 @@ type Scanner struct {
 	Rescan bool
 
 	folderPathToID sync.Map
+
+	// moveMu guards deciding that an entry belongs to another path, since that
+	// can change the entry of a file that is being scanned at the same time.
+	moveMu sync.Mutex
 }
 
 // FingerprintCalculator calculates a fingerprint for the provided file.
@@ -591,7 +599,16 @@ func (s *Scanner) getFileFS(f *models.BaseFile) (models.FS, error) {
 	return fs.OpenZip(zipPath, zipSize)
 }
 
-func (s *Scanner) handleRename(ctx context.Context, f models.File, fp []models.Fingerprint, zipFilePath string) (models.File, error) {
+// lockMoves locks moveMu. The returned function unlocks it, and can be called again.
+func (s *Scanner) lockMoves() func() {
+	s.moveMu.Lock()
+	return sync.OnceFunc(s.moveMu.Unlock)
+}
+
+// findMoved returns the entries with the given fingerprints whose files are no
+// longer at their path, so f may be their new location. Entries whose path has
+// no file any more come first.
+func (s *Scanner) findMoved(ctx context.Context, f models.File, fp []models.Fingerprint, zipFilePath string) ([]models.File, error) {
 	var others []models.File
 
 	for _, tfp := range fp {
@@ -603,10 +620,14 @@ func (s *Scanner) handleRename(ctx context.Context, f models.File, fp []models.F
 		others = appendFileUnique(others, thisOthers)
 	}
 
-	var missing []models.File
+	var missing, replaced []models.File
 
 	fZipID := f.Base().ZipFileID
 	for _, other := range others {
+		if other.Base().ID == f.Base().ID {
+			continue
+		}
+
 		// if file is from a zip file, then only rename if both files are from the same zip file
 		otherZipID := other.Base().ZipFileID
 		if otherZipID != nil && (fZipID == nil || *otherZipID != *fZipID) {
@@ -642,7 +663,182 @@ func (s *Scanner) handleRename(ctx context.Context, f models.File, fp []models.F
 			// #4393 - if the file is no longer in the configured library paths, treat it as a move
 			logger.Debugf("File %q no longer in library paths. Treating as a move.", other.Base().Path)
 			missing = append(missing, other)
+		case otherZipID == nil:
+			holdsOther, err := s.holdsOtherFile(ctx, fs, other.Base(), info)
+			if err != nil {
+				return nil, err
+			}
+			if holdsOther {
+				replaced = append(replaced, other)
+			}
 		}
+	}
+
+	return append(missing, replaced...), nil
+}
+
+// isGone returns true if an entry's file is certainly no longer at its path. Unlike
+// findMoved, it does not count files that are excluded from the library or from
+// this scan, or that are on a drive that is not connected.
+func (s *Scanner) isGone(ctx context.Context, entry *models.BaseFile) (bool, error) {
+	info, err := s.FS.Lstat(entry.Path)
+	if err == nil {
+		return s.holdsOtherFile(ctx, s.FS, entry, info)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+
+	root := ""
+	for _, p := range s.RootPaths {
+		if len(p) > len(root) && fsutil.IsPathInDir(p, entry.Path) {
+			root = p
+		}
+	}
+	if root == "" {
+		return false, nil
+	}
+	d, err := s.FS.Open(root)
+	if err != nil {
+		return false, nil
+	}
+	defer d.Close()
+	// a drive that is not connected can leave an empty folder behind
+	entries, _ := d.ReadDir(1)
+	return len(entries) > 0, nil
+}
+
+// holdsOtherFile returns true if the file at an entry's path now has the
+// contents of another known file, as when files are renumbered. A file with
+// contents that are not known is taken to be edited in place.
+func (s *Scanner) holdsOtherFile(ctx context.Context, fs models.FS, entry *models.BaseFile, info fs.FileInfo) (bool, error) {
+	size, err := GetFileSize(fs, entry.Path, info)
+	if err != nil {
+		return false, nil
+	}
+	if size == entry.Size && ModTime(info).Equal(entry.ModTime) {
+		return false, nil
+	}
+
+	current := *entry
+	current.Size = size
+	const useExisting = false
+	fp, err := s.calculateFingerprints(fs, &current, entry.Path, useExisting)
+	if err != nil {
+		logger.Warnf("Cannot tell whether %q was replaced: %v", entry.Path, err)
+		return false, nil
+	}
+	if !contentsDiffer(fp, entry.Fingerprints) {
+		return false, nil
+	}
+
+	for _, tfp := range fp {
+		known, err := s.Repository.File.FindByFingerprint(ctx, tfp)
+		if err != nil {
+			return false, fmt.Errorf("getting files by fingerprint %v: %w", tfp, err)
+		}
+		for _, k := range known {
+			if k.Base().ID != entry.ID {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// contentsDiffer returns true if a fingerprint type that both have differs.
+// Unlike ContentsChanged, a newly calculated type is not a difference.
+func contentsDiffer(a, b models.Fingerprints) bool {
+	for _, fp := range a {
+		if other := b.For(fp.Type); other != nil && other.Fingerprint != fp.Fingerprint {
+			return true
+		}
+	}
+	return false
+}
+
+// replacedByMove checks whether the changed contents at an existing entry's
+// path are those of another entry's file that was moved there. If so, it
+// vacates the path so that the other entry can take it over. The existing
+// entry gets a name that no file has. It keeps its details until its file is
+// found elsewhere, or missing files are purged.
+//
+// It returns true if the path has no entry any more. The caller must hold moveMu.
+func (s *Scanner) replacedByMove(ctx context.Context, existing models.File, fp models.Fingerprints) (bool, error) {
+	path := existing.Base().Path
+
+	// the entry may have been moved since it was read
+	current, err := s.Repository.File.FindByPath(ctx, path, true)
+	if err != nil {
+		return false, fmt.Errorf("checking for existing file %q: %w", path, err)
+	}
+	if current == nil {
+		return true, nil
+	}
+
+	candidates, err := s.findMoved(ctx, current, fp, "")
+	if err != nil {
+		return false, err
+	}
+	var from string
+	for _, c := range candidates {
+		gone, err := s.isGone(ctx, c.Base())
+		if err != nil {
+			return false, err
+		}
+		if !gone {
+			// it would be moved instead of an entry that is gone
+			return false, nil
+		}
+		if from == "" {
+			from = c.Base().Path
+		}
+	}
+	if from == "" {
+		return false, nil
+	}
+
+	vacated := current.Clone()
+	base := vacated.Base()
+	ext := filepath.Ext(base.Basename)
+	base.Basename = fmt.Sprintf("%s (replaced %d)%s", strings.TrimSuffix(base.Basename, ext), base.ID, ext)
+	base.Path = filepath.Join(filepath.Dir(path), base.Basename)
+	base.UpdatedAt = time.Now()
+
+	logger.Infof("%s was replaced by %s. Keeping its entry as %s until missing files are removed", path, from, base.Path)
+
+	if err := s.Repository.WithTxn(ctx, func(ctx context.Context) error {
+		if err := s.Repository.File.Update(ctx, vacated); err != nil {
+			return fmt.Errorf("updating replaced file %q: %w", path, err)
+		}
+		if !s.IsZipFile(base.Basename) {
+			return nil
+		}
+
+		zipMover := zipHierarchyMover{
+			folderStore: s.Repository.Folder,
+			files:       s.Repository.File,
+			rootPaths:   s.RootPaths,
+		}
+		if err := zipMover.transferZipHierarchy(ctx, base.ID, path, base.Path); err != nil {
+			return fmt.Errorf("moving zip hierarchy for replaced zip file %q: %w", path, err)
+		}
+		return nil
+	}); err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
+// handleRename updates the entry of a file that was moved to f.
+func (s *Scanner) handleRename(ctx context.Context, f models.File, fp []models.Fingerprint, zipFilePath string) (models.File, error) {
+	unlock := s.lockMoves()
+	defer unlock()
+
+	missing, err := s.findMoved(ctx, f, fp, zipFilePath)
+	if err != nil {
+		return nil, err
 	}
 
 	n := len(missing)
@@ -681,6 +877,9 @@ func (s *Scanner) handleRename(ctx context.Context, f models.File, fp []models.F
 	}
 
 	if err := s.Repository.WithTxn(ctx, func(ctx context.Context) error {
+		// first hook, so that generating files does not hold up other moves
+		txn.AddPostCommitHook(ctx, func(ctx context.Context) { unlock() })
+
 		if err := s.Repository.File.Update(ctx, updated); err != nil {
 			return fmt.Errorf("updating file for rename %q: %w", newPath, err)
 		}
@@ -792,6 +991,10 @@ func (s *Scanner) onExistingFile(ctx context.Context, f ScannedFile, existing mo
 	fileModTime := f.ModTime
 	// #6326 - also force a rescan if the basename changed
 	updated := !fileModTime.Equal(base.ModTime) || base.Basename != f.Basename
+	// a file that was moved here can have the same mod time
+	if base.Size != 0 && base.Size != f.Size {
+		updated = true
+	}
 	forceRescan := s.Rescan
 
 	if !updated && !forceRescan {
@@ -824,6 +1027,8 @@ func (s *Scanner) onExistingFile(ctx context.Context, f ScannedFile, existing mo
 
 	oldFingerprints := existing.Base().Fingerprints
 	fingerprintChanged := fp.ContentsChanged(oldFingerprints)
+	// SetFingerprints below can change oldFingerprints in place
+	replaced := contentsDiffer(fp, oldFingerprints)
 
 	s.removeOutdatedFingerprints(existing, fp)
 	existing.SetFingerprints(fp)
@@ -833,8 +1038,27 @@ func (s *Scanner) onExistingFile(ctx context.Context, f ScannedFile, existing mo
 		return nil, err
 	}
 
+	unlock := func() {}
+	if existing.Base().ZipFileID == nil && replaced {
+		// hold on until the entry has its new contents
+		unlock = s.lockMoves()
+		defer unlock()
+
+		vacated, err := s.replacedByMove(ctx, existing, fp)
+		if err != nil {
+			return nil, err
+		}
+		if vacated {
+			unlock()
+			return s.onNewFile(ctx, f)
+		}
+	}
+
 	// queue file for update
 	if err := s.Repository.WithTxn(ctx, func(ctx context.Context) error {
+		// first hook, so that generating files does not hold up moves
+		txn.AddPostCommitHook(ctx, func(ctx context.Context) { unlock() })
+
 		if err := s.Repository.File.Update(ctx, existing); err != nil {
 			return fmt.Errorf("updating file %q: %w", path, err)
 		}

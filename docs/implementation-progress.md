@@ -1,3 +1,20 @@
+## StashBooru 1.73.1: files renamed onto other names keep their details — 2026-12-25
+
+- Baseline: 1.73.0. Owner asked for this fix after 1.73.0 listed it as a gap.
+- Cause: Scan looks a file up by path first, so new contents at a known path always
+  counted as an edit of that entry.
+- When the contents at a known path change, Scan now looks for another entry with
+  those contents whose file is gone from its own path, or whose path now holds yet
+  another known file (swaps, renumbering). That entry takes over the path; the old
+  one is renamed to "name (replaced ID).ext" and is relinked or cleaned as usual.
+- A size change now counts as an update even if the modification time is the same.
+- Edits with contents not in the library, and copies over a file whose source is
+  still there, update the entry in place as before.
+- Checks: integration tests for deletes, overwrites, swaps, rotations and renumbering,
+  with and without equal modification times, under the race detector.
+- Not covered: entries already mixed up; a renamed file whose old name was then
+  reused by a file that is new to the library.
+
 ## StashBooru 1.73.0: scan before missing files are removed — 2026-12-25
 
 - Baseline d08487e. Owner: destructive actions like Clean should run a scan first.
