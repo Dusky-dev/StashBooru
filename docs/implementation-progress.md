@@ -1,3 +1,12 @@
+## StashBooru 1.74.1: upstream fixes — 2026-12-26
+
+- Baseline 60018c0. Merges upstream develop 5720c0c (three commits after 37a7fe7:
+  #7420 scoped IPv6 addresses, #7422 marker console error, #7432 fingerprint submission).
+- No conflicts, migrations, or API or dependency changes. Merge with a merge commit, not
+  a squash, so the next upstream merge starts from here.
+- Checks: Go tests for the touched packages; UI type check, lint and unit tests.
+- Not verified: a real scoped IPv6 client, DLNA device or stash-box.
+
 ## StashBooru 1.74.0: undo for maintenance — 2026-12-25
 
 - On top of 1.73.0 (PR 532). Owner: back up before maintenance modifies the database,
