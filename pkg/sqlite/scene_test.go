@@ -4514,6 +4514,13 @@ func TestSceneQuerySorting(t *testing.T) {
 			-1,
 			-1,
 		},
+		{
+			"marker_count",
+			"marker_count",
+			models.SortDirectionEnumDesc,
+			sceneIdxWithMarkers,
+			-1,
+		},
 	}
 
 	qb := db.Scene

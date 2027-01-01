@@ -2,7 +2,7 @@ import { ProfileMergeButton } from "src/components/Shared/ProfileMergeModal";
 import { IdentitySources } from "src/components/Identities/identity";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FormattedMessage } from "react-intl";
-import { Helmet } from "react-helmet";
+import { Helmet } from "react-helmet-async";
 import { Col, Form, Row, Spinner, Tab, Tabs } from "react-bootstrap";
 import {
   Route,

@@ -12,6 +12,7 @@ import { PerformerDetailsPanel } from "../../../src/components/Performers/Perfor
 import { StudioEditPanel } from "../../../src/components/Studios/StudioDetails/StudioEditPanel";
 import { StudioDetailsPanel } from "../../../src/components/Studios/StudioDetails/StudioDetailsPanel";
 import { CopyrightDetailsPanel } from "../../../src/components/Tags/Copyrights";
+import { HelmetProvider } from "react-helmet-async";
 import { IntlProvider } from "react-intl";
 import { Settings } from "../../../src/components/Settings/Settings";
 import { MediaUploadDialog } from "../../../src/components/Shared/MediaUploadDialog";
@@ -272,50 +273,52 @@ function GenerateFixture() {
 }
 
 ReactDOM.render(
-  <ApolloProvider client={client}>
-    <BrowserRouter
-      basename={new URL(document.baseURI).pathname.replace(/\/$/, "")}
-    >
-      <IntlProvider locale="en-GB" messages={flatten(messages)}>
-        <ConfigurationProvider configuration={config}>
-          <ToastProvider>
-            <JobQueueProvider>
-              <main className="container-fluid pt-4">
-                <Switch>
-                  <Route path="/performers/7">
-                    <ProfileFixture kind="character" />
-                  </Route>
-                  <Route path="/studios/7/edit">
-                    <ArtistEditorFixture />
-                  </Route>
-                  <Route path="/studios/7">
-                    <ProfileFixture kind="artist" />
-                  </Route>
-                  <Route path="/copyrights/7">
-                    <ProfileFixture kind="copyright" />
-                  </Route>
-                  <Route path="/image-duplicates">
-                    <ImageDuplicates />
-                  </Route>
-                  <Route exact path="/trash">
-                    <Trash />
-                  </Route>
-                  <Route exact path="/upload-recovery">
-                    <UploadFixture />
-                  </Route>
-                  <Route exact path="/generate-tagging">
-                    <GenerateFixture />
-                  </Route>
-                  <Route>
-                    <Settings />
-                  </Route>
-                </Switch>
-              </main>
-            </JobQueueProvider>
-          </ToastProvider>
-        </ConfigurationProvider>
-      </IntlProvider>
-    </BrowserRouter>
-  </ApolloProvider>,
+  <HelmetProvider>
+    <ApolloProvider client={client}>
+      <BrowserRouter
+        basename={new URL(document.baseURI).pathname.replace(/\/$/, "")}
+      >
+        <IntlProvider locale="en-GB" messages={flatten(messages)}>
+          <ConfigurationProvider configuration={config}>
+            <ToastProvider>
+              <JobQueueProvider>
+                <main className="container-fluid pt-4">
+                  <Switch>
+                    <Route path="/performers/7">
+                      <ProfileFixture kind="character" />
+                    </Route>
+                    <Route path="/studios/7/edit">
+                      <ArtistEditorFixture />
+                    </Route>
+                    <Route path="/studios/7">
+                      <ProfileFixture kind="artist" />
+                    </Route>
+                    <Route path="/copyrights/7">
+                      <ProfileFixture kind="copyright" />
+                    </Route>
+                    <Route path="/image-duplicates">
+                      <ImageDuplicates />
+                    </Route>
+                    <Route exact path="/trash">
+                      <Trash />
+                    </Route>
+                    <Route exact path="/upload-recovery">
+                      <UploadFixture />
+                    </Route>
+                    <Route exact path="/generate-tagging">
+                      <GenerateFixture />
+                    </Route>
+                    <Route>
+                      <Settings />
+                    </Route>
+                  </Switch>
+                </main>
+              </JobQueueProvider>
+            </ToastProvider>
+          </ConfigurationProvider>
+        </IntlProvider>
+      </BrowserRouter>
+    </ApolloProvider>
+  </HelmetProvider>,
   document.getElementById("root")
 );

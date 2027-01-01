@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { Alert, Button, Tab, Row, Col, Form } from "react-bootstrap";
 import { Redirect, useLocation } from "react-router-dom";
 import { FormattedMessage } from "react-intl";
-import { Helmet } from "react-helmet";
+import { Helmet } from "react-helmet-async";
 import { useTitleProps } from "src/hooks/title";
 import { SettingsAboutPanel } from "./SettingsAboutPanel";
 import { SettingsConfigurationPanel } from "./SettingsSystemPanel";
