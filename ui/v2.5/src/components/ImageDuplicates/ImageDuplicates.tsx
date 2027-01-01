@@ -11,7 +11,7 @@ import {
 } from "react-bootstrap";
 import { FormattedMessage } from "react-intl";
 import { Link, useHistory, useLocation } from "react-router-dom";
-import { Helmet } from "react-helmet";
+import { Helmet } from "react-helmet-async";
 
 import { useImagesDestroy } from "src/core/StashService";
 import { useToast } from "src/hooks/Toast";

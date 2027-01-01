@@ -7,6 +7,7 @@ import {
   Observable,
 } from "@apollo/client";
 import { BrowserRouter } from "react-router-dom";
+import { HelmetProvider } from "react-helmet-async";
 import { IntlProvider } from "react-intl";
 import * as GQL from "../../../src/core/generated-graphql";
 import { ConfigurationProvider } from "../../../src/hooks/Config";
@@ -43,16 +44,18 @@ const configuration = {
   ui: { stackingEnabled: enabled },
 } as unknown as GQL.ConfigDataFragment;
 ReactDOM.render(
-  <ApolloProvider client={client}>
-    <BrowserRouter>
-      <IntlProvider locale="en-GB" messages={messages}>
-        <ConfigurationProvider configuration={configuration}>
-          <ToastProvider>
-            <ImageDuplicates />
-          </ToastProvider>
-        </ConfigurationProvider>
-      </IntlProvider>
-    </BrowserRouter>
-  </ApolloProvider>,
+  <HelmetProvider>
+    <ApolloProvider client={client}>
+      <BrowserRouter>
+        <IntlProvider locale="en-GB" messages={messages}>
+          <ConfigurationProvider configuration={configuration}>
+            <ToastProvider>
+              <ImageDuplicates />
+            </ToastProvider>
+          </ConfigurationProvider>
+        </IntlProvider>
+      </BrowserRouter>
+    </ApolloProvider>
+  </HelmetProvider>,
   document.getElementById("root")
 );

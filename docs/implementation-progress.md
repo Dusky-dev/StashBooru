@@ -1,3 +1,17 @@
+## StashBooru 1.75.0: upstream changes — 2027-01-01
+
+- Baseline 8c44c24. Merges upstream develop f76747a (four commits after 5720c0c:
+  #7453 page title, #7445 patchable file panels, #7424 marker count sort, #7455 lock icons).
+- Dependency change from upstream: `react-helmet` is replaced by `react-helmet-async`.
+  Conflicts in `index.tsx` and `Image.tsx` were around that import. The fork-only pages
+  (Media, Trash, Copyrights, image duplicates) moved to it too. It needs a
+  `HelmetProvider`, also in browser fixtures that mount those pages.
+- No migrations or API changes. Merge with a merge commit, not a squash.
+- Checks: Go scene query tests; UI type check, lint, unit tests and build; 12 browser
+  suites, including the two changed fixtures; a real server for page titles, the marker
+  sort and the video edit form.
+- Not verified: a third-party plugin that patches the new file panels.
+
 ## StashBooru 1.74.1: upstream fixes — 2026-12-26
 
 - Baseline 60018c0. Merges upstream develop 5720c0c (three commits after 37a7fe7:

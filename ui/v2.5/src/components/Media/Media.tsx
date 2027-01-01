@@ -1,4 +1,4 @@
-import { Helmet } from "react-helmet";
+import { Helmet } from "react-helmet-async";
 import { Redirect, useLocation } from "react-router-dom";
 import { useTitleProps } from "src/hooks/title";
 import { FilteredMediaList } from "./MediaList";
