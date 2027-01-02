@@ -1,7 +1,6 @@
-import { type MouseEvent, useState } from "react";
+import { useState } from "react";
 import { Dropdown } from "react-bootstrap";
-import { faArrowDown, faArrowUp } from "@fortawesome/free-solid-svg-icons";
-import { BooruIconButton } from "./BooruControls";
+import { ReorderHandle, reorderItems, useReorder } from "../Shared/Reorder";
 import { SourceIcon } from "./SourceIcon";
 import { type BooruSource } from "./browser";
 
@@ -24,11 +23,9 @@ export function SourceSelector({
       bi = order.indexOf(b.id);
     return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi);
   });
-  function move(index: number, direction: number) {
-    const ids = ordered.map((source) => source.id);
-    [ids[index], ids[index + direction]] = [ids[index + direction], ids[index]];
-    onOrder(ids);
-  }
+  const reorder = useReorder((source, target) =>
+    onOrder(reorderItems(ordered, source, target).map((item) => item.id))
+  );
   return (
     <Dropdown
       className="btn-group booru-source-selector"
@@ -51,8 +48,12 @@ export function SourceSelector({
         )}
       </Dropdown.Toggle>
       <Dropdown.Menu renderOnMount>
-        {ordered.map((source, index) => (
-          <div className="booru-source-option" key={source.id}>
+        {ordered.map((source) => (
+          <div
+            className={`booru-source-option${reorder.rowClass(source.id)}`}
+            key={source.id}
+            {...reorder.row(source.id, { grab: true })}
+          >
             <Dropdown.Item
               role="menuitemradio"
               aria-label={source.name}
@@ -65,23 +66,11 @@ export function SourceSelector({
             >
               <SourceIcon source={source} /> {source.name}
             </Dropdown.Item>
-            <BooruIconButton
-              icon={faArrowUp}
-              label={`Move ${source.name} up`}
-              disabled={index === 0}
-              onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                event.stopPropagation();
-                move(index, -1);
-              }}
-            />
-            <BooruIconButton
-              icon={faArrowDown}
-              label={`Move ${source.name} down`}
-              disabled={index === ordered.length - 1}
-              onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                event.stopPropagation();
-                move(index, 1);
-              }}
+            <ReorderHandle
+              reorder={reorder}
+              id={source.id}
+              label={source.name}
+              disabled={ordered.length < 2}
             />
           </div>
         ))}

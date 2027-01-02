@@ -1784,13 +1784,11 @@
     "resize": "Resize details panel",
     "customize": {
       "button": "Customize details",
-      "help": "Remove (×) or bring back (eye) any part of the details. Move parts with the arrows or by dragging them. Drag the panel's edge to resize it.",
+      "help": "Remove (×) or bring back (eye) any part of the details. Drag parts to move them. Drag the panel's edge to resize it.",
       "remove": "Remove {item}",
       "restore": "Bring back {item}",
       "reset": "{count, plural, =0 {Nothing removed} one {Bring back # removed item} other {Bring back # removed items}}",
       "reset_order": "Reset to default position",
-      "move_up": "Move {item} up",
-      "move_down": "Move {item} down",
       "done": "Done",
       "items": {
         "summary": "Date and file summary",
@@ -1993,6 +1991,10 @@
   "refer_to": "Please see {link}.",
   "related_studios": "Related",
   "release_notes": "Release Notes",
+  "reorder": {
+    "handle": "Drag {item} to reorder",
+    "help": "Drag to reorder, or press the Up and Down arrow keys"
+  },
   "resolution": "Resolution",
   "resume_time": "Resume Time",
   "scene": "Video",
@@ -2833,9 +2835,7 @@
     "add_post_link_image": "Add the post link to this Image's URLs",
     "add_post_link_video": "Add the post link to this Video's URLs",
     "md5_sites": "Sites for MD5 lookup",
-    "md5_sites_help": "Look up by MD5 asks the ticked Booru browser sources in the numbered order; use the arrows to change it. The first site with a match wins. Sources use the API keys saved in Booru settings. Sites that cannot search by MD5 are not listed.",
-    "md5_site_up": "Ask {name} earlier",
-    "md5_site_down": "Ask {name} later",
+    "md5_sites_help": "Look up by MD5 asks the ticked Booru browser sources in the numbered order; drag them to change it. The first site with a match wins. Sources use the API keys saved in Booru settings. Sites that cannot search by MD5 are not listed.",
     "md5_site_needs_key": "{name} (needs an API key in Booru settings)",
     "md5_sites_none": "No site is chosen, so Look up by MD5 is off.",
     "md5_sites_error": "Booru sources could not be loaded: {error}",

@@ -1362,3 +1362,55 @@ button.btn.lock-field-button {
   }
 }
 /* stylelint-enable selector-class-pattern */
+
+// Lists reordered by dragging (Reorder.tsx).
+.btn.reorder-handle {
+  cursor: grab;
+  flex-shrink: 0;
+  line-height: 1;
+  padding: 0.3rem 0.6rem;
+  touch-action: none;
+
+  &:disabled {
+    cursor: default;
+  }
+
+  @media (pointer: coarse) {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+
+.reorder-dragging {
+  background: rgba($primary, 0.2);
+
+  &,
+  .reorder-handle {
+    cursor: grabbing;
+  }
+}
+
+// Where the dragged row will land.
+.reorder-before,
+.reorder-after {
+  position: relative;
+
+  &::after {
+    background: $link-color;
+    content: "";
+    height: 3px;
+    left: 0;
+    pointer-events: none;
+    position: absolute;
+    right: 0;
+    z-index: 1;
+  }
+}
+
+.reorder-before::after {
+  top: -1px;
+}
+
+.reorder-after::after {
+  bottom: -1px;
+}

@@ -3,6 +3,11 @@ import { Button } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import * as GQL from "src/core/generated-graphql";
 import { useToast } from "src/hooks/Toast";
+import {
+  ReorderHandle,
+  reorderItems,
+  useReorder,
+} from "src/components/Shared/Reorder";
 
 type CopyrightValue = Pick<
   GQL.Copyright,
@@ -41,16 +46,12 @@ export const CopyrightChildrenOrderControl: React.FC<{
     setDirty(false);
   }, [orderedChildren]);
 
-  if (orderedChildren.length < 2) return null;
-
-  function move(index: number, delta: number) {
-    const target = index + delta;
-    if (target < 0 || target >= items.length) return;
-    const next = [...items];
-    [next[index], next[target]] = [next[target], next[index]];
-    setItems(next);
+  const reorder = useReorder((source, target) => {
+    setItems(reorderItems(items, source, target));
     setDirty(true);
-  }
+  }, saving);
+
+  if (orderedChildren.length < 2) return null;
 
   async function save() {
     setSaving(true);
@@ -72,31 +73,19 @@ export const CopyrightChildrenOrderControl: React.FC<{
   return (
     <div className="copyright-child-order mb-3">
       <div className="font-weight-bold mb-1">Sub-Copyright order</div>
-      {items.map((item, index) => (
+      {items.map((item) => (
         <div
           key={item.id}
-          className="d-flex align-items-center justify-content-between py-1"
+          className={`d-flex align-items-center justify-content-between py-1${reorder.rowClass(item.id)}`}
+          {...reorder.row(item.id, { grab: true })}
         >
           <Link to={`/copyrights/${item.id}`}>{item.name}</Link>
-          <div>
-            <Button
-              size="sm"
-              variant="secondary"
-              className="mr-1"
-              disabled={saving || index === 0}
-              onClick={() => move(index, -1)}
-            >
-              ↑
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={saving || index === items.length - 1}
-              onClick={() => move(index, 1)}
-            >
-              ↓
-            </Button>
-          </div>
+          <ReorderHandle
+            reorder={reorder}
+            id={item.id}
+            label={item.name}
+            disabled={saving}
+          />
         </div>
       ))}
       <Button

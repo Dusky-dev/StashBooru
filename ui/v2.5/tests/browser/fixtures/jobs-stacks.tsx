@@ -11,6 +11,7 @@ import { GraphQLError } from "graphql";
 import { BrowserRouter } from "react-router-dom";
 import { Button } from "react-bootstrap";
 import { IntlProvider } from "react-intl";
+import { messages } from "./messages";
 import Mousetrap from "mousetrap";
 import MousetrapPause from "mousetrap-pause";
 import * as GQL from "../../../src/core/generated-graphql";
@@ -293,7 +294,10 @@ ReactDOM.render(
     <BrowserRouter>
       <IntlProvider
         locale="en"
-        messages={{ "config.tasks.empty_queue": "No jobs queued." }}
+        messages={{
+          ...messages,
+          "config.tasks.empty_queue": "No jobs queued.",
+        }}
       >
         <ConfigurationProvider configuration={configuration}>
           <ToastProvider>

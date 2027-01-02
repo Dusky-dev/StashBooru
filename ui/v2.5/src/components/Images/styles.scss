@@ -187,15 +187,9 @@
     gap: 0.15rem;
   }
 
-  .image-details-item-move,
   .image-details-item-toggle {
     line-height: 1;
     padding: 0.2rem 0.4rem;
-  }
-
-  .image-details-item-movers {
-    display: flex;
-    gap: 0.15rem;
   }
 
   // A part holding parts of its own: buttons on a line above it.
@@ -212,19 +206,6 @@
     }
   }
 
-  &[draggable="true"] {
-    cursor: grab;
-  }
-
-  // Where a dragged part will land.
-  &.drop-before {
-    box-shadow: inset 0 2px 0 $link-color;
-  }
-
-  &.drop-after {
-    box-shadow: inset 0 -2px 0 $link-color;
-  }
-
   &.removed .image-details-item-content {
     opacity: 0.35;
   }
@@ -238,16 +219,6 @@
 // A label/value pair spans the details list and keeps its two columns.
 dl.details-list > .image-details-item-row {
   grid-column: 1 / -1;
-
-  // Narrow rows: the move arrows stack to leave the value its width.
-  .image-details-item-movers {
-    flex-direction: column;
-
-    .image-details-item-move {
-      font-size: 0.65rem;
-      padding: 0.05rem 0.35rem;
-    }
-  }
 
   > .image-details-item-content {
     display: grid;
