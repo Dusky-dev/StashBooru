@@ -1,3 +1,16 @@
+## StashBooru 1.76.1: dragging that carries the item — 2027-01-02
+
+- Baseline 092693f. Owner: 1.76.0 made dragging in the Image details panel feel less
+  polished; restore the earlier feel and use it for every drag.
+- 1.76.0 had replaced the panel's native drag, which showed the part under the cursor.
+  `Shared/Reorder.tsx` now carries a copy of the row (a popover, so menus do not clip
+  it), shows a grab cursor and uses the half of the row under the pointer.
+- Front page rows, Identify sources and `StringListInput` moved from native HTML5 drag to
+  the same hook, with a grip, touch and arrow keys.
+- Checks: type check, lint, unit tests; browser suites `image-details-panel`,
+  `settings-maintenance`, `booru-browser`, `jobs-stacks` and the new `reorder-lists`.
+- Not verified: a physical phone, Safari or Firefox.
+
 ## StashBooru 1.76.0: reorder by dragging — 2027-01-02
 
 - Baseline 942c652. Owner: switch every arrow-based reorder to dragging.

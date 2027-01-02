@@ -3,6 +3,12 @@ import { FormattedMessage, IntlShape, useIntl } from "react-intl";
 import { useFindSavedFilters } from "src/core/StashService";
 import { LoadingIndicator } from "../Shared/LoadingIndicator";
 import { Button, Form, Modal } from "react-bootstrap";
+import {
+  type IReorder,
+  ReorderHandle,
+  reorderItems,
+  useReorder,
+} from "../Shared/Reorder";
 import * as GQL from "src/core/generated-graphql";
 import { useConfigurationContext } from "src/hooks/Config";
 import {
@@ -232,6 +238,10 @@ interface IFilterRowProps {
   content: FrontPageContent;
   allSavedFilters: SavedFilter[];
   onDelete: () => void;
+  reorder: IReorder;
+  /** The only row, so there is nowhere to move it. */
+  only: boolean;
+  id: string;
 }
 
 const ContentRow: React.FC<IFilterRowProps> = (props: IFilterRowProps) => {
@@ -261,6 +271,14 @@ const ContentRow: React.FC<IFilterRowProps> = (props: IFilterRowProps) => {
         <div>
           <h2>{title()}</h2>
         </div>
+        <span className="ml-auto mr-2">
+          <ReorderHandle
+            reorder={props.reorder}
+            id={props.id}
+            label={title() ?? ""}
+            disabled={props.only}
+          />
+        </span>
         <Button
           variant="danger"
           title={intl.formatMessage({ id: "actions.delete" })}
@@ -288,7 +306,6 @@ export const FrontPageConfig: React.FC<IFrontPageConfigProps> = ({
 
   const [isAdd, setIsAdd] = useState(false);
   const [currentContent, setCurrentContent] = useState<FrontPageContent[]>([]);
-  const [dragIndex, setDragIndex] = useState<number | undefined>();
 
   useEffect(() => {
     if (!allFilters?.findSavedFilters) {
@@ -312,34 +329,19 @@ export const FrontPageConfig: React.FC<IFrontPageConfigProps> = ({
     }
   }, [allFilters, ui]);
 
-  function onDragStart(event: React.DragEvent<HTMLElement>, index: number) {
-    event.dataTransfer.effectAllowed = "move";
-    setDragIndex(index);
-  }
-
-  function onDragOver(event: React.DragEvent<HTMLElement>, index?: number) {
-    if (dragIndex !== undefined && index !== undefined && index !== dragIndex) {
-      const newFilters = [...currentContent];
-      const moved = newFilters.splice(dragIndex, 1);
-      newFilters.splice(index, 0, moved[0]);
-      setCurrentContent(newFilters);
-      setDragIndex(index);
-    }
-
-    event.dataTransfer.dropEffect = "move";
-    event.preventDefault();
-  }
-
-  function onDragOverDefault(event: React.DragEvent<HTMLDivElement>) {
-    event.dataTransfer.dropEffect = "move";
-    event.preventDefault();
-  }
-
-  function onDrop() {
-    // assume we've already set the temp filter list
-    // feed it up
-    setDragIndex(undefined);
-  }
+  const reorder = useReorder(
+    (source, target) => {
+      const rows = currentContent.map((content, index) => ({
+        id: String(index),
+        content,
+      }));
+      setCurrentContent(
+        reorderItems(rows, source, target).map((row) => row.content)
+      );
+    },
+    false,
+    true
+  );
 
   if (loading) {
     return <LoadingIndicator />;
@@ -376,17 +378,19 @@ export const FrontPageConfig: React.FC<IFrontPageConfigProps> = ({
         />
       )}
       <div className="recommendations-container recommendations-container-edit">
-        <div onDragOver={onDragOverDefault}>
+        <div>
           {currentContent.map((content, index) => (
             <div
               key={index}
-              draggable
-              onDragStart={(e) => onDragStart(e, index)}
-              onDragEnter={(e) => onDragOver(e, index)}
-              onDrop={() => onDrop()}
+              className={reorder.rowClass(String(index)).trim()}
+              {...reorder.row(String(index), {
+                grab: currentContent.length > 1,
+              })}
             >
               <ContentRow
-                key={index}
+                reorder={reorder}
+                only={currentContent.length < 2}
+                id={String(index)}
                 allSavedFilters={allFilters!.findSavedFilters}
                 content={content}
                 onDelete={() => deleteSavedFilter(index)}

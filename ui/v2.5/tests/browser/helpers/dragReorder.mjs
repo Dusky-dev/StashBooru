@@ -9,12 +9,18 @@ export async function dragReorder(
   { touch = false, cancel = false, shot } = {}
 ) {
   await grip.scrollIntoViewIfNeeded();
-  const centre = (box) => ({
-    x: box.x + box.width / 2,
-    y: box.y + Math.min(box.height / 2, 20),
-  });
-  const from = centre(await grip.boundingBox());
-  const to = centre(await target.boundingBox());
+  const start = await grip.boundingBox();
+  const end = await target.boundingBox();
+  const from = {
+    x: start.x + start.width / 2,
+    y: start.y + Math.min(start.height / 2, 20),
+  };
+  // The half of the target nearest the far side: below it when moving down,
+  // above it when moving up.
+  const to = {
+    x: end.x + end.width / 2,
+    y: end.y + end.height * (end.y > start.y ? 0.8 : 0.2),
+  };
   const at = (step) => ({
     x: from.x + ((to.x - from.x) * step) / 8,
     y: from.y + ((to.y - from.y) * step) / 8,
@@ -35,6 +41,17 @@ export async function dragReorder(
   await page.mouse.down();
   for (let step = 1; step <= 8; step++)
     await page.mouse.move(at(step).x, at(step).y);
+  // The picture of the row stays under the pointer, wherever the list scrolls.
+  await page.waitForTimeout(120);
+  const ghost = await page.locator(".reorder-ghost").boundingBox();
+  if (
+    !ghost ||
+    to.x < ghost.x ||
+    to.x > ghost.x + ghost.width ||
+    to.y < ghost.y ||
+    to.y > ghost.y + ghost.height
+  )
+    throw new Error(`row not under the pointer: ${JSON.stringify(ghost)}`);
   if (shot) await page.screenshot({ path: shot });
   if (cancel) await page.keyboard.press("Escape");
   await page.mouse.up();

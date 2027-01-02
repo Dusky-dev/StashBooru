@@ -578,8 +578,8 @@ export function VisualStackDialog({
         />
       </Form.Group>
       <small className="d-block mb-2">
-        Drag a member’s handle to reorder, or focus it and press the Up and Down
-        arrow keys. Save stack to apply the order.
+        Drag members to reorder them, or focus a handle and press the Up and
+        Down arrow keys. Save stack to apply the order.
       </small>
       <div className="sr-only" role="status">
         {orderMessage}
@@ -590,7 +590,7 @@ export function VisualStackDialog({
             className={`visual-stack-editor-member${memberReorder.rowClass(m.id)}`}
             key={m.id}
             data-member-id={m.id}
-            {...memberReorder.row(m.id)}
+            {...memberReorder.row(m.id, { grab: !busy && rows.length > 1 })}
           >
             <ReorderHandle
               reorder={memberReorder}

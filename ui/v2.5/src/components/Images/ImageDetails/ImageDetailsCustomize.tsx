@@ -242,7 +242,7 @@ export const DetailsItem: React.FC<
       data-details-item={id}
       data-details-group={slot?.group}
       {...(slot
-        ? customize.reorder.row(id, { group: slot.group, grab: true })
+        ? customize.reorder.row(id, { group: slot.group, grab: !slot.only })
         : {})}
     >
       <div className="image-details-item-content" aria-hidden={removed}>

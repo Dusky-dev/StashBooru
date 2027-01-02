@@ -187,9 +187,20 @@
     gap: 0.15rem;
   }
 
-  .image-details-item-toggle {
+  .image-details-item-toggle,
+  .reorder-handle {
     line-height: 1;
     padding: 0.2rem 0.4rem;
+  }
+
+  // Matches the button beside it.
+  .reorder-handle {
+    background-color: $secondary;
+
+    @media (pointer: coarse) {
+      min-height: 32px;
+      min-width: 32px;
+    }
   }
 
   // A part holding parts of its own: buttons on a line above it.

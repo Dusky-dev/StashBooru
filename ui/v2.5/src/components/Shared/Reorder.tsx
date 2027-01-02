@@ -21,6 +21,8 @@ const dragThreshold = 6;
 const dropMargin = 40;
 /** Holding the pointer this close to the edge scrolls the list. */
 const scrollEdge = 36;
+/** The most of a tall row that is shown following the pointer. */
+const ghostHeight = 220;
 
 interface IGesture {
   source: string;
@@ -80,6 +82,62 @@ function visibleBox(scroller: HTMLElement) {
   };
 }
 
+/**
+ * A picture of the row that follows the pointer. It sits next to the row, so
+ * that the list's own styles still apply to it.
+ */
+function carry(row: HTMLElement, startX: number, startY: number) {
+  const box = row.getBoundingClientRect();
+  const ghost = row.cloneNode(true) as HTMLElement;
+  const copies = [ghost, ...ghost.querySelectorAll<HTMLElement>("*")];
+  const selects = row.querySelectorAll("select");
+  ghost.querySelectorAll("select").forEach((select, index) => {
+    select.selectedIndex = selects[index].selectedIndex;
+  });
+  for (const copy of copies) {
+    // A copied radio button with the same name would untick the real one.
+    for (const { name } of [...copy.attributes])
+      if (name === "id" || name === "name" || name.startsWith("data-"))
+        copy.removeAttribute(name);
+  }
+  ghost.classList.add("reorder-ghost");
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.setAttribute("inert", "");
+  // The browser's popover styles would replace these where the row sets none.
+  const { padding, borderWidth, borderStyle, borderColor } =
+    getComputedStyle(row);
+  Object.assign(ghost.style, {
+    padding,
+    borderWidth,
+    borderStyle,
+    borderColor,
+    height: `${Math.min(box.height, ghostHeight)}px`,
+    inset: "0 auto auto 0",
+    width: `${box.width}px`,
+  });
+  // A popover is above everything and is not cut off by a scrolling menu.
+  const popover = "showPopover" in ghost;
+  if (popover) ghost.setAttribute("popover", "manual");
+  row.after(ghost);
+  if (popover) ghost.showPopover();
+  // Older browsers: inside a transformed parent, such as an open menu, 0 is
+  // not the corner of the window.
+  const origin = ghost.getBoundingClientRect();
+  // Of a tall row, show the piece that was grabbed.
+  const offset = startY - box.top;
+  const grabY = Math.min(offset, ghostHeight / 2);
+  if (box.height > ghostHeight) ghost.scrollTop = offset - grabY;
+  const shownY = offset - ghost.scrollTop;
+  return {
+    move(x: number, y: number) {
+      const left = x - (startX - box.left) - origin.left;
+      const top = y - shownY - origin.top;
+      ghost.style.transform = `translate(${left}px, ${top}px)`;
+    },
+    remove: () => ghost.remove(),
+  };
+}
+
 /** Menus and dialogs may close when Escape is released, not pressed. */
 function suppressEscapeRelease() {
   const block = (event: globalThis.KeyboardEvent) => {
@@ -114,6 +172,7 @@ export interface IReorder {
   ) => {
     "data-reorder-id": string;
     "data-reorder-group": string;
+    "data-reorder-grab"?: true;
     onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
   };
   /** The row's drag state as a class name, or "". */
@@ -130,9 +189,14 @@ export interface IReorder {
  * Reordering a vertical list by dragging, with a mouse, pen or finger, or
  * with the arrow keys on a focused ReorderHandle. Nothing moves until the
  * drop, so Escape or letting go elsewhere leaves the order alone. Rows only
- * move within their group.
+ * move within their group. `byPosition`: ids are positions in the list, so a
+ * moved row takes on the id of the place it lands in.
  */
-export function useReorder(onMove: ReorderMove, disabled = false): IReorder {
+export function useReorder(
+  onMove: ReorderMove,
+  disabled = false,
+  byPosition = false
+): IReorder {
   const scope = useId();
   const gesture = useRef<IGesture>();
   const cleanup = useRef<() => void>();
@@ -184,6 +248,7 @@ export function useReorder(onMove: ReorderMove, disabled = false): IReorder {
       };
       gesture.current = current;
       let frame = 0;
+      let ghost: ReturnType<typeof carry> | undefined;
 
       const find = (): IDrag => {
         const nothing = { source, group, after: false };
@@ -214,12 +279,17 @@ export function useReorder(onMove: ReorderMove, disabled = false): IReorder {
           }
         });
         const from = list.findIndex((row) => row.dataset.reorderId === source);
-        if (at < 0 || from < 0 || at === from) return nothing;
+        if (at < 0 || from < 0) return nothing;
+        // The half of the row under the pointer picks the gap to drop into.
+        const rect = list[at].getBoundingClientRect();
+        const gap = y > (rect.top + rect.bottom) / 2 ? at + 1 : at;
+        const to = gap > from ? gap - 1 : gap;
+        if (to === from) return nothing;
         return {
           source,
           group,
-          target: list[at].dataset.reorderId,
-          after: at > from,
+          target: list[to].dataset.reorderId,
+          after: to > from,
         };
       };
 
@@ -269,6 +339,7 @@ export function useReorder(onMove: ReorderMove, disabled = false): IReorder {
         if (e.pointerType === "mouse" && !(e.buttons & 1)) return stop();
         current.x = e.clientX;
         current.y = e.clientY;
+        ghost?.move(current.x, current.y);
         if (
           current.scrollers ||
           Math.hypot(current.x - current.startX, current.y - current.startY) <
@@ -277,6 +348,9 @@ export function useReorder(onMove: ReorderMove, disabled = false): IReorder {
           return;
         current.scrollers = scrollParents(current.element);
         current.element.setPointerCapture(current.pointerID);
+        const row = current.element.closest<HTMLElement>("[data-reorder-id]");
+        ghost = row ? carry(row, current.startX, current.startY) : undefined;
+        ghost?.move(current.x, current.y);
         setDrag({ source, group, after: false });
         tick();
       };
@@ -315,6 +389,7 @@ export function useReorder(onMove: ReorderMove, disabled = false): IReorder {
       window.addEventListener("selectstart", block, true);
       cleanup.current = () => {
         cancelAnimationFrame(frame);
+        ghost?.remove();
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
         window.removeEventListener("pointercancel", cancel);
@@ -332,19 +407,25 @@ export function useReorder(onMove: ReorderMove, disabled = false): IReorder {
   const step = useCallback(
     (handle: HTMLElement, id: string, by: -1 | 1, group = "") => {
       if (latest.current.disabled) return;
-      const ids = rows(group).map((row) => row.dataset.reorderId);
+      const list = rows(group);
+      const ids = list.map((row) => row.dataset.reorderId);
       const at = ids.indexOf(id);
       const target = at < 0 ? undefined : ids[at + by];
       if (!target) return;
+      const focus = byPosition
+        ? list[at + by].querySelector<HTMLElement>(".reorder-handle")
+        : handle;
       latest.current.onMove(id, target, by === 1, group);
+      // At once, so that a quick second press moves the same row on.
+      if (byPosition) focus?.focus({ preventScroll: true });
       // Moving the row in the page can drop focus from its handle.
       requestAnimationFrame(() => {
-        if (!handle.isConnected) return;
-        handle.focus({ preventScroll: true });
-        handle.scrollIntoView({ block: "nearest" });
+        if (!focus?.isConnected) return;
+        focus.focus({ preventScroll: true });
+        focus.scrollIntoView({ block: "nearest" });
       });
     },
-    [rows]
+    [rows, byPosition]
   );
 
   return useMemo(
@@ -352,6 +433,7 @@ export function useReorder(onMove: ReorderMove, disabled = false): IReorder {
       row: (id, { group = "", grab = false } = {}) => ({
         "data-reorder-id": id,
         "data-reorder-group": `${scope}${group}`,
+        "data-reorder-grab": grab || undefined,
         onPointerDown: grab
           ? (event) => {
               // Touch keeps scrolling the page; it drags by the handle.

@@ -485,25 +485,6 @@ button.collapse-button {
       margin-bottom: 0;
     }
   }
-
-  .btn.drag-handle {
-    display: inline-block;
-    margin: -0.25em 0.25em -0.25em -0.25em;
-    padding: 0.25em 0.5em 0.25em;
-
-    &:not(:disabled):not(.disabled) {
-      cursor: move;
-    }
-
-    &:hover,
-    &:active,
-    &:focus,
-    &:focus:active {
-      background-color: initial;
-      border-color: initial;
-      box-shadow: initial;
-    }
-  }
 }
 
 .bulk-update-date-input {
@@ -1381,13 +1362,35 @@ button.btn.lock-field-button {
   }
 }
 
+// The whole row can be dragged with a mouse.
+[data-reorder-grab] {
+  cursor: grab;
+}
+
+// The row being dragged keeps its place, faded, until the drop.
 .reorder-dragging {
-  background: rgba($primary, 0.2);
+  opacity: 0.4;
 
   &,
   .reorder-handle {
     cursor: grabbing;
   }
+}
+
+// Its picture, which follows the pointer.
+.reorder-ghost {
+  background: $card-bg;
+  border-radius: 0.25rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  box-sizing: border-box;
+  color: inherit;
+  margin: 0;
+  // See-through enough to show the line under it.
+  opacity: 0.65;
+  overflow: hidden;
+  pointer-events: none;
+  position: fixed;
+  z-index: 2000;
 }
 
 // Where the dragged row will land.

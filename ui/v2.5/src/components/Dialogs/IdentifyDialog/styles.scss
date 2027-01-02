@@ -8,22 +8,6 @@
   .list-group-item {
     background-color: $textfield-bg;
     padding: 0.25em;
-
-    .drag-handle {
-      cursor: move;
-      display: inline-block;
-      margin: -0.25em 0.25em -0.25em -0.25em;
-      padding: 0.25em 0.5em 0.25em;
-    }
-
-    .drag-handle:hover,
-    .drag-handle:active,
-    .drag-handle:focus,
-    .drag-handle:focus:active {
-      background-color: initial;
-      border-color: initial;
-      box-shadow: initial;
-    }
   }
 }
 
