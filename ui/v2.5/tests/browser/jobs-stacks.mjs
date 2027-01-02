@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createServer } from "vite";
+import { dragReorder } from "./helpers/dragReorder.mjs";
 
 // Mount native providers, viewer and Bootstrap controls against an isolated
 // Apollo transport. No catalogue writes, server, workers or real media required.
@@ -51,48 +52,16 @@ const selected = (page, key) =>
     .locator(`[data-member-id="${key}"][aria-pressed="true"]`)
     .waitFor();
 
-async function drag(page, source, target, cancel = false) {
-  const handle = row(page, source).getByRole("button", {
-    name: `Drag ${source} to reorder`,
-    exact: true,
-  });
-  await handle.scrollIntoViewIfNeeded();
-  const from = await handle.boundingBox();
-  const to = await row(page, target).boundingBox();
-  if (page.viewportSize().width < 500) {
-    const session = await page.context().newCDPSession(page);
-    const x = from.x + from.width / 2;
-    const y = from.y + from.height / 2;
-    const endX = to.x + to.width / 2;
-    const endY = to.y + to.height / 2;
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x, y }],
-    });
-    for (let step = 1; step <= 8; step++) {
-      await session.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [
-          { x: x + ((endX - x) * step) / 8, y: y + ((endY - y) * step) / 8 },
-        ],
-      });
-    }
-    if (cancel) await page.keyboard.press("Escape");
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-    await session.detach();
-    return;
-  }
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
-    steps: 8,
-  });
-  if (cancel) await page.keyboard.press("Escape");
-  await page.mouse.up();
-}
+const drag = (page, source, target, cancel = false) =>
+  dragReorder(
+    page,
+    row(page, source).getByRole("button", {
+      name: `Drag ${source} to reorder`,
+      exact: true,
+    }),
+    row(page, target),
+    { touch: page.viewportSize().width < 500, cancel }
+  );
 
 let activePage;
 try {
@@ -255,13 +224,13 @@ try {
       await row(page, "image:2").getByRole("combobox").inputValue(),
       "Restoration"
     );
-    // The existing keyboard controls remain usable after a drag.
-    const up = row(page, "image:1").getByRole("button", {
-      name: "Move image:1 up",
+    // The handle also moves its row with the arrow keys, and keeps focus.
+    const grip = row(page, "image:1").getByRole("button", {
+      name: "Drag image:1 to reorder",
       exact: true,
     });
-    await up.focus();
-    await page.keyboard.press("Enter");
+    await grip.focus();
+    await page.keyboard.press("ArrowUp");
     assert.deepEqual(await order(page), [
       "scene:1",
       "image:1",

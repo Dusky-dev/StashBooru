@@ -3,14 +3,9 @@ import { useApolloClient } from "@apollo/client";
 import { Alert, Button, Form } from "react-bootstrap";
 import * as GQL from "src/core/generated-graphql";
 import { ModalComponent } from "../Shared/Modal";
-import {
-  parseMemberURL,
-  reorderStackMembers,
-  stackKey,
-  stackPath,
-} from "./identity";
+import { parseMemberURL, stackKey, stackPath } from "./identity";
 import { StackMember, memberThumbnail, memberTitle } from "./media";
-import { useMemberDrag } from "./useMemberDrag";
+import { ReorderHandle, reorderItems, useReorder } from "../Shared/Reorder";
 
 interface Props {
   stackID?: string;
@@ -57,14 +52,14 @@ export function VisualStackDialog({
   }, []);
   const [orderMessage, setOrderMessage] = useState("");
   function reorder(source: string, target: string) {
-    const next = reorderStackMembers(rows, source, target);
+    const next = reorderItems(rows, source, target);
     if (next === rows) return;
     setRows(next);
     setOrderMessage(
       `${source} moved to position ${next.findIndex((row) => row.id === source) + 1} of ${next.length}.`
     );
   }
-  const memberDrag = useMemberDrag(busy, reorder);
+  const memberReorder = useReorder(reorder, busy);
   const query = GQL.useFindVisualStackQuery({
     variables: { id: targetID ?? "" },
     skip: !targetID,
@@ -272,10 +267,6 @@ export function VisualStackDialog({
       await refresh();
       if (mounted.current) onClose();
     });
-  function move(index: number, direction: -1 | 1) {
-    const target = rows[index + direction];
-    if (target) reorder(rows[index].id, target.id);
-  }
   const reviewMember = (media?: GQL.MediaReferenceInput) =>
     run(async () => {
       if (!media)
@@ -586,45 +577,27 @@ export function VisualStackDialog({
           onChange={(e) => setTitle(e.target.value)}
         />
       </Form.Group>
-      <small id="visual-stack-order-help" className="d-block mb-2">
-        Drag a member’s handle to reorder, or use its up/down buttons. Save
-        stack to apply the order.
+      <small className="d-block mb-2">
+        Drag a member’s handle to reorder, or focus it and press the Up and Down
+        arrow keys. Save stack to apply the order.
       </small>
       <div className="sr-only" role="status">
         {orderMessage}
       </div>
-      <div
-        className="visual-stack-editor"
-        ref={memberDrag.editorRef}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && memberDrag.drag) {
-            e.preventDefault();
-            e.stopPropagation();
-            memberDrag.cancel();
-          }
-        }}
-      >
-        {rows.map((m, i) => (
+      <div className="visual-stack-editor">
+        {rows.map((m) => (
           <div
-            className={`visual-stack-editor-member${memberDrag.drag?.source === m.id ? " dragging" : ""}${memberDrag.drag?.target === m.id && memberDrag.drag.source !== m.id ? (rows.findIndex((row) => row.id === memberDrag.drag?.source) < i ? " drop-after" : " drop-before") : ""}`}
+            className={`visual-stack-editor-member${memberReorder.rowClass(m.id)}`}
             key={m.id}
             data-member-id={m.id}
+            {...memberReorder.row(m.id)}
           >
-            <Button
-              size="sm"
-              variant="secondary"
-              className="visual-stack-drag-handle"
-              aria-label={`Drag ${m.id} to reorder`}
-              aria-describedby="visual-stack-order-help"
+            <ReorderHandle
+              reorder={memberReorder}
+              id={m.id}
+              label={m.id}
               disabled={busy}
-              onPointerDown={(e) => memberDrag.onPointerDown(m.id, e)}
-              onPointerMove={memberDrag.onPointerMove}
-              onPointerUp={memberDrag.onPointerUp}
-              onPointerCancel={memberDrag.cancel}
-              onLostPointerCapture={memberDrag.cancel}
-            >
-              ↕
-            </Button>
+            />
             <img src={memberThumbnail(m)} alt="" />
             <div className="visual-stack-member-info">
               <a href={stackPath(m.media)}>{memberTitle(m)}</a>
@@ -680,22 +653,6 @@ export function VisualStackDialog({
                   }}
                 />
               )}
-              <Button
-                size="sm"
-                disabled={busy || i === 0}
-                aria-label={`Move ${m.id} up`}
-                onClick={() => move(i, -1)}
-              >
-                ↑
-              </Button>
-              <Button
-                size="sm"
-                disabled={busy || i === rows.length - 1}
-                aria-label={`Move ${m.id} down`}
-                onClick={() => move(i, 1)}
-              >
-                ↓
-              </Button>
               <Button
                 size="sm"
                 variant="secondary"

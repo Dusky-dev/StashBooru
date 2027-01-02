@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createServer } from "vite";
+import { dragReorder } from "./helpers/dragReorder.mjs";
 
 const engines = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const server = await createServer({
@@ -4023,23 +4024,54 @@ try {
       .nth(1)
       .getByRole("menuitemradio")
       .getAttribute("aria-label");
+    const sourceRows = page.locator(".booru-source-option");
+    const firstSource = () =>
+      sourceRows.first().getByRole("menuitemradio").getAttribute("aria-label");
+    const originalFirst = await firstSource();
+    const sourceButton = page.getByRole("button", {
+      name: "Source",
+      exact: true,
+    });
+    const chosenSource = await sourceButton.innerText();
+    await dragReorder(
+      page,
+      sourceRows.nth(1).locator(".reorder-handle"),
+      sourceRows.first(),
+      {
+        touch: viewport.width < 500,
+        shot: process.env.STASH_BROWSER_SCREENSHOTS
+          ? path.join(
+              process.env.STASH_BROWSER_SCREENSHOTS,
+              `booru-source-order-${viewport.width}.png`
+            )
+          : undefined,
+      }
+    );
+    assert.equal(await firstSource(), movingName);
+    // Escape leaves the order, the open menu and the chosen source alone, and
+    // so does a mouse drag of the option itself.
+    await dragReorder(
+      page,
+      sourceRows.nth(1).getByRole("menuitemradio"),
+      sourceRows.first(),
+      { cancel: true }
+    );
+    assert.equal(await firstSource(), movingName);
+    await dragReorder(
+      page,
+      sourceRows.nth(1).getByRole("menuitemradio"),
+      sourceRows.first()
+    );
+    assert.equal(await firstSource(), originalFirst);
+    assert.equal(await sourceButton.getAttribute("aria-expanded"), "true");
+    assert.equal(await sourceButton.innerText(), chosenSource);
     await page
-      .getByRole("button", { name: `Move ${movingName} up`, exact: true })
-      .click();
-    assert.equal(
-      await page
-        .locator(".booru-source-option")
-        .first()
-        .getByRole("menuitemradio")
-        .getAttribute("aria-label"),
-      movingName
-    );
-    assert.equal(
-      await page
-        .getByRole("button", { name: `Move ${movingName} up`, exact: true })
-        .isDisabled(),
-      true
-    );
+      .getByRole("button", {
+        name: `Drag ${movingName} to reorder`,
+        exact: true,
+      })
+      .press("ArrowUp");
+    assert.equal(await firstSource(), movingName);
     await page.locator(".booru-heading h2").click();
     assert.equal(
       await page

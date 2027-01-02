@@ -1,3 +1,19 @@
+## StashBooru 1.76.0: reorder by dragging — 2027-01-02
+
+- Baseline 942c652. Owner: switch every arrow-based reorder to dragging.
+- `Shared/Reorder.tsx` (`useReorder`, `ReorderHandle`) replaces the up/down buttons in
+  the MD5 lookup sites, Booru source menu, Image details parts, stack editor and
+  Sub-Copyright order. It grew out of the stack editor's `useMemberDrag`, now removed.
+- Pointer events, so touch works by the grip. A mouse can drag the whole row, except in
+  the stack editor. Up/Down on a focused grip move the row. Escape cancels the drag only.
+- Checks: type check, lint, unit tests, production UI build; browser suites
+  `settings-maintenance`, `booru-browser`, `jobs-stacks` and `image-details-panel` (which
+  now covers Sub-Copyright order) on desktop and with touch events on a phone viewport.
+- Not verified: a physical phone, Safari or Firefox. Activating the grip with a screen
+  reader's tap does nothing; it needs a drag or the arrow keys.
+- Left alone: front page rows, Identify sources and text lists already drag, with native
+  HTML5 drag.
+
 ## StashBooru 1.75.0: upstream changes — 2027-01-01
 
 - Baseline 8c44c24. Merges upstream develop f76747a (four commits after 5720c0c:

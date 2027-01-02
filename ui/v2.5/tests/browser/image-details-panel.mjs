@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { dragReorder } from "./helpers/dragReorder.mjs";
 import { startIsolatedServer } from "./helpers/isolated-server.mjs";
 
 // Image details panel: filename layout tokens, resizing, hiding and the
@@ -184,7 +185,7 @@ async function check(viewport, label) {
   await done.click();
   assert.equal(await md5Label.count(), 1, "a removed part comes back");
 
-  // Parts move with the arrows or by dragging, within their group, and the
+  // Parts move with the arrow keys or by dragging, within their group, and the
   // order is remembered until reset.
   const order = (group) =>
     page.evaluate(
@@ -203,22 +204,17 @@ async function check(viewport, label) {
   assert.equal(await resetOrder.isDisabled(), true, "nothing moved yet");
   const defaultDetails = await order("details");
   assert.equal(defaultDetails.at(-1), "file_info");
-  await page.getByRole("button", { name: "Move Path down" }).click();
+  const grip = (name) =>
+    page.getByRole("button", { name: `Drag ${name} to reorder`, exact: true });
+  await grip("Path").press("ArrowDown");
   assert.equal(await firstLabel(), "MD5 Checksum:", "Path moved below MD5");
-  assert.equal(
-    await page
-      .getByRole("button", { name: "Move MD5 Checksum up" })
-      .isDisabled(),
-    true,
-    "the first part cannot move up"
-  );
-  // Both ends of a drag on screen: the page does not scroll mid-drag.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page
-    .locator('[data-details-item="toolbar"]')
-    .dragTo(page.locator('[data-details-item="subheader"]'), {
-      targetPosition: { x: 20, y: 3 },
-    });
+  await dragReorder(
+    page,
+    grip("Rating and actions"),
+    page.locator('[data-details-item="subheader"]'),
+    { touch: label === "mobile" }
+  );
   const header = await order("header");
   assert.ok(
     header.indexOf("toolbar") >= 0 &&
@@ -264,19 +260,20 @@ async function check(viewport, label) {
   const withTag = await order("details");
   assert.ok(withTag.includes("tags"), `${withTag}`);
   assert.equal(withTag.at(-1), "file_info");
-  await page.getByRole("button", { name: "Move File info up" }).click();
+  await grip("File info").press("ArrowUp");
   const upOne = await order("details");
   assert.deepEqual(upOne.slice(-2), ["file_info", withTag.at(-2)], `${upOne}`);
-  await page
-    .locator('[data-details-item="tags"]')
-    .dragTo(page.locator('[data-details-item="file_info"]'), {
-      targetPosition: { x: 20, y: 3 },
-    });
+  // A mouse can drag the part itself, not only its handle.
+  await dragReorder(
+    page,
+    page.locator('[data-details-item="tags"] .image-details-item-content'),
+    page.locator('[data-details-item="file_info"]')
+  );
   const dragged = await order("details");
   assert.equal(
     dragged.indexOf("tags"),
-    dragged.indexOf("file_info") - 1,
-    `Tags dragged above File info: ${dragged}`
+    dragged.indexOf("file_info") + 1,
+    `Tags dragged below File info: ${dragged}`
   );
   await page.reload({ waitUntil: "networkidle" });
   await customize.click();
@@ -462,6 +459,36 @@ async function check(viewport, label) {
   assert.ok(Array.isArray(stackingGroups));
   for (const group of stackingGroups)
     assert.ok(group.members.every((member) => !member.stackID));
+  // Sub-Copyrights are put in order by dragging, then saved.
+  const create = (input) =>
+    call(
+      page,
+      url,
+      "mutation($input: CopyrightCreateInput!) { copyrightCreate(input: $input) { id } }",
+      { input }
+    ).then((data) => data.copyrightCreate.id);
+  const parent = await create({ name: "Parent series" });
+  for (const child of ["First arc", "Second arc", "Third arc"])
+    await create({ name: child, parent_ids: [parent] });
+  await page.goto(`${url}/copyrights/${parent}`, { waitUntil: "networkidle" });
+  const arcs = page.locator(".copyright-child-order [data-reorder-id]");
+  const arcNames = async () =>
+    (await arcs.allInnerTexts()).map((text) => text.trim());
+  await arcs.first().waitFor();
+  const arcsBefore = await arcNames();
+  await dragReorder(page, arcs.nth(0).locator(".reorder-handle"), arcs.nth(2), {
+    touch: label === "mobile",
+  });
+  const arcsAfter = [arcsBefore[1], arcsBefore[2], arcsBefore[0]];
+  assert.deepEqual(await arcNames(), arcsAfter);
+  await page.screenshot({
+    path: join(artifacts, `copyright-order-${label}.png`),
+  });
+  await page.getByRole("button", { name: "Save Sub-Copyright order" }).click();
+  await page.waitForLoadState("networkidle");
+  await page.reload({ waitUntil: "networkidle" });
+  await arcs.first().waitFor();
+  assert.deepEqual(await arcNames(), arcsAfter, "the saved order is kept");
   assert.deepEqual(errors, []);
   await page.close();
   await instance.stop();

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createServer } from "vite";
+import { dragReorder } from "./helpers/dragReorder.mjs";
 const stashBooruVersion = fs
   .readFileSync(
     path.resolve(
@@ -1842,7 +1843,40 @@ try {
       .waitFor();
     assert.deepEqual(tagging.booruLookupSources, ["danbooru", "e621"]);
     // The numbered order is the lookup priority and can be changed.
-    await sites.getByRole("button", { name: /^Ask e621 earlier$/i }).click();
+    // Either by the grip, or with a mouse from anywhere on the row; the site
+    // stays ticked when the drag ends on its own checkbox label.
+    const site = (id) =>
+      sites.locator(".booru-lookup-site", {
+        has: page.locator(`#booru-lookup-site-${id}`),
+      });
+    await dragReorder(
+      page,
+      site("e621").locator(".reorder-handle"),
+      site("danbooru"),
+      {
+        touch: viewport.width < 500,
+        shot: process.env.STASH_BROWSER_SCREENSHOTS
+          ? path.join(
+              process.env.STASH_BROWSER_SCREENSHOTS,
+              `md5-site-order-${viewport.width}.png`
+            )
+          : undefined,
+      }
+    );
+    assert.match(
+      await sites.locator(".booru-lookup-site").first().innerText(),
+      /^1\. e621/i
+    );
+    await dragReorder(page, site("danbooru").locator("label"), site("e621"));
+    assert.match(
+      await sites.locator(".booru-lookup-site").first().innerText(),
+      /^1\. danbooru/i
+    );
+    assert.equal(
+      await sites.locator("#booru-lookup-site-danbooru").isChecked(),
+      true
+    );
+    await site("e621").locator(".reorder-handle").press("ArrowUp");
     assert.match(
       await sites.locator(".booru-lookup-site").first().innerText(),
       /^1\. e621/i

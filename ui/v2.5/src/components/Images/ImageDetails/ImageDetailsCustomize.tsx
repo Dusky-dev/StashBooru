@@ -1,13 +1,20 @@
-import React, { useCallback, useContext, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "react-bootstrap";
 import { FormattedMessage, useIntl } from "react-intl";
-import {
-  faArrowDown,
-  faArrowUp,
-  faEye,
-  faXmark,
-} from "@fortawesome/free-solid-svg-icons";
+import { faEye, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { Icon } from "src/components/Shared/Icon";
+import {
+  type IReorder,
+  ReorderHandle,
+  useReorder,
+} from "src/components/Shared/Reorder";
 import { arrangeDetails } from "./detailsOrder";
 
 const hiddenKey = "stashbooru.imageDetails.hidden";
@@ -69,14 +76,9 @@ interface IDetailsCustomize {
   hidden: ReadonlySet<string>;
   toggle: (id: string) => void;
   orders: DetailsOrders;
-  /** Put `id` just before or after `target` in its group. */
-  place: (
-    group: string,
-    defaults: readonly string[],
-    id: string,
-    target: string,
-    after: boolean
-  ) => void;
+  reorder: IReorder;
+  /** Each group's default order, needed to place a part in it. */
+  setDefaults: (group: string, defaults: readonly string[]) => void;
 }
 
 // Without a provider (e.g. the Video page) items render normally.
@@ -102,37 +104,34 @@ export function useImageDetailsCustomize() {
     setHidden(next);
   }, []);
   const [orders, setOrders] = useState(readOrders);
-  const place = useCallback(
-    (
-      group: string,
-      defaults: readonly string[],
-      id: string,
-      target: string,
-      after: boolean
-    ) => {
-      if (id === target) return;
-      setOrders((current) => {
-        const order = arrangeDetails(current[group], defaults).filter(
-          (item) => item !== id
-        );
-        const at = order.indexOf(target);
-        if (at < 0) return current;
-        order.splice(after ? at + 1 : at, 0, id);
-        const next = { ...current, [group]: order };
-        storeOrders(next);
-        return next;
-      });
-    },
-    []
-  );
+  const defaults = useRef<Record<string, readonly string[]>>({});
+  const setDefaults = useCallback((group: string, value: readonly string[]) => {
+    defaults.current[group] = value;
+  }, []);
+  // Put `id` just before or after `target` in its group.
+  const reorder = useReorder((id, target, after, group) => {
+    const groupDefaults = defaults.current[group];
+    if (!groupDefaults) return;
+    setOrders((current) => {
+      const order = arrangeDetails(current[group], groupDefaults).filter(
+        (item) => item !== id
+      );
+      const at = order.indexOf(target);
+      if (at < 0) return current;
+      order.splice(after ? at + 1 : at, 0, id);
+      const next = { ...current, [group]: order };
+      storeOrders(next);
+      return next;
+    });
+  }, !editing);
   const resetOrder = useCallback(() => {
     storeOrders({});
     setOrders({});
   }, []);
   const moved = Object.keys(orders).length > 0;
   const context = useMemo(
-    () => ({ editing, hidden, toggle, orders, place }),
-    [editing, hidden, toggle, orders, place]
+    () => ({ editing, hidden, toggle, orders, reorder, setDefaults }),
+    [editing, hidden, toggle, orders, reorder, setDefaults]
   );
   return {
     editing,
@@ -155,9 +154,8 @@ export const ImageDetailsCustomizeProvider: React.FC<
 
 interface IDetailsGroupSlot {
   group: string;
-  defaults: readonly string[];
-  first: boolean;
-  last: boolean;
+  /** Nothing else is shown in the group, so there is nowhere to move. */
+  only: boolean;
 }
 
 const DetailsGroupContext = React.createContext<IDetailsGroupSlot | undefined>(
@@ -181,20 +179,20 @@ export const DetailsGroup: React.FC<{
 }> = ({ id: group, items }) => {
   const customize = useContext(DetailsCustomizeContext);
   const defaults = items.map((item) => item.id);
+  const setDefaults = customize?.setDefaults;
+  useEffect(() => setDefaults?.(group, defaults));
   const nodes = new Map(items.map((item) => [item.id, item.node]));
   const present = arrangeDetails(customize?.orders[group], defaults).filter(
     (id) => !!nodes.get(id)
   );
   return (
     <>
-      {present.map((id, index) => (
+      {present.map((id) => (
         <DetailsGroupContext.Provider
           key={id}
           value={{
             group,
-            defaults,
-            first: index === 0,
-            last: index === present.length - 1,
+            only: present.length < 2,
           }}
         >
           {nodes.get(id)}
@@ -203,22 +201,6 @@ export const DetailsGroup: React.FC<{
     </>
   );
 };
-
-/**
- * The neighbour a part swaps places with: the nearest one shown in the
- * same group, skipping parts that have nothing to show for this Image.
- */
-function neighbour(element: HTMLElement, group: string, step: -1 | 1) {
-  const ids: string[] = [];
-  document
-    .querySelectorAll<HTMLElement>(`[data-details-group="${group}"]`)
-    .forEach((item) => {
-      const id = item.dataset.detailsItem;
-      if (id && item.offsetParent !== null && !ids.includes(id)) ids.push(id);
-    });
-  const at = ids.indexOf(element.dataset.detailsItem ?? "");
-  return at < 0 ? undefined : ids[at + step];
-}
 
 /** Whether the user removed this details part (so it should not fetch). */
 export function useDetailsItemRemoved(id: string) {
@@ -243,7 +225,6 @@ export const DetailsItem: React.FC<
   const intl = useIntl();
   const customize = useContext(DetailsCustomizeContext);
   const slot = useContext(DetailsGroupContext);
-  const [dropAt, setDropAt] = useState<"before" | "after">();
   const removed = !!customize?.hidden.has(id);
   if (!customize || (!customize.editing && !removed)) return <>{children}</>;
   if (!customize.editing) return null;
@@ -255,101 +236,27 @@ export const DetailsItem: React.FC<
     },
     { item: label }
   );
-  const moveLabel = (key: string) =>
-    intl.formatMessage(
-      { id: `image_details.customize.${key}` },
-      { item: label }
-    );
-  const move = (button: HTMLElement, step: -1 | 1) => {
-    if (!slot) return;
-    const element = button.closest<HTMLElement>("[data-details-item]");
-    const target = element && neighbour(element, slot.group, step);
-    if (target)
-      customize.place(slot.group, slot.defaults, id, target, step === 1);
-  };
-  // Dragging works within a group: the drop lands before or after the part
-  // under the pointer, by which half it is over.
-  const dragProps: React.HTMLAttributes<HTMLDivElement> = slot
-    ? {
-        draggable: true,
-        onDragStart: (event) => {
-          event.stopPropagation();
-          event.dataTransfer.effectAllowed = "move";
-          event.dataTransfer.setData(
-            "application/x-stashbooru-details",
-            `${slot.group}\n${id}`
-          );
-          event.dataTransfer.setData(`x-details-group/${slot.group}`, "");
-        },
-        onDragOver: (event) => {
-          if (
-            !event.dataTransfer.types.includes(`x-details-group/${slot.group}`)
-          )
-            return;
-          event.preventDefault();
-          event.stopPropagation();
-          event.dataTransfer.dropEffect = "move";
-          const box = event.currentTarget.getBoundingClientRect();
-          setDropAt(
-            event.clientY > box.top + box.height / 2 ? "after" : "before"
-          );
-        },
-        onDragLeave: () => setDropAt(undefined),
-        onDrop: (event) => {
-          setDropAt(undefined);
-          const [group, dragged] = event.dataTransfer
-            .getData("application/x-stashbooru-details")
-            .split("\n");
-          if (group !== slot.group || !dragged) return;
-          event.preventDefault();
-          event.stopPropagation();
-          const box = event.currentTarget.getBoundingClientRect();
-          customize.place(
-            slot.group,
-            slot.defaults,
-            dragged,
-            id,
-            event.clientY > box.top + box.height / 2
-          );
-        },
-      }
-    : {};
   return (
     <div
-      className={`image-details-item${row ? " image-details-item-row" : ""}${stacked ? " image-details-item-stacked" : ""}${removed ? " removed" : ""}${dropAt ? ` drop-${dropAt}` : ""}`}
+      className={`image-details-item${row ? " image-details-item-row" : ""}${stacked ? " image-details-item-stacked" : ""}${removed ? " removed" : ""}${slot ? customize.reorder.rowClass(id, slot.group) : ""}`}
       data-details-item={id}
       data-details-group={slot?.group}
-      {...dragProps}
+      {...(slot
+        ? customize.reorder.row(id, { group: slot.group, grab: true })
+        : {})}
     >
       <div className="image-details-item-content" aria-hidden={removed}>
         {children}
       </div>
       <div className="image-details-item-actions">
         {slot && (
-          <span className="image-details-item-movers">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="image-details-item-move"
-              aria-label={moveLabel("move_up")}
-              title={moveLabel("move_up")}
-              disabled={slot.first}
-              onClick={(event) => move(event.currentTarget, -1)}
-            >
-              <Icon icon={faArrowUp} />
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="image-details-item-move"
-              aria-label={moveLabel("move_down")}
-              title={moveLabel("move_down")}
-              disabled={slot.last}
-              onClick={(event) => move(event.currentTarget, 1)}
-            >
-              <Icon icon={faArrowDown} />
-            </Button>
-          </span>
+          <ReorderHandle
+            reorder={customize.reorder}
+            id={id}
+            group={slot.group}
+            label={label}
+            disabled={slot.only}
+          />
         )}
         <Button
           variant="secondary"

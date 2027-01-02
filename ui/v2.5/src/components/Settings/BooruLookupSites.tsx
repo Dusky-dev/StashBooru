@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { FieldHelp } from "./ProcessingSwitch";
-import { Button, Form } from "react-bootstrap";
-import { faArrowDown, faArrowUp } from "@fortawesome/free-solid-svg-icons";
-import { Icon } from "src/components/Shared/Icon";
+import { Form } from "react-bootstrap";
+import {
+  ReorderHandle,
+  reorderItems,
+  useReorder,
+} from "src/components/Shared/Reorder";
 import { useIntl } from "react-intl";
 import {
   defaultBooruLookupSources,
@@ -61,13 +64,15 @@ export function BooruLookupSites({
     );
   }
 
-  function move(index: number, delta: -1 | 1) {
-    const next = [...ordered];
-    const target = index + delta;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
-    onChange(next);
-  }
+  const reorder = useReorder((source, target) =>
+    onChange(
+      reorderItems(
+        ordered.map((id) => known.get(id)!),
+        source,
+        target
+      ).map((site) => site.id)
+    )
+  );
 
   return (
     <Form.Group className="booru-lookup-sites">
@@ -91,7 +96,10 @@ export function BooruLookupSites({
         return (
           <div
             key={source.id}
-            className="booru-lookup-site d-flex align-items-center"
+            className={`booru-lookup-site d-flex align-items-center${reorder.rowClass(source.id)}`}
+            {...(position >= 0
+              ? reorder.row(source.id, { grab: ordered.length > 1 })
+              : {})}
           >
             <Form.Check
               type="checkbox"
@@ -113,39 +121,13 @@ export function BooruLookupSites({
               }
             />
             {position >= 0 && (
-              <span className="ml-auto booru-lookup-site-order">
-                <Button
-                  size="sm"
-                  variant="minimal"
-                  disabled={position === 0}
-                  onClick={() => move(position, -1)}
-                  aria-label={intl.formatMessage(
-                    { id: "media_tagging.md5_site_up" },
-                    { name: source.name }
-                  )}
-                  title={intl.formatMessage(
-                    { id: "media_tagging.md5_site_up" },
-                    { name: source.name }
-                  )}
-                >
-                  <Icon icon={faArrowUp} />
-                </Button>
-                <Button
-                  size="sm"
-                  variant="minimal"
-                  disabled={position === ordered.length - 1}
-                  onClick={() => move(position, 1)}
-                  aria-label={intl.formatMessage(
-                    { id: "media_tagging.md5_site_down" },
-                    { name: source.name }
-                  )}
-                  title={intl.formatMessage(
-                    { id: "media_tagging.md5_site_down" },
-                    { name: source.name }
-                  )}
-                >
-                  <Icon icon={faArrowDown} />
-                </Button>
+              <span className="ml-auto">
+                <ReorderHandle
+                  reorder={reorder}
+                  id={source.id}
+                  label={source.name}
+                  disabled={ordered.length < 2}
+                />
               </span>
             )}
           </div>

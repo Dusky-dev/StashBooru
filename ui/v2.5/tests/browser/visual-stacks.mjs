@@ -214,8 +214,8 @@ try {
         .selectOption("Converted copy");
       // Selection follows native sort order. Make the expected variant order explicit.
       await row(page, "scene:1")
-        .getByRole("button", { name: "Move scene:1 up", exact: true })
-        .click();
+        .getByRole("button", { name: "Drag scene:1 to reorder", exact: true })
+        .press("ArrowUp");
       await row(page, "scene:1")
         .getByLabel("Representative scene:1", { exact: true })
         .check();
@@ -453,8 +453,8 @@ try {
         .getByRole("button", { name: "Manage stack", exact: true })
         .click();
       await row(page, "scene:2")
-        .getByRole("button", { name: "Move scene:2 up", exact: true })
-        .click();
+        .getByRole("button", { name: "Drag scene:2 to reorder", exact: true })
+        .press("ArrowUp");
       await save(page);
       stack = await getStack(stack.id);
       assert.deepEqual(
