@@ -52,7 +52,7 @@ export function SourceSelector({
           <div
             className={`booru-source-option${reorder.rowClass(source.id)}`}
             key={source.id}
-            {...reorder.row(source.id, { grab: true })}
+            {...reorder.row(source.id, { grab: ordered.length > 1 })}
           >
             <Dropdown.Item
               role="menuitemradio"

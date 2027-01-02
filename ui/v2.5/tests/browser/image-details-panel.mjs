@@ -213,7 +213,10 @@ async function check(viewport, label) {
     page,
     grip("Rating and actions"),
     page.locator('[data-details-item="subheader"]'),
-    { touch: label === "mobile" }
+    {
+      touch: label === "mobile",
+      shot: join(artifacts, `image-details-${label}-carrying.png`),
+    }
   );
   const header = await order("header");
   assert.ok(
@@ -264,20 +267,19 @@ async function check(viewport, label) {
   const upOne = await order("details");
   assert.deepEqual(upOne.slice(-2), ["file_info", withTag.at(-2)], `${upOne}`);
   // A mouse can drag the part itself, not only its handle.
+  const fileRow = (text) =>
+    page.locator(".image-details-item-row", {
+      has: page.locator("dt", { hasText: text }),
+    });
   await dragReorder(
     page,
-    page.locator('[data-details-item="tags"] .image-details-item-content'),
-    page.locator('[data-details-item="file_info"]')
+    fileRow("MD5 Checksum").locator("> .image-details-item-content"),
+    fileRow("Path:")
   );
-  const dragged = await order("details");
-  assert.equal(
-    dragged.indexOf("tags"),
-    dragged.indexOf("file_info") + 1,
-    `Tags dragged below File info: ${dragged}`
-  );
+  assert.equal(await firstLabel(), "MD5 Checksum:", "MD5 dragged above Path");
   await page.reload({ waitUntil: "networkidle" });
   await customize.click();
-  assert.deepEqual(await order("details"), dragged, "remembered");
+  assert.deepEqual(await order("details"), upOne, "remembered");
   await resetOrder.click();
   assert.deepEqual(await order("details"), withTag);
   await done.click();

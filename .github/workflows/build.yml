@@ -398,6 +398,13 @@ jobs:
         PLAYWRIGHT_MODULE: ${{ runner.temp }}/first-library-tools/node_modules/playwright/index.mjs
         STASH_BROWSER_SCREENSHOTS: ${{ runner.temp }}/first-library-artifacts/image-details
       run: node tests/browser/image-details-panel.mjs
+    - name: Front page, Identify and text lists reorder by dragging
+      working-directory: ui/v2.5
+      env:
+        STASH_BROWSER_BINARY: ${{ runner.temp }}/first-library-binary/stash-linux
+        PLAYWRIGHT_MODULE: ${{ runner.temp }}/first-library-tools/node_modules/playwright/index.mjs
+        STASH_BROWSER_SCREENSHOTS: ${{ runner.temp }}/first-library-artifacts/reorder-lists
+      run: node tests/browser/reorder-lists.mjs
     - name: Stacking tab create and add on a real library
       working-directory: ui/v2.5
       env:

@@ -1,14 +1,18 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Form, Button, ListGroup } from "react-bootstrap";
 import { ModalComponent } from "src/components/Shared/Modal";
 import { Icon } from "src/components/Shared/Icon";
+import {
+  ReorderHandle,
+  reorderItems,
+  useReorder,
+} from "src/components/Shared/Reorder";
 import { FormattedMessage, useIntl } from "react-intl";
 import * as GQL from "src/core/generated-graphql";
 import { IScraperSource } from "./constants";
 import { OptionsEditor } from "./Options";
 import {
   faCog,
-  faGripVertical,
   faMinus,
   faPencilAlt,
   faPlus,
@@ -125,13 +129,9 @@ export const SourcesList: React.FC<ISourcesList> = ({
   editSource,
   canAdd,
 }) => {
-  const [tempSources, setTempSources] = useState(sources);
-  const [dragIndex, setDragIndex] = useState<number | undefined>();
-  const [mouseOverIndex, setMouseOverIndex] = useState<number | undefined>();
-
-  useEffect(() => {
-    setTempSources([...sources]);
-  }, [sources]);
+  const reorder = useReorder((source, target) =>
+    setSources(reorderItems(sources, source, target))
+  );
 
   function removeSource(index: number) {
     const newSources = [...sources];
@@ -139,61 +139,26 @@ export const SourcesList: React.FC<ISourcesList> = ({
     setSources(newSources);
   }
 
-  function onDragStart(event: React.DragEvent<HTMLElement>, index: number) {
-    event.dataTransfer.effectAllowed = "move";
-    setDragIndex(index);
-  }
-
-  function onDragOver(event: React.DragEvent<HTMLElement>, index?: number) {
-    if (dragIndex !== undefined && index !== undefined && index !== dragIndex) {
-      const newSources = [...tempSources];
-      const moved = newSources.splice(dragIndex, 1);
-      newSources.splice(index, 0, moved[0]);
-      setTempSources(newSources);
-      setDragIndex(index);
-    }
-
-    event.dataTransfer.dropEffect = "move";
-    event.preventDefault();
-  }
-
-  function onDragOverDefault(event: React.DragEvent<HTMLDivElement>) {
-    event.dataTransfer.dropEffect = "move";
-    event.preventDefault();
-  }
-
-  function onDrop() {
-    // assume we've already set the temp source list
-    // feed it up
-    setSources(tempSources);
-    setDragIndex(undefined);
-    setMouseOverIndex(undefined);
-  }
-
   return (
-    <Form.Group className="scraper-sources" onDragOver={onDragOverDefault}>
+    <Form.Group className="scraper-sources">
       <h5>
         <FormattedMessage id="config.tasks.identify.sources" />
       </h5>
       <ListGroup as="ul" className="scraper-source-list">
-        {tempSources.map((s, index) => (
+        {sources.map((s, index) => (
           <ListGroup.Item
             as="li"
             key={s.id}
-            className="d-flex justify-content-between align-items-center"
-            draggable={mouseOverIndex === index}
-            onDragStart={(e) => onDragStart(e, index)}
-            onDragEnter={(e) => onDragOver(e, index)}
-            onDrop={() => onDrop()}
+            className={`d-flex justify-content-between align-items-center${reorder.rowClass(s.id)}`}
+            {...reorder.row(s.id, { grab: sources.length > 1 })}
           >
             <div>
-              <div
-                className="minimal text-muted drag-handle"
-                onMouseEnter={() => setMouseOverIndex(index)}
-                onMouseLeave={() => setMouseOverIndex(undefined)}
-              >
-                <Icon icon={faGripVertical} />
-              </div>
+              <ReorderHandle
+                reorder={reorder}
+                id={s.id}
+                label={s.displayName}
+                disabled={sources.length < 2}
+              />
               {s.displayName}
             </div>
             <div>

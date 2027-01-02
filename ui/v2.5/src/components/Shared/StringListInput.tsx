@@ -1,7 +1,8 @@
-import { faGripVertical, faMinus } from "@fortawesome/free-solid-svg-icons";
-import React, { ComponentType, useState } from "react";
+import { faMinus } from "@fortawesome/free-solid-svg-icons";
+import React, { ComponentType } from "react";
 import { Button, Form, InputGroup } from "react-bootstrap";
 import { Icon } from "./Icon";
+import { ReorderHandle, reorderItems, useReorder } from "./Reorder";
 import { LockFieldButton, useFieldLocked } from "./LockFieldButton";
 
 interface IListInputComponentProps {
@@ -58,8 +59,6 @@ export const StringListInput: React.FC<IStringListInputProps> = (origProps) => {
   // no empty row for adding values while locked, unless it is the only row
   const values =
     locked && props.value.length ? props.value : props.value.concat("");
-  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
-
   const { orderable = true } = props;
 
   function valueChanged(idx: number, value: string) {
@@ -80,35 +79,19 @@ export const StringListInput: React.FC<IStringListInputProps> = (origProps) => {
     props.setValue(newValues);
   }
 
-  function handleDragStart(event: React.DragEvent<HTMLElement>, idx: number) {
-    event.dataTransfer.dropEffect = "move";
-    setDraggedIdx(idx);
-  }
-
-  function handleDragOver(e: React.DragEvent, idx: number) {
-    e.dataTransfer.dropEffect = "move";
-    e.preventDefault();
-
-    if (
-      draggedIdx === null ||
-      draggedIdx === idx ||
-      idx === values.length - 1
-    ) {
-      return;
-    }
-
-    const newValues = [...props.value];
-    const draggedValue = newValues[draggedIdx];
-    newValues.splice(draggedIdx, 1);
-    newValues.splice(idx, 0, draggedValue);
-
-    props.setValue(newValues);
-    setDraggedIdx(idx);
-  }
-
-  function handleDragEnd() {
-    setDraggedIdx(null);
-  }
+  const reorder = useReorder(
+    (source, target) => {
+      const rows = props.value.map((value, index) => ({
+        id: String(index),
+        value,
+      }));
+      props.setValue(
+        reorderItems(rows, source, target).map((row) => row.value)
+      );
+    },
+    props.readOnly || !orderable,
+    true
+  );
 
   return (
     <>
@@ -116,9 +99,10 @@ export const StringListInput: React.FC<IStringListInputProps> = (origProps) => {
         <Form.Group>
           {values.map((v, i) => (
             <InputGroup
-              className={props.className}
+              className={`${props.className ?? ""}${reorder.rowClass(String(i))}`}
               key={i}
-              onDragOver={(e) => handleDragOver(e, i)}
+              // the last row is the empty one for adding values
+              {...(i < values.length - 1 ? reorder.row(String(i)) : {})}
             >
               <Input
                 value={v}
@@ -131,16 +115,12 @@ export const StringListInput: React.FC<IStringListInputProps> = (origProps) => {
               <InputGroup.Append>
                 {AppendComponent && <AppendComponent value={v} />}
                 {!props.readOnly && values.length > 2 && orderable && (
-                  <Button
-                    variant="secondary"
-                    className="drag-handle minimal"
-                    draggable={i !== values.length - 1}
+                  <ReorderHandle
+                    reorder={reorder}
+                    id={String(i)}
+                    label={v}
                     disabled={i === values.length - 1}
-                    onDragStart={(e) => handleDragStart(e, i)}
-                    onDragEnd={handleDragEnd}
-                  >
-                    <Icon icon={faGripVertical} />
-                  </Button>
+                  />
                 )}
                 {!props.readOnly && (
                   <Button

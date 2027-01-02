@@ -224,6 +224,30 @@ try {
       await row(page, "image:2").getByRole("combobox").inputValue(),
       "Restoration"
     );
+    // A mouse can also drag by the picture, and the copy that follows it does
+    // not take over the Representative choice.
+    await dragReorder(
+      page,
+      row(page, "image:1").locator("img"),
+      row(page, "image:2")
+    );
+    assert.deepEqual(await order(page), [
+      "scene:1",
+      "image:1",
+      "image:2",
+      "image:3",
+    ]);
+    assert.equal(
+      await row(page, "image:1")
+        .getByLabel("Representative image:1", { exact: true })
+        .isChecked(),
+      true
+    );
+    await dragReorder(
+      page,
+      row(page, "image:1").locator("img"),
+      row(page, "image:2")
+    );
     // The handle also moves its row with the arrow keys, and keeps focus.
     const grip = row(page, "image:1").getByRole("button", {
       name: "Drag image:1 to reorder",
